@@ -86,7 +86,7 @@ One alert in  ──►  Exhibit collects only the telemetry it needs
 ```
 ┌──────────────────────┐     ┌─────────────────────────────┐     ┌──────────────────────────┐
 │  ALERT + REVIEW UI   │     │        ORCHESTRATOR         │     │        GEMINI API        │
-│  (React + Vite)      │◄───►│        (FastAPI)            │◄───►│                          │
+│  (Next.js + React)   │◄───►│        (FastAPI)            │◄───►│                          │
 │                      │     │                             │     │  • read the alert        │
 │  • submit an alert   │     │  • investigation loop       │     │  • choose tools to call  │
 │  • follow the        │     │  • tool executors           │     │  • rank likely causes    │
@@ -196,7 +196,7 @@ comes in       data needed:       top 3 causes with    checks every        accep
 | Telemetry | Prometheus (kube-prometheus-stack), OpenTelemetry Collector, Jaeger, Loki + Promtail |
 | Fault injection | [Chaos Mesh](https://chaos-mesh.org/) plus our own scripts for configuration faults |
 | Backend | Python 3.11+, FastAPI, Kubernetes Python client, httpx, SQLite |
-| Frontend | React + Vite |
+| Frontend | Next.js (React) |
 | Evaluation | Python scenario runner, results in CSV/JSON |
 | Infra | Docker, kubectl, Helm |
  
@@ -236,7 +236,7 @@ exhibit/
 └── frontend/
     ├── src/
     │   ├── api.js                # one place for backend calls (mock mode for demos)
-    │   ├── pages/                # Inbox, Investigation, Evaluation
+    │   ├── app/                  # Next.js App Router: Inbox, Investigation, Evaluation
     │   └── components/           # ExhibitViewer, CauseCard, ReviewBar, ActionGate, charts
     └── package.json
 ```
@@ -246,7 +246,7 @@ exhibit/
 - Linux, macOS or Windows (WSL2)
 - **16 GB RAM recommended** (8 GB works with the load generator scaled down and Loki disabled)
 - Docker, [kind](https://kind.sigs.k8s.io/docs/user/quick-start/), kubectl, Helm 3
-- Python 3.11+ and Node.js 18+
+- Python 3.11+ and Node.js 20+
 - A Gemini API key from [Google AI Studio](https://aistudio.google.com/) (free tier)
  
 ## Setup and running locally
@@ -339,9 +339,9 @@ uvicorn app.main:app --reload --port 8000
 ```bash
 cd frontend
 npm install
-npm run dev            # http://localhost:5173
+npm run dev            # http://localhost:3000
 # demo without a cluster:
-VITE_MOCK=1 npm run dev
+NEXT_PUBLIC_MOCK=1 npm run dev
 ```
  
 ### 8. Inject a fault and investigate
@@ -473,13 +473,13 @@ Per-scenario results: `eval/results/<run-id>/results.csv`
  
 ## Frontend
  
-The review UI is a React + Vite app with three main views:
+The review UI is a Next.js (React) app with three main views:
  
 - **Inbox:** incoming alerts and incidents with their status (new, investigating, diagnosed, confirmed, rejected), plus a **Submit alert** form.
 - **Investigation:** the alert header, the live investigation log (each tool call and its result), ranked causes with confidence, supported/hypothesis labels, the unknowns list, and an **exhibit viewer** (log lines, metric chart with the anomaly window, trace waterfall, events, config diff). It also holds the review bar (accept / correct / reject) and the action gate (dry run → approve / block).
 - **Evaluation:** Exhibit vs baseline, with summary bars and a per-scenario table including misses.
  
-All backend calls go through `frontend/src/api.js`. With `VITE_MOCK=1`, the UI runs on realistic sample data, so it can be demoed without a cluster.
+All backend calls go through `frontend/src/api.js`. With `NEXT_PUBLIC_MOCK=1`, the UI runs on realistic sample data, so it can be demoed without a cluster.
  
 ## Safety, security and data handling
  
