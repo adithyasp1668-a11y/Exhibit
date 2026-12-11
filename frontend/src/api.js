@@ -1,0 +1,124 @@
+// One place for every backend call (README: API reference).
+// With NEXT_PUBLIC_MOCK=1 the same functions run against an in-browser mock,
+// so the UI can be demoed without the FastAPI backend or a cluster.
+
+import * as mock from "@/mock/server";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const IS_MOCK_MODE = process.env.NEXT_PUBLIC_MOCK === "1";
+
+export class ApiError extends Error {
+  constructor(message, { status, unreachable = false } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.unreachable = unreachable;
+  }
+}
+
+async function request(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    });
+  } catch {
+    throw new ApiError(
+      `Can't reach the Exhibit backend at ${API_BASE}. Start it with "uvicorn app.main:app --port 8000", or run the UI on sample data with NEXT_PUBLIC_MOCK=1.`,
+      { unreachable: true }
+    );
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail ?? body);
+    } catch {
+      detail = await res.text().catch(() => "");
+    }
+    throw new ApiError(detail || `${options.method || "GET"} ${path} failed with HTTP ${res.status}.`, {
+      status: res.status,
+    });
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+const post = (path, body) =>
+  request(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+export function listIncidents() {
+  return IS_MOCK_MODE ? mock.listIncidents() : request("/api/incidents");
+}
+
+export function getIncident(id) {
+  return IS_MOCK_MODE ? mock.getIncident(id) : request(`/api/incidents/${encodeURIComponent(id)}`);
+}
+
+export function submitAlert(payload) {
+  return IS_MOCK_MODE ? mock.submitAlert(payload) : post("/api/alerts", payload);
+}
+
+export function startInvestigation(id) {
+  return IS_MOCK_MODE ? mock.startInvestigation(id) : post(`/api/incidents/${encodeURIComponent(id)}/investigate`);
+}
+
+/**
+ * Follow an investigation live. Events: tool_call, attempt, complete, error.
+ * Returns a function that stops listening.
+ */
+export function streamInvestigation(id, onEvent, onError) {
+  if (IS_MOCK_MODE) return mock.subscribe(id, onEvent);
+
+  const es = new EventSource(`${API_BASE}/api/incidents/${encodeURIComponent(id)}/stream`);
+  es.onmessage = (e) => {
+    let evt;
+    try {
+      evt = JSON.parse(e.data);
+    } catch {
+      return; // keepalive or malformed line
+    }
+    onEvent(evt);
+    if (evt.type === "complete" || evt.type === "error") es.close();
+  };
+  es.onerror = () => {
+    es.close();
+    onError?.(new ApiError("Lost the live connection to the investigation. Reload to see its latest state."));
+  };
+  return () => es.close();
+}
+
+export function getExhibit(exhibitId) {
+  return IS_MOCK_MODE ? mock.getExhibit(exhibitId) : request(`/api/exhibits/${encodeURIComponent(exhibitId)}`);
+}
+
+export function submitReview(id, payload) {
+  return IS_MOCK_MODE ? mock.submitReview(id, payload) : post(`/api/incidents/${encodeURIComponent(id)}/review`, payload);
+}
+
+export function dryRunAction(id, actionId) {
+  return IS_MOCK_MODE
+    ? mock.dryRunAction(id, actionId)
+    : post(`/api/incidents/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/dry-run`);
+}
+
+export function approveAction(id, actionId) {
+  return IS_MOCK_MODE
+    ? mock.approveAction(id, actionId)
+    : post(`/api/incidents/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/approve`);
+}
+
+export function blockAction(id, actionId, reason) {
+  return IS_MOCK_MODE
+    ? mock.blockAction(id, actionId, reason)
+    : post(`/api/incidents/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/block`, { reason });
+}
+
+export function getLatestEvaluation() {
+  return IS_MOCK_MODE ? mock.getLatestEvaluation() : request("/api/eval/latest");
+}
+
+/** Mock mode only: restore the sample case files. */
+export function resetMockData() {
+  if (IS_MOCK_MODE) mock.resetMockData();
+}

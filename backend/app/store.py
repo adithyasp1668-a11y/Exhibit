@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .schemas import Incident
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "exhibit.db"
+
+
+class CaseStore:
+    """SQLite-backed store for incident case files, exhibits, and audit logs."""
+
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        self.db_path = str(db_path or os.getenv("EXHIBIT_DB_PATH") or DEFAULT_DB_PATH)
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        return conn
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS incidents (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    data TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS exhibits (
+                    id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    data TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+
+    def create_incident(self, incident: Incident) -> Incident:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO incidents (id, created_at, data) VALUES (?, ?, ?)",
+                (incident.id, now, incident.model_dump_json()),
+            )
+        return incident
+
+    def list_incidents(self) -> List[Incident]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT data FROM incidents ORDER BY created_at DESC"
+            ).fetchall()
+        return [Incident.model_validate_json(r["data"]) for r in rows]
+
+    def get_incident(self, incident_id: str) -> Optional[Incident]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT data FROM incidents WHERE id = ?", (incident_id,)
+            ).fetchone()
+        if not row:
+            return None
+        return Incident.model_validate_json(row["data"])
+
+    def update_incident(self, incident: Incident) -> Incident:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE incidents SET data = ? WHERE id = ?",
+                (incident.model_dump_json(), incident.id),
+            )
+        return incident
+
+    def save_exhibit(self, exhibit_id: str, incident_id: str, data: Dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO exhibits (id, incident_id, created_at, data)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET data = excluded.data
+                """,
+                (exhibit_id, incident_id, now, json.dumps(data)),
+            )
+
+    def get_exhibit(self, exhibit_id: str) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT data FROM exhibits WHERE id = ?", (exhibit_id,)
+            ).fetchone()
+        if not row:
+            return None
+        return json.loads(row["data"])
+
+    def append_audit(self, incident_id: str, event_type: str, payload: Dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
+                (incident_id, event_type, json.dumps(payload), now),
+            )

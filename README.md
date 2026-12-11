@@ -237,7 +237,9 @@ exhibit/
     ├── src/
     │   ├── api.js                # one place for backend calls (mock mode for demos)
     │   ├── app/                  # Next.js App Router: Inbox, Investigation, Evaluation
-    │   └── components/           # ExhibitViewer, CauseCard, ReviewBar, ActionGate, charts
+    │   ├── components/           # ExhibitViewer, CauseCard, InvestigationLog, Timeline, ReviewBar, ActionGate, charts
+    │   ├── mock/                 # in-browser stand-in for the backend: sample case files + investigation runner
+    │   └── lib/                  # formatting, exhibit letters, shared constants
     └── package.json
 ```
  
@@ -475,11 +477,11 @@ Per-scenario results: `eval/results/<run-id>/results.csv`
  
 The review UI is a Next.js (React) app with three main views:
  
-- **Inbox:** incoming alerts and incidents with their status (new, investigating, diagnosed, confirmed, rejected), plus a **Submit alert** form.
-- **Investigation:** the alert header, the live investigation log (each tool call and its result), ranked causes with confidence, supported/hypothesis labels, the unknowns list, and an **exhibit viewer** (log lines, metric chart with the anomaly window, trace waterfall, events, config diff). It also holds the review bar (accept / correct / reject) and the action gate (dry run → approve / block).
-- **Evaluation:** Exhibit vs baseline, with summary bars and a per-scenario table including misses.
+- **Inbox:** incoming alerts and incidents with their status (new, investigating, diagnosed, confirmed, rejected), status filters, search, and a **Submit alert** form with presets for each fault type. The list refreshes while an investigation is running.
+- **Investigation:** the alert header with time / token / cost / attempt metrics, the live investigation log (each tool call, unavailable data sources and retry attempts), ranked causes with confidence, supported/hypothesis labels, the unknowns list, the incident timeline, and an **exhibit viewer** (log lines, metric chart with the anomaly window, trace waterfall, events, config diff). Exhibits are lettered in citation order (`Exhibit A · MET-3`). It also holds the review bar (accept / correct / reject, with a required reason) and the action gate (dry run → confirm → approve, or block with a reason), both with audit logs. **Download case file** exports the whole case as JSON.
+- **Evaluation:** Exhibit vs baseline, with summary bars for every metric, a breakdown by fault type, and a per-scenario table including misses (filterable, downloadable as CSV).
  
-All backend calls go through `frontend/src/api.js`. With `NEXT_PUBLIC_MOCK=1`, the UI runs on realistic sample data, so it can be demoed without a cluster.
+All backend calls go through `frontend/src/api.js`. With `NEXT_PUBLIC_MOCK=1`, the same calls run against `frontend/src/mock/`, an in-browser stand-in for the backend: investigations stream step by step, each new alert gets evidence about its own service, actions need a passing dry run before approval, and state survives reloads (use **Reset sample data** in the inbox to start over). Mock evaluation numbers are sample data and are labelled as such in the UI.
  
 ## Safety, security and data handling
  
