@@ -4,9 +4,8 @@ import os
 import tempfile
 from fastapi.testclient import TestClient
 
-from app.action_gate import _validate_command, block_action
 from app.proof_linker import link_proofs
-from app.schemas import GeminiCauseOut, GeminiClaimOut, GeminiDiagnosisOut, ProposedAction
+from app.schemas import GeminiCauseOut, GeminiClaimOut, GeminiDiagnosisOut
 from app.tools.redact import redact_text
 
 
@@ -46,28 +45,6 @@ def test_proof_linker_drops_fake_exhibits_and_caps_confidence():
     assert any("jaeger" in u for u in unknowns)
 
 
-def test_action_gate_allowlist_and_block():
-    tokens = _validate_command("kubectl rollout undo deployment/paymentservice -n default")
-    assert tokens[:3] == ["kubectl", "rollout", "undo"]
-
-    try:
-        _validate_command("rm -rf /")
-        assert False, "Should have rejected rm"
-    except ValueError:
-        pass
-
-    try:
-        _validate_command("kubectl rollout undo deployment/x; cat /etc/passwd")
-        assert False, "Should have rejected shell metacharacter"
-    except ValueError:
-        pass
-
-    act = ProposedAction(id="ACT-1", description="Undo", command="kubectl rollout undo deployment/x", status="pending")
-    blocked = block_action(act, "Not safe")
-    assert blocked.status == "blocked"
-    assert blocked.block_reason == "Not safe"
-
-
 def test_fastapi_alert_and_review_flow():
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["EXHIBIT_DB_PATH"] = os.path.join(tmp, "test.db")
@@ -96,12 +73,12 @@ def test_fastapi_alert_and_review_flow():
         listed = client.get("/api/incidents").json()
         assert any(i["id"] == inc_id for i in listed)
 
+        # Review needs a diagnosis and a signed-in reviewer (see test_cases.py).
         rev = client.post(
             f"/api/incidents/{inc_id}/review",
             json={"decision": "accept", "reason": "Confirmed"},
         )
-        assert rev.status_code == 200
-        assert rev.json()["status"] == "confirmed"
+        assert rev.status_code in (401, 503)
 
         eval_res = client.get("/api/eval/latest")
         assert eval_res.status_code == 200

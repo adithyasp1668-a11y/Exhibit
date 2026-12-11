@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 import httpx
 
 from .redact import redact_text
+from .validate import invalid_service
 
 
 def get_traces(
@@ -16,6 +17,9 @@ def get_traces(
     exhibit_id: str,
 ) -> Dict[str, Any]:
     """Query Jaeger for slowest/failing traces for a service."""
+    refused = invalid_service(service, exhibit_id)
+    if refused:
+        return refused
     jaeger_url = os.getenv("JAEGER_URL", "http://localhost:16686").rstrip("/")
     try:
         with httpx.Client(timeout=5.0) as client:

@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 import httpx
 
 from .redact import redact_text
+from .validate import invalid_service
 
 
 def _fetch_k8s_pod_logs(service: str, namespace: str) -> List[Dict[str, Any]]:
@@ -59,6 +60,9 @@ def get_logs(
     exhibit_id: str,
 ) -> Dict[str, Any]:
     """Query Loki for deduplicated logs, falling back to Kubernetes pod logs."""
+    refused = invalid_service(service, exhibit_id)
+    if refused:
+        return refused
     loki_url = os.getenv("LOKI_URL", "http://localhost:3100").rstrip("/")
     namespace = os.getenv("K8S_NAMESPACE", "default")
     lines: List[Dict[str, Any]] = []

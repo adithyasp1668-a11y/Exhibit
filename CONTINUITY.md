@@ -1,13 +1,14 @@
 # Project Continuity Snapshot
 
-**Last Updated**: 2026-12-12T01:43:00+05:30
-**Last Task**: FastAPI backend implemented + 4 pytest unit tests passing.
+**Last Updated**: 2026-12-12T01:49:30+05:30
+**Last Task**: Created `a.sh` to run backend (8000) + frontend (3000) together.
 
 ## Architecture & Subsystems
 - `frontend/` — Next.js 16.5.1 (App Router, React 19, Tailwind v4, Port 3000). Skeuomorphic zero-gradient UI, Plus Jakarta Sans + JetBrains Mono, `NEXT_PUBLIC_MOCK=1` demo mode.
 - `backend/` — FastAPI + SQLite (`exhibit.db`, Port 8000), `google-genai` tool-calling orchestrator, proof linker, action gate, read-only telemetry tools (`prometheus`, `jaeger`, `logs`, `k8s`, `changes`).
 
 ## Dev Run Commands
+- Both: `./a.sh` (or `NEXT_PUBLIC_MOCK=1 ./a.sh`)
 - Frontend (mock): `cd frontend && NEXT_PUBLIC_MOCK=1 npm run dev`
 - Frontend (lint/build): `npm --prefix frontend run lint && npm --prefix frontend run build`
 - Backend: `cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000`

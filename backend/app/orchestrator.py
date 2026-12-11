@@ -8,12 +8,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from .gemini_client import GeminiClient
+from .cases import build_proposed_action
 from .proof_linker import link_proofs
 from .schemas import (
     GeminiDiagnosisOut,
     Incident,
     InvestigationMetrics,
-    ProposedAction,
     ToolLogEntry,
 )
 from .store import CaseStore
@@ -76,6 +76,10 @@ class InvestigationOrchestrator:
         incident.status = "investigating"
         incident.error = None
         incident.tool_log = []
+        # A rerun starts from a clean diagnosis; reviews and the action log stay as history.
+        incident.causes = []
+        incident.unknowns = []
+        incident.proposed_action = None
         self.store.update_incident(incident)
 
         t0 = time.monotonic()
@@ -250,14 +254,10 @@ class InvestigationOrchestrator:
 
             incident.causes = linked_causes
             incident.unknowns = unknowns
-            if diagnosis.proposed_action:
-                has_cmd = bool(diagnosis.proposed_action.command)
-                incident.proposed_action = ProposedAction(
-                    id=f"ACT-{incident.id}",
-                    description=diagnosis.proposed_action.description,
-                    command=diagnosis.proposed_action.command,
-                    status="pending" if has_cmd else "none",
-                )
+            # Commands outside the action gate's allowlist are dropped here, never stored as runnable.
+            incident.proposed_action = build_proposed_action(
+                f"ACT-{incident.id}", diagnosis.proposed_action, default_ns
+            )
             incident.status = "diagnosed"
         except Exception as exc:
             incident.status = "failed"

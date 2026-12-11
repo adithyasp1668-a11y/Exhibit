@@ -3,6 +3,7 @@
 // so the UI can be demoed without the FastAPI backend or a cluster.
 
 import * as mock from "@/mock/server";
+import { getReviewerToken } from "@/lib/reviewer";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export const IS_MOCK_MODE = process.env.NEXT_PUBLIC_MOCK === "1";
@@ -18,10 +19,15 @@ export class ApiError extends Error {
 
 async function request(path, options = {}) {
   let res;
+  const token = getReviewerToken();
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...options,
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
     });
   } catch {
     throw new ApiError(
@@ -116,6 +122,12 @@ export function blockAction(id, actionId, reason) {
 
 export function getLatestEvaluation() {
   return IS_MOCK_MODE ? mock.getLatestEvaluation() : request("/api/eval/latest");
+}
+
+/** Check a reviewer token with the backend. Resolves to { reviewer }. */
+export function whoAmI(token) {
+  if (IS_MOCK_MODE) return Promise.resolve({ reviewer: "you (on-call)" });
+  return request("/api/me", { headers: { Authorization: `Bearer ${token}` } });
 }
 
 /** Mock mode only: restore the sample case files. */

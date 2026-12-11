@@ -1,94 +1,48 @@
+"""Runs validated remediation commands with kubectl.
+
+Only RemediationCommand objects (see remediation.py) reach this module, so the
+argv is always rebuilt from validated fields. The decision of *whether* an action
+may run (dry run first, approval, who approves) lives in cases.py.
+"""
+
 from __future__ import annotations
 
-import shlex
+import os
 import subprocess
-from typing import Tuple
+from typing import Callable, List, Optional, Tuple
 
-from .schemas import ProposedAction
+from .remediation import RemediationCommand
 
-ALLOWED_PREFIXES = (
-    ("kubectl", "rollout", "undo"),
-    ("kubectl", "scale"),
-    ("kubectl", "set", "resources"),
-)
+# (argv, timeout_seconds) -> (exit_code, output)
+Executor = Callable[[List[str], int], Tuple[int, str]]
 
 
-def _validate_command(command: str) -> list[str]:
-    if any(meta in command for meta in ("|", "&", ";", ">", "<", "$(", "`")):
-        raise ValueError("Shell metacharacters are not allowed in action gate commands")
-    tokens = shlex.split(command)
-    if not tokens:
-        raise ValueError("Empty remediation command")
-    if not any(tuple(tokens[: len(p)]) == p for p in ALLOWED_PREFIXES):
-        raise ValueError(
-            f"Command '{tokens[0]}' is outside the scoped remediation allowlist"
-        )
-    return tokens
-
-
-def run_dry_run(action: ProposedAction) -> ProposedAction:
-    """Execute a server-side kubectl dry run for a proposed remediation."""
-    if not action.command:
-        raise ValueError("No executable command attached to this action")
-
-    tokens = _validate_command(action.command)
-    dry_tokens = [*tokens, "--dry-run=server"]
-
+def subprocess_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     try:
-        proc = subprocess.run(
-            dry_tokens,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            shell=False,
-        )
-        output = (proc.stdout or proc.stderr or "").strip()
-        if proc.returncode != 0:
-            raise RuntimeError(output or f"Dry run exited with code {proc.returncode}")
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, shell=False)
     except FileNotFoundError:
-        raise RuntimeError("kubectl binary not found on PATH")
-
-    return action.model_copy(
-        update={
-            "status": "dry_run_ready",
-            "dry_run_output": f"$ {' '.join(dry_tokens)}\n{output}",
-        }
-    )
+        raise RuntimeError("kubectl was not found on PATH")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"kubectl did not finish within {timeout}s")
+    return proc.returncode, (proc.stdout or proc.stderr or "").strip()
 
 
-def approve_and_execute(action: ProposedAction) -> Tuple[ProposedAction, str]:
-    """Execute an approved action only after dry-run has passed."""
-    if action.status != "dry_run_ready":
-        raise ValueError("Action must pass server-side dry-run before approval")
-    if not action.command:
-        raise ValueError("No executable command attached to this action")
+class ActionRunner:
+    def __init__(self, executor: Optional[Executor] = None, kubeconfig: Optional[str] = None) -> None:
+        self.executor = executor or subprocess_executor
+        # Kubeconfig of the separate, narrowly scoped remediation service account.
+        self.kubeconfig = kubeconfig if kubeconfig is not None else os.getenv("REMEDIATION_KUBECONFIG") or None
 
-    tokens = _validate_command(action.command)
-    try:
-        proc = subprocess.run(
-            tokens,
-            capture_output=True,
-            text=True,
-            timeout=20,
-            shell=False,
-        )
-        output = (proc.stdout or proc.stderr or "").strip()
-        if proc.returncode != 0:
-            raise RuntimeError(output or f"Execution exited with code {proc.returncode}")
-    except FileNotFoundError:
-        raise RuntimeError("kubectl binary not found on PATH")
+    def _run(self, cmd: RemediationCommand, dry_run: bool, timeout: int) -> str:
+        argv = cmd.argv(dry_run=dry_run, kubeconfig=self.kubeconfig)
+        code, output = self.executor(argv, timeout)
+        shown = " ".join(cmd.argv(dry_run=dry_run))  # never echo the kubeconfig path
+        if code != 0:
+            raise RuntimeError(f"$ {shown}\n{output or f'kubectl exited with code {code}'}")
+        return f"$ {shown}\n{output}"
 
-    return (
-        action.model_copy(update={"status": "approved"}),
-        output,
-    )
+    def dry_run(self, cmd: RemediationCommand) -> str:
+        return self._run(cmd, dry_run=True, timeout=15)
 
-
-def block_action(action: ProposedAction, reason: str = "Blocked by operator") -> ProposedAction:
-    """Block a proposed action and record the reason."""
-    return action.model_copy(
-        update={
-            "status": "blocked",
-            "block_reason": reason,
-        }
-    )
+    def execute(self, cmd: RemediationCommand) -> str:
+        return self._run(cmd, dry_run=False, timeout=30)

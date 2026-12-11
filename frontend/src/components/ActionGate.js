@@ -13,7 +13,7 @@ const STATUS = {
   blocked: { label: "Blocked", cls: "bg-[#7f1d1d] border-[#ef4444] text-[#fecaca]" },
 };
 
-const LOG_TEXT = { dry_run: "Dry run", approved: "Approved", blocked: "Blocked" };
+const LOG_TEXT = { dry_run: "Dry run", approved: "Approved", blocked: "Blocked", failed: "Failed" };
 
 export default function ActionGate({ action, actionLog = [], onDryRun, onApprove, onBlock }) {
   const [busy, setBusy] = useState(null); // "dry_run" | "approve" | "block"
@@ -76,6 +76,12 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
         )}
       </div>
 
+      {action.rejected_reason && (
+        <p className="skeuo-well rounded-lg p-3 text-xs text-[#fde68a] border border-[#a16207]">
+          {action.rejected_reason}. Nothing can be run for this incident; fix it by hand if needed.
+        </p>
+      )}
+
       {action.dry_run_output && (
         <div className="space-y-1">
           <div className="text-[11px] font-mono text-[#98a0ad]">Dry run output</div>
@@ -86,7 +92,23 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
       )}
 
       {action.status === "blocked" && action.block_reason && (
-        <p className="text-xs text-[#fecaca]">Blocked: {action.block_reason}</p>
+        <p className="text-xs text-[#fecaca]">
+          Blocked{action.blocked_by ? ` by ${action.blocked_by}` : ""}: {action.block_reason}
+        </p>
+      )}
+
+      {action.status === "approved" && (action.approved_by || action.execution_output) && (
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono text-[#98a0ad]">
+            Approved{action.approved_by ? ` by ${action.approved_by}` : ""}
+            {action.executed_at ? `, ${fmtDateTime(action.executed_at)}` : ""}
+          </div>
+          {action.execution_output && (
+            <pre className="skeuo-well rounded-lg p-3 font-mono text-[11px] text-[#cbd2dd] whitespace-pre-wrap break-all">
+              {action.execution_output}
+            </pre>
+          )}
+        </div>
       )}
 
       {open && !confirming && !blocking && (

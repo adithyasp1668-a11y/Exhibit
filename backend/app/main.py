@@ -3,19 +3,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import uuid
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from .action_gate import approve_and_execute, block_action, run_dry_run
+from .auth import optional_reviewer, require_reviewer
+from .cases import CaseError, CaseService
 from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
-from .schemas import AlertIn, Incident, ReviewEntry, ReviewIn
+from .schemas import AlertIn, BlockIn, Incident, ProposedAction, ReviewIn
 from .store import CaseStore
 
 load_dotenv()
@@ -32,13 +31,19 @@ app.add_middleware(
         os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
         "http://127.0.0.1:3000",
     ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 store = CaseStore()
+cases = CaseService(store)
 orchestrator = InvestigationOrchestrator(store)
+
+
+@app.exception_handler(CaseError)
+async def _case_error(_: Request, exc: CaseError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 
 @app.get("/health")
@@ -46,57 +51,37 @@ def health() -> Dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/me")
+def whoami(reviewer: str = Depends(require_reviewer)) -> Dict[str, str]:
+    """Lets the UI check a reviewer token and show who is signed in."""
+    return {"reviewer": reviewer}
+
+
 @app.post("/api/alerts", response_model=Incident)
-def submit_alert(payload: AlertIn) -> Incident:
-    inc_id = f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
-    firing = payload.firing_time or datetime.now(timezone.utc).isoformat()
-    summary = payload.summary or f"{payload.service} triggered {payload.metric} ({payload.threshold})"
-    incident = Incident(
-        id=inc_id,
-        alert_name=payload.alert_name,
-        service=payload.service,
-        metric=payload.metric,
-        threshold=payload.threshold,
-        observed_value=payload.observed_value,
-        firing_time=firing,
-        status="new",
-        severity=payload.severity,
-        summary=summary,
-    )
-    store.create_incident(incident)
-    store.append_audit(inc_id, "alert_received", payload.model_dump())
-    return incident
+def submit_alert(payload: AlertIn, reviewer: Optional[str] = Depends(optional_reviewer)) -> Incident:
+    return cases.create_incident(payload, submitted_by=reviewer)
 
 
 @app.get("/api/incidents", response_model=List[Incident])
 def list_incidents() -> List[Incident]:
-    return store.list_incidents()
+    return cases.list()
 
 
 @app.get("/api/incidents/{incident_id}", response_model=Incident)
 def get_incident(incident_id: str) -> Incident:
-    inc = store.get_incident(incident_id)
-    if not inc:
-        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
-    return inc
+    return cases.get(incident_id)
 
 
 @app.post("/api/incidents/{incident_id}/investigate", response_model=Incident)
 def start_investigation(incident_id: str, background_tasks: BackgroundTasks) -> Incident:
-    inc = store.get_incident(incident_id)
-    if not inc:
-        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
-    inc.status = "investigating"
-    store.update_incident(inc)
+    inc = cases.start_investigation(incident_id)
     background_tasks.add_task(orchestrator.investigate, incident_id)
     return inc
 
 
 @app.get("/api/incidents/{incident_id}/stream")
 async def stream_investigation(incident_id: str):
-    inc = store.get_incident(incident_id)
-    if not inc:
-        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+    inc = cases.get(incident_id)
 
     async def event_generator():
         q = subscribe(incident_id)
@@ -124,80 +109,32 @@ async def stream_investigation(incident_id: str):
 
 @app.get("/api/exhibits/{exhibit_id}")
 def get_exhibit(exhibit_id: str) -> Dict[str, Any]:
-    ex = store.get_exhibit(exhibit_id)
+    ex = store.get_exhibit(exhibit_id)  # exhibits are read-only evidence
     if not ex:
         raise HTTPException(status_code=404, detail=f"Exhibit {exhibit_id} not found")
     return ex
 
 
 @app.post("/api/incidents/{incident_id}/review", response_model=Incident)
-def submit_review(incident_id: str, payload: ReviewIn) -> Incident:
-    inc = store.get_incident(incident_id)
-    if not inc:
-        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
-
-    entry = ReviewEntry(
-        decision=payload.decision,
-        reason=payload.reason or f"Marked as {payload.decision}",
-        corrected_cause=payload.corrected_cause,
-        timestamp=datetime.now(timezone.utc).isoformat(),
-    )
-    inc.reviews.insert(0, entry)
-    if payload.decision in ("accept", "correct"):
-        inc.status = "confirmed"
-    elif payload.decision == "reject":
-        inc.status = "rejected"
-
-    store.update_incident(inc)
-    store.append_audit(incident_id, "human_review", entry.model_dump())
-    return inc
+def submit_review(incident_id: str, payload: ReviewIn, reviewer: str = Depends(require_reviewer)) -> Incident:
+    return cases.record_review(incident_id, payload, reviewer)
 
 
-@app.post("/api/incidents/{incident_id}/actions/{action_id}/dry-run")
-def dry_run_incident_action(incident_id: str, action_id: str) -> Dict[str, Any]:
-    inc = store.get_incident(incident_id)
-    if not inc or not inc.proposed_action or inc.proposed_action.id != action_id:
-        raise HTTPException(status_code=404, detail="Action not found")
-    try:
-        updated = run_dry_run(inc.proposed_action)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    inc.proposed_action = updated
-    store.update_incident(inc)
-    store.append_audit(incident_id, "action_dry_run", updated.model_dump())
-    return updated.model_dump()
+@app.post("/api/incidents/{incident_id}/actions/{action_id}/dry-run", response_model=ProposedAction)
+def dry_run_incident_action(incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer)) -> ProposedAction:
+    return cases.dry_run(incident_id, action_id, reviewer)
 
 
-@app.post("/api/incidents/{incident_id}/actions/{action_id}/approve")
-def approve_incident_action(incident_id: str, action_id: str) -> Dict[str, Any]:
-    inc = store.get_incident(incident_id)
-    if not inc or not inc.proposed_action or inc.proposed_action.id != action_id:
-        raise HTTPException(status_code=404, detail="Action not found")
-    try:
-        updated, output = approve_and_execute(inc.proposed_action)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    inc.proposed_action = updated
-    store.update_incident(inc)
-    store.append_audit(incident_id, "action_approved", {"action": updated.model_dump(), "output": output})
-    return updated.model_dump()
+@app.post("/api/incidents/{incident_id}/actions/{action_id}/approve", response_model=ProposedAction)
+def approve_incident_action(incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer)) -> ProposedAction:
+    return cases.approve(incident_id, action_id, reviewer)
 
 
-@app.post("/api/incidents/{incident_id}/actions/{action_id}/block")
+@app.post("/api/incidents/{incident_id}/actions/{action_id}/block", response_model=ProposedAction)
 def block_incident_action(
-    incident_id: str, action_id: str, body: Dict[str, str] = None
-) -> Dict[str, Any]:
-    inc = store.get_incident(incident_id)
-    if not inc or not inc.proposed_action or inc.proposed_action.id != action_id:
-        raise HTTPException(status_code=404, detail="Action not found")
-    reason = (body or {}).get("reason", "Blocked by operator")
-    updated = block_action(inc.proposed_action, reason=reason)
-    inc.proposed_action = updated
-    store.update_incident(inc)
-    store.append_audit(incident_id, "action_blocked", updated.model_dump())
-    return updated.model_dump()
+    incident_id: str, action_id: str, body: BlockIn, reviewer: str = Depends(require_reviewer)
+) -> ProposedAction:
+    return cases.block(incident_id, action_id, reviewer, body.reason)
 
 
 @app.get("/api/eval/latest")

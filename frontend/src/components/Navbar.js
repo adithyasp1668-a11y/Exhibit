@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IS_MOCK_MODE } from "@/api";
 import { EvaluationIcon, InboxIcon } from "@/components/Icons";
+import ReviewerSignIn from "@/components/ReviewerSignIn";
 
 const NAV_ITEMS = [
   { href: "/", label: "Inbox", Icon: InboxIcon },
@@ -77,6 +78,7 @@ export default function Navbar() {
               {IS_MOCK_MODE ? "Sample data" : "Live backend"}
             </span>
           </div>
+          <ReviewerSignIn />
         </div>
       </div>
     </header>

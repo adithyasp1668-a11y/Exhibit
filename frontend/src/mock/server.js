@@ -291,7 +291,7 @@ export async function dryRunAction(id, actionId) {
   if (!action.command) throw new Error("This action has no command to dry run.");
   if (action.status === "approved" || action.status === "blocked") throw new Error(`Action is already ${action.status}.`);
   const at = nowIso();
-  inc.proposed_action = { ...action, status: "dry_run_ready", dry_run_output: dryRunOutput(action.command) };
+  inc.proposed_action = { ...action, status: "dry_run_ready", dry_run_output: dryRunOutput(action.command), dry_run_by: REVIEWER };
   inc.action_log = [...(inc.action_log || []), { event: "dry_run", actor: REVIEWER, timestamp: at, note: "Server dry run passed" }];
   save();
   return clone(inc.proposed_action);
@@ -302,7 +302,7 @@ export async function approveAction(id, actionId) {
   const { inc, action } = actionFor(id, actionId);
   if (action.status !== "dry_run_ready") throw new Error("Run the dry run before approving this action.");
   const at = nowIso();
-  inc.proposed_action = { ...action, status: "approved", executed_at: at };
+  inc.proposed_action = { ...action, status: "approved", executed_at: at, approved_by: REVIEWER };
   inc.action_log = [...(inc.action_log || []), { event: "approved", actor: REVIEWER, timestamp: at, note: "Executed with the scoped remediation account" }];
   inc.timeline = [...(inc.timeline || []), { time: at, text: `Action approved and run: ${action.command}`, exhibits: [] }];
   save();
@@ -314,7 +314,7 @@ export async function blockAction(id, actionId, reason) {
   const { inc, action } = actionFor(id, actionId);
   if (action.status === "approved") throw new Error("This action already ran and can't be blocked.");
   const at = nowIso();
-  inc.proposed_action = { ...action, status: "blocked", block_reason: reason };
+  inc.proposed_action = { ...action, status: "blocked", block_reason: reason, blocked_by: REVIEWER };
   inc.action_log = [...(inc.action_log || []), { event: "blocked", actor: REVIEWER, timestamp: at, note: reason }];
   inc.timeline = [...(inc.timeline || []), { time: at, text: `Action blocked: ${reason}`, exhibits: [] }];
   save();

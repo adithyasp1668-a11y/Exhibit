@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 import httpx
+from .validate import invalid_service
 
 
 def _prom_query_for(service: str, metric: str) -> tuple[str, str]:
@@ -39,6 +40,9 @@ def get_metrics(
     exhibit_id: str,
 ) -> Dict[str, Any]:
     """Query Prometheus range API and return a compact summary + MET-n exhibit."""
+    refused = invalid_service(service, exhibit_id)
+    if refused:
+        return refused
     prom_url = os.getenv("PROMETHEUS_URL", "http://localhost:9090").rstrip("/")
     promql, unit = _prom_query_for(service, metric)
 

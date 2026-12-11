@@ -1,18 +1,33 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# A Kubernetes DNS-1123 label: what a service or deployment name can look like.
+SERVICE_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
+
+
+def is_valid_service_name(name: str) -> bool:
+    return isinstance(name, str) and len(name) <= 63 and bool(SERVICE_NAME_RE.fullmatch(name))
 
 
 class AlertIn(BaseModel):
-    alert_name: str = Field(..., min_length=1)
-    service: str = Field(..., min_length=1)
+    alert_name: str = Field(..., min_length=1, max_length=200)
+    service: str = Field(..., min_length=1, max_length=63)
     metric: str = Field(default="http_request_duration_p95_ms")
     threshold: str = Field(default="> 250ms")
     observed_value: str = Field(default="threshold exceeded")
     firing_time: Optional[str] = None
     severity: str = Field(default="critical")
     summary: Optional[str] = None
+
+    @field_validator("service")
+    @classmethod
+    def _service_is_k8s_name(cls, v: str) -> str:
+        if not is_valid_service_name(v):
+            raise ValueError("service must be a Kubernetes name: lowercase letters, digits and '-'")
+        return v
 
 
 class Claim(BaseModel):
@@ -35,6 +50,13 @@ class CorrectedCause(BaseModel):
     cause_type: str
     summary: str
 
+    @field_validator("service")
+    @classmethod
+    def _service_is_k8s_name(cls, v: str) -> str:
+        if not is_valid_service_name(v):
+            raise ValueError("service must be a Kubernetes name")
+        return v
+
 
 class ProposedAction(BaseModel):
     id: str
@@ -43,12 +65,29 @@ class ProposedAction(BaseModel):
     status: Literal["none", "pending", "dry_run_ready", "approved", "blocked"] = "none"
     dry_run_output: Optional[str] = None
     block_reason: Optional[str] = None
+    rejected_reason: Optional[str] = None  # why a proposed command was refused by the parser
+    dry_run_by: Optional[str] = None
+    approved_by: Optional[str] = None
+    blocked_by: Optional[str] = None
+    executed_at: Optional[str] = None
+    execution_output: Optional[str] = None
+
+
+class ActionLogEntry(BaseModel):
+    event: Literal["dry_run", "approved", "blocked", "failed"]
+    actor: str
+    timestamp: str
+    note: Optional[str] = None
 
 
 class ReviewIn(BaseModel):
     decision: Literal["accept", "correct", "reject"]
-    reason: str = Field(default="")
+    reason: str = Field(default="", max_length=2000)
     corrected_cause: Optional[CorrectedCause] = None
+
+
+class BlockIn(BaseModel):
+    reason: str = Field(default="", max_length=2000)
 
 
 class ReviewEntry(BaseModel):
@@ -93,7 +132,10 @@ class Incident(BaseModel):
     causes: List[Cause] = Field(default_factory=list)
     unknowns: List[str] = Field(default_factory=list)
     proposed_action: Optional[ProposedAction] = None
+    action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)
+    corrected_cause: Optional[CorrectedCause] = None
+    submitted_by: Optional[str] = None  # reviewer who submitted the alert; None for Alertmanager
     error: Optional[str] = None
 
 
