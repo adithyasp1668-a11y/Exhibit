@@ -1,7 +1,7 @@
 # Project Continuity Snapshot
 
-**Last Updated**: 2026-12-12T01:49:30+05:30
-**Last Task**: Created `a.sh` to run backend (8000) + frontend (3000) together.
+**Last Updated**: 2026-12-12T01:56:00+05:30
+**Last Task**: Configured `.env` with `GEMINI_API_KEY` + added root `.gitignore`.
 
 ## Architecture & Subsystems
 - `frontend/` — Next.js 16.5.1 (App Router, React 19, Tailwind v4, Port 3000). Skeuomorphic zero-gradient UI, Plus Jakarta Sans + JetBrains Mono, `NEXT_PUBLIC_MOCK=1` demo mode.
