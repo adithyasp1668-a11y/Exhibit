@@ -464,6 +464,7 @@ Per-scenario results: `eval/results/<run-id>/results.csv`
 | `POST` | `/api/alerts` | Submit an alert (or receive one from the Alertmanager webhook) and create an incident |
 | `GET` | `/api/incidents` | List incidents with status |
 | `GET` | `/api/incidents/{id}` | Full case file: causes, exhibits, history, metrics |
+| `GET` | `/api/incidents/{id}/audit` | Append-only audit trail of alert receipt, investigation, review and action events |
 | `POST` | `/api/incidents/{id}/investigate` | Start or rerun the investigation |
 | `GET` | `/api/incidents/{id}/stream` | Server-sent events: tool calls and progress, live |
 | `GET` | `/api/exhibits/{exhibit_id}` | Exhibit content (log lines, metric series, trace, event) |

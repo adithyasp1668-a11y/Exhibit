@@ -94,6 +94,13 @@ def get_incident(incident_id: str) -> Incident:
     return cases.get(incident_id)
 
 
+@app.get("/api/incidents/{incident_id}/audit")
+def get_incident_audit(incident_id: str) -> List[Dict[str, Any]]:
+    """Read the append-only audit trail for this case, including review and action decisions."""
+    cases.get(incident_id)  # keep missing-case behaviour consistent with the case endpoint
+    return store.list_audit(incident_id)
+
+
 @app.post("/api/incidents/{incident_id}/investigate", response_model=Incident)
 def start_investigation(incident_id: str, background_tasks: BackgroundTasks) -> Incident:
     inc = cases.start_investigation(incident_id)
