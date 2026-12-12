@@ -1,7 +1,7 @@
 # Project Continuity Snapshot
 
-**Last Updated**: 2026-12-12T22:47:00+05:30
-**Last Task**: Fixed MetricChart x-axis label overlap, evaluation table fit, and added plain-English onboarding/progress strip across Inbox, Investigation, and Evaluation.
+**Last Updated**: 2026-12-13T02:20:00+05:30
+**Last Task**: Added hero features: 1-click "Run Live Demo" (`?autorun=1`) + dismissible guide on Inbox, and interactive `ServiceBlastRadius` map on Investigation page.
 
 ## Architecture & Subsystems
 - `frontend/` — Next.js 16.5.1 (App Router, React 19, Tailwind v4, Port 3000). Skeuomorphic zero-gradient UI, Plus Jakarta Sans + JetBrains Mono, `NEXT_PUBLIC_MOCK=1` demo mode.

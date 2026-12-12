@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --chassis: #1c1f24;
-  --panel: #252930;
-  --panel-alt: #2b3038;
-  --well: #15181c;
-  --foreground: #e2e5ea;
+  --chassis: #0a0c12;
+  --panel: #141821;
+  --panel-alt: #181d28;
+  --well: #0d1017;
+  --foreground: #eceef2;
   --muted: #9aa2b1;
-  --border-dark: #111317;
-  --border-mid: #363c47;
-  --border-light: #474f5e;
+  --border-dark: #07090d;
+  --border-mid: #232a3a;
+  --border-light: #2e364a;
 }
 
 @theme inline {
@@ -21,18 +21,20 @@
 
 body {
   background-color: var(--chassis);
+  /* Subtle SVG grid pattern — strictly zero CSS gradients */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Cpath d='M36 0H0v36' fill='none' stroke='%23161b26' stroke-width='1'/%3E%3C/svg%3E");
   color: var(--foreground);
   font-family: var(--font-sans);
 }
 
-/* Skeuomorphic raised instrument panel — eye-soothing solid colors, zero gradients */
+/* Double-bevel midnight card — strictly solid colors, zero gradients */
 .skeuo-panel {
   background-color: var(--panel);
   border: 1px solid var(--border-mid);
   box-shadow:
     inset 0 1px 0 var(--border-light),
-    0 3px 0 #121519,
-    0 6px 14px rgba(0, 0, 0, 0.35);
+    0 0 0 1px #080a0f,
+    0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .skeuo-panel-flat {
@@ -40,16 +42,16 @@ body {
   border: 1px solid var(--border-mid);
   box-shadow:
     inset 0 1px 0 var(--border-light),
-    0 2px 4px rgba(0, 0, 0, 0.25);
+    0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-/* Skeuomorphic recessed well for logs, charts, code, inputs */
+/* Recessed inner well (HOW IT WORKS, logs, charts, inputs) */
 .skeuo-well {
   background-color: var(--well);
-  border: 1px solid #2d323c;
+  border: 1px solid #1e2433;
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.65),
-    0 1px 0 #313742;
+    inset 0 2px 6px rgba(0, 0, 0, 0.72),
+    0 1px 0 #232a3a;
 }
 
 /* Tactile physical push-buttons */
@@ -58,26 +60,26 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  background-color: #2f353f;
+  background-color: #1c2230;
   color: #e2e5ea;
-  border: 1px solid #444c5a;
+  border: 1px solid #2e364a;
   box-shadow:
-    inset 0 1px 0 #535c6d,
-    0 3px 0 #14171c,
-    0 4px 8px rgba(0, 0, 0, 0.3);
+    inset 0 1px 0 #3a445c,
+    0 3px 0 #090b10,
+    0 4px 10px rgba(0, 0, 0, 0.35);
   transition: transform 60ms ease, box-shadow 60ms ease, background-color 120ms ease;
   cursor: pointer;
 }
 
 .skeuo-btn:hover:not(:disabled) {
-  background-color: #363d49;
+  background-color: #242b3d;
 }
 
 .skeuo-btn:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.45),
-    0 1px 0 #14171c;
+    inset 0 2px 4px rgba(0, 0, 0, 0.5),
+    0 1px 0 #090b10;
 }
 
 .skeuo-btn:disabled {
@@ -86,17 +88,17 @@ body {
 }
 
 .skeuo-btn-primary {
-  background-color: #3b6fd4;
-  border-color: #5485e2;
-  color: #f4f7fb;
+  background-color: #6366f1;
+  border-color: #818cf8;
+  color: #ffffff;
   box-shadow:
-    inset 0 1px 0 #7aa3f0,
-    0 3px 0 #234385,
-    0 4px 8px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 #a5b4fc,
+    0 3px 0 #3730a3,
+    0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 .skeuo-btn-primary:hover:not(:disabled) {
-  background-color: #3261be;
+  background-color: #5558e6;
 }
 
 .skeuo-btn-emerald {
@@ -106,7 +108,7 @@ body {
   box-shadow:
     inset 0 1px 0 #5ec28e,
     0 3px 0 #1c5438,
-    0 4px 8px rgba(0, 0, 0, 0.35);
+    0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 .skeuo-btn-emerald:hover:not(:disabled) {
@@ -120,7 +122,7 @@ body {
   box-shadow:
     inset 0 1px 0 #ecc94b,
     0 3px 0 #6e4710,
-    0 4px 8px rgba(0, 0, 0, 0.35);
+    0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 .skeuo-btn-amber:hover:not(:disabled) {
@@ -134,7 +136,7 @@ body {
   box-shadow:
     inset 0 1px 0 #e27d7d,
     0 3px 0 #6b2525,
-    0 4px 8px rgba(0, 0, 0, 0.35);
+    0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 .skeuo-btn-danger:hover:not(:disabled) {
@@ -145,7 +147,7 @@ body {
 .skeuo-badge {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(0, 0, 0, 0.4);
+    0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 /* Physical indicator LED */
@@ -157,33 +159,4 @@ body {
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.5),
     0 1px 2px rgba(0, 0, 0, 0.7);
-}
-
-/* Keyboard focus: visible on every interactive control */
-:focus-visible {
-  outline: 2px solid #60a5fa;
-  outline-offset: 2px;
-}
-
-.skeuo-well:focus-visible,
-input.skeuo-well:focus,
-select.skeuo-well:focus,
-textarea.skeuo-well:focus {
-  outline: 2px solid #3b82f6;
-  outline-offset: 0;
-}
-
-::placeholder {
-  color: #6b7280;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }

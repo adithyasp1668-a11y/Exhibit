@@ -30,8 +30,8 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${jakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#1c1f24] text-[#e2e5ea] font-sans">
-        <Suspense fallback={<div className="h-14 bg-[#22262e] border-b border-[#363c47]" />}>
+      <body className="min-h-full flex flex-col bg-[#0a0c12] text-[#eceef2] font-sans">
+        <Suspense fallback={<div className="h-14 bg-[#10131c] border-b border-[#232a3a]" />}>
           <Navbar />
         </Suspense>
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">

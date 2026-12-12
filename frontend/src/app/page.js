@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IS_MOCK_MODE, listIncidents, resetMockData, submitAlert } from "@/api";
+import { IS_MOCK_MODE, injectFault, listIncidents, resetMockData, submitAlert } from "@/api";
 import FaultLab from "@/components/FaultLab";
 import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
@@ -174,6 +174,8 @@ export default function InboxPage() {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [showGuide, setShowGuide] = useState(true);
+  const [runningDemo, setRunningDemo] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -225,41 +227,109 @@ export default function InboxPage() {
     await load();
   };
 
+  const handleRunLiveDemo = async () => {
+    setRunningDemo(true);
+    setError(null);
+    try {
+      if (config?.data_source === "simulated") {
+        await injectFault("S01");
+        const fresh = await listIncidents();
+        setIncidents(fresh);
+        if (fresh[0]) {
+          router.push(`/incidents/${fresh[0].id}?autorun=1`);
+          return;
+        }
+      }
+      const created = await submitAlert({
+        alert_name: "FrontendHighLatency",
+        service: "frontend",
+        metric: "http_request_duration_p95_ms",
+        threshold: "> 250ms for 2m",
+        observed_value: "892ms",
+        severity: "critical",
+        summary: "Storefront pages loading slowly (demo incident)",
+        firing_time: new Date().toISOString(),
+      });
+      router.push(`/incidents/${created.id}?autorun=1`);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setRunningDemo(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-[#eceef2] tracking-tight">Incident inbox</h1>
-          <p className="text-xs text-[#98a0ad] mt-0.5">
-            Every alert becomes a case file. Open one to see the ranked causes and the evidence behind them.
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#eceef2]">
+            Find what broke{" "}
+            <span className="text-[#60a5fa]">with proof, not guesses.</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-[#9aa2b1] mt-1 max-w-2xl">
+            Every alert becomes a case file. Open one to inspect the ranked root causes, checkable telemetry exhibits, and human-approved fixes.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          aria-expanded={showForm}
-          className="skeuo-btn skeuo-btn-primary px-4 py-2 rounded-md text-xs font-semibold shrink-0"
-        >
-          <AlertIcon className="w-4 h-4" />
-          {showForm ? "Close form" : "Submit alert"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={runningDemo}
+            onClick={handleRunLiveDemo}
+            className="skeuo-btn skeuo-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
+          >
+            {runningDemo ? "Launching demo…" : "▶ Run Live Demo"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            aria-expanded={showForm}
+            className="skeuo-btn px-3.5 py-2 rounded-lg text-xs font-semibold"
+          >
+            <AlertIcon className="w-4 h-4" />
+            {showForm ? "Close form" : "Submit alert"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGuide((v) => !v)}
+            className="skeuo-btn px-3 py-2 rounded-lg text-xs font-mono text-[#9aa2b1]"
+          >
+            {showGuide ? "Hide guide" : "? How it works"}
+          </button>
+        </div>
       </div>
 
-      <section aria-label="How Exhibit works" className="skeuo-panel rounded-xl p-3.5 sm:p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {[
-            { step: "1. Alert arrives", desc: "A service slows down or starts failing." },
-            { step: "2. AI gathers clues", desc: "Gemini pulls only needed metrics, traces, logs & changes." },
-            { step: "3. Proof before trust", desc: "Every claim links to evidence; guesses stay marked Hypothesis." },
-            { step: "4. Human in control", desc: "You review the proof and dry-run any fix before approval." },
-          ].map((s) => (
-            <div key={s.step} className="skeuo-panel-flat rounded-lg px-3 py-2">
-              <div className="text-xs font-semibold text-[#eceef2]">{s.step}</div>
-              <div className="text-[11px] text-[#9aa2b1] mt-0.5 leading-snug">{s.desc}</div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {showGuide && (
+        <section aria-label="How Exhibit works" className="skeuo-panel rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-[#9aa2b1]">
+              How it works
+            </span>
+            <span className="text-[11px] text-[#9aa2b1]">
+              Simple 4-step workflow · Nothing changes without your approval
+            </span>
+          </div>
+          <div className="skeuo-well rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { num: "1", color: "bg-[#1e294b] border-[#3b82f6] text-[#93c5fd]", step: "Alert arrives", desc: "A service slows down or starts failing." },
+              { num: "2", color: "bg-[#2b1d2e] border-[#a855f7] text-[#e9d5ff]", step: "AI checks clues", desc: "Gemini pulls only needed metrics, traces & logs." },
+              { num: "3", color: "bg-[#112a26] border-[#14b8a6] text-[#99f6e4]", step: "Proof verified", desc: "Claims cite real exhibits; guesses stay Hypothesis." },
+              { num: "4", color: "bg-[#122b20] border-[#10b981] text-[#a7f3d0]", step: "You stay in control", desc: "Review proof and dry-run any fix before approving." },
+            ].map((s) => (
+              <div key={s.num} className="flex items-start gap-2.5 p-1.5">
+                <span
+                  className={`w-6 h-6 rounded-full border shrink-0 flex items-center justify-center font-mono text-[11px] font-bold ${s.color}`}
+                >
+                  {s.num}
+                </span>
+                <div>
+                  <div className="text-xs font-semibold text-[#eceef2]">{s.step}</div>
+                  <div className="text-[11px] text-[#9aa2b1] mt-0.5 leading-snug">{s.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[

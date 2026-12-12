@@ -19,6 +19,7 @@ import CauseCard from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
 import InvestigationLog from "@/components/InvestigationLog";
 import ReviewBar from "@/components/ReviewBar";
+import ServiceBlastRadius from "@/components/ServiceBlastRadius";
 import Timeline from "@/components/Timeline";
 import { ErrorNotice, PanelHeading, SeverityBadge, StatusBadge } from "@/components/ui";
 import { exhibitLetters, fmtDateTime } from "@/lib/format";
@@ -156,14 +157,24 @@ export default function InvestigationPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await refresh({ selectFirst: true });
-      if (data.status === "investigating") follow();
+      let data = await refresh({ selectFirst: true });
+      if (
+        data.status === "new" &&
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("autorun") === "1"
+      ) {
+        data = await startInvestigation(id);
+        setIncident(data);
+        follow();
+      } else if (data.status === "investigating") {
+        follow();
+      }
     } catch (err) {
       setError(err);
     } finally {
       setLoading(false);
     }
-  }, [refresh, follow]);
+  }, [id, refresh, follow]);
 
   useEffect(() => {
     // Fetch-on-mount: the page reads a live case file and may follow its stream.
@@ -345,6 +356,8 @@ export default function InvestigationPage() {
           ))}
         </ol>
       </nav>
+
+      <ServiceBlastRadius incident={incident} onSelectExhibit={selectExhibit} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5 min-w-0">

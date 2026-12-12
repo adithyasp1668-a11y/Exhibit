@@ -27,7 +27,7 @@ export default function Navbar() {
   const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config.data_source : status];
 
   return (
-    <header className="sticky top-0 z-30 bg-[#22262e] border-b border-[#363c47] shadow-[0_3px_0_#121519,0_6px_12px_rgba(0,0,0,0.35)]">
+    <header className="sticky top-0 z-30 bg-[#10131c] border-b border-[#232a3a] shadow-[0_3px_0_#07090d,0_8px_20px_rgba(0,0,0,0.45)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 sm:gap-6 min-w-0">
           <Link href="/" className="flex items-center gap-2.5 group">
@@ -36,7 +36,7 @@ export default function Navbar() {
               alt="Exhibit logo"
               width={36}
               height={36}
-              className="w-9 h-9 rounded-lg border border-[#363c47] shadow-[0_2px_4px_rgba(0,0,0,0.4)]"
+              className="w-9 h-9 rounded-full border border-[#232a3a] shadow-[0_2px_6px_rgba(0,0,0,0.5)]"
             />
             <div className="leading-tight hidden sm:block">
               <span className="font-semibold tracking-tight text-[#e2e5ea] text-base block">
