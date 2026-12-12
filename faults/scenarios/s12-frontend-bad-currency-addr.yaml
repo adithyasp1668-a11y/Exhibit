@@ -1,0 +1,25 @@
+id: S12
+name: Frontend has the wrong currency port
+fault_type: bad_config
+inject: faults/scripts/frontend-bad-currency-addr.sh
+target_service: frontend
+expected_alert: FrontendHighErrorRate
+alert:
+  service: frontend
+  metric: error_rate_pct
+  threshold: "> 5% for 1m"
+  severity: critical
+  summary: Storefront requests are failing
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: frontend
+  cause_type: bad_config
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: bad_config
+  service: frontend
+  env: CURRENCY_SERVICE_ADDR
+  value: "currencyservice:7001"
+  decoys:   # unrelated rollouts shortly before the fault
+    - {service: currencyservice, minutes_before: 5, env: {DISABLE_PROFILER: '0'}}

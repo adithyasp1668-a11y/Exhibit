@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IS_MOCK_MODE, listIncidents, resetMockData, submitAlert } from "@/api";
+import FaultLab from "@/components/FaultLab";
 import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
+import { useBackend } from "@/lib/backend";
 import { ALERT_PRESETS, BOUTIQUE_SERVICES } from "@/lib/constants";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 
-const STATUS_FILTERS = ["all", "new", "investigating", "diagnosed", "confirmed", "rejected"];
+const STATUS_FILTERS = ["all", "new", "investigating", "diagnosed", "confirmed", "rejected", "failed"];
 
 const EMPTY_FORM = {
   service: "productcatalogservice",
@@ -165,6 +167,7 @@ function SubmitAlertForm({ onCancel, onCreated }) {
 
 export default function InboxPage() {
   const router = useRouter();
+  const { config } = useBackend();
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -190,11 +193,11 @@ export default function InboxPage() {
     load();
   }, [load]);
 
-  // Keep the list current while any investigation is still running.
+  // Keep the list current while an investigation runs, and pick up alerts from Alertmanager.
   const anyRunning = incidents.some((i) => i.status === "investigating");
   useEffect(() => {
-    if (!anyRunning) return undefined;
-    const t = setInterval(load, 2500);
+    if (!anyRunning && IS_MOCK_MODE) return undefined;
+    const t = setInterval(() => !document.hidden && load(), anyRunning ? 2500 : 5000);
     return () => clearInterval(t);
   }, [anyRunning, load]);
 
@@ -242,12 +245,28 @@ export default function InboxPage() {
         </button>
       </div>
 
+      <section aria-label="How Exhibit works" className="skeuo-panel rounded-xl p-3.5 sm:p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {[
+            { step: "1. Alert arrives", desc: "A service slows down or starts failing." },
+            { step: "2. AI gathers clues", desc: "Gemini pulls only needed metrics, traces, logs & changes." },
+            { step: "3. Proof before trust", desc: "Every claim links to evidence; guesses stay marked Hypothesis." },
+            { step: "4. Human in control", desc: "You review the proof and dry-run any fix before approval." },
+          ].map((s) => (
+            <div key={s.step} className="skeuo-panel-flat rounded-lg px-3 py-2">
+              <div className="text-xs font-semibold text-[#eceef2]">{s.step}</div>
+              <div className="text-[11px] text-[#9aa2b1] mt-0.5 leading-snug">{s.desc}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Open", val: counts.new + counts.investigating, led: "bg-[#f59e0b]", filter: "new" },
-          { label: "Awaiting review", val: counts.diagnosed, led: "bg-[#8b5cf6]", filter: "diagnosed" },
-          { label: "Confirmed", val: counts.confirmed, led: "bg-[#10b981]", filter: "confirmed" },
-          { label: "Rejected", val: counts.rejected, led: "bg-[#ef4444]", filter: "rejected" },
+          { label: "Open", hint: "Needs investigation", val: counts.new + counts.investigating, led: "bg-[#f59e0b]", filter: "new" },
+          { label: "Awaiting review", hint: "AI finished — your turn", val: counts.diagnosed, led: "bg-[#8b5cf6]", filter: "diagnosed" },
+          { label: "Confirmed", hint: "Verified by human", val: counts.confirmed, led: "bg-[#10b981]", filter: "confirmed" },
+          { label: "Rejected", hint: "Marked incorrect", val: counts.rejected, led: "bg-[#ef4444]", filter: "rejected" },
         ].map((item) => (
           <button
             key={item.label}
@@ -255,16 +274,19 @@ export default function InboxPage() {
             onClick={() => setFilter(item.filter)}
             className="skeuo-panel rounded-xl p-3.5 text-left hover:border-[#4b5463] transition-colors"
           >
-            <span className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-mono text-[#98a0ad]">{item.label}</span>
+            <span className="flex items-center justify-between mb-1">
+              <span className="text-[11px] font-mono text-[#e2e5ea]">{item.label}</span>
               <span className={`skeuo-led ${item.led}`} aria-hidden="true" />
             </span>
+            <span className="block text-[10px] text-[#9aa2b1] mb-1.5">{item.hint}</span>
             <span className="skeuo-well block rounded px-2.5 py-1.5 font-mono text-lg font-bold text-[#eceef2]">
               {loading ? "–" : item.val}
             </span>
           </button>
         ))}
       </div>
+
+      {config?.data_source === "simulated" && <FaultLab onAlert={load} />}
 
       {showForm && (
         <SubmitAlertForm
@@ -382,6 +404,9 @@ export default function InboxPage() {
                         <span className="font-mono text-[#eceef2]">{topCause.service}</span>
                         <span className="text-[#98a0ad]">{topCause.summary}</span>
                       </div>
+                    )}
+                    {inc.status === "failed" && inc.error && (
+                      <div className="text-[11px] font-mono text-[#fca5a5]">{inc.error}</div>
                     )}
                     {inc.status === "investigating" && (
                       <div className="text-[11px] font-mono text-[#fbbf24]">

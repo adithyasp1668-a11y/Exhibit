@@ -1,0 +1,32 @@
+# helm install kps prometheus-community/kube-prometheus-stack -n monitoring -f infra/monitoring/prometheus-values.yaml
+grafana:
+  enabled: false
+defaultRules:
+  create: false # only Exhibit's own alerts, see infra/alerts
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    ruleSelectorNilUsesHelmValues: false
+    additionalScrapeConfigs:
+      - job_name: otel-span-metrics # request rate, errors and latency, derived from traces
+        static_configs:
+          - targets: ["otel-collector.monitoring:8889"]
+alertmanager:
+  config:
+    route:
+      receiver: "null"
+      group_by: [alertname, service]
+      group_wait: 5s
+      group_interval: 30s
+      repeat_interval: 4h
+      routes:
+        - receiver: exhibit
+          matchers: ['source = "exhibit"']
+    receivers:
+      - name: "null"
+      - name: exhibit
+        webhook_configs:
+          # The backend runs on the host. On Linux, use the kind network's gateway IP and bind uvicorn to it.
+          - url: http://host.docker.internal:8000/api/alerts/alertmanager
+            send_resolved: false

@@ -6,14 +6,25 @@ import { usePathname } from "next/navigation";
 import { IS_MOCK_MODE } from "@/api";
 import { EvaluationIcon, InboxIcon } from "@/components/Icons";
 import ReviewerSignIn from "@/components/ReviewerSignIn";
+import { useBackend } from "@/lib/backend";
 
 const NAV_ITEMS = [
   { href: "/", label: "Inbox", Icon: InboxIcon },
   { href: "/evaluation", label: "Evaluation", Icon: EvaluationIcon },
 ];
 
+const CONNECTION = {
+  sample: { label: "Sample data", led: "bg-[#f59e0b]", title: "Running on built-in sample data (NEXT_PUBLIC_MOCK=1)" },
+  simulated: { label: "Simulated cluster", led: "bg-[#f59e0b]", title: "Real backend and Gemini, with telemetry from the local cluster simulator" },
+  cluster: { label: "Live cluster", led: "bg-[#10b981]", title: "Connected to the Exhibit backend and a Kubernetes cluster" },
+  offline: { label: "Backend offline", led: "bg-[#ef4444]", title: "The Exhibit backend is not answering" },
+  loading: { label: "Connecting…", led: "bg-[#6b7280]", title: "Looking for the Exhibit backend" },
+};
+
 export default function Navbar() {
   const pathname = usePathname();
+  const { status, config } = useBackend();
+  const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config.data_source : status];
 
   return (
     <header className="sticky top-0 z-30 bg-[#22262e] border-b border-[#363c47] shadow-[0_3px_0_#121519,0_6px_12px_rgba(0,0,0,0.35)]">
@@ -62,21 +73,15 @@ export default function Navbar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <div
             role="status"
-            aria-label={IS_MOCK_MODE ? "Sample data" : "Live backend"}
-            className="skeuo-well px-2.5 sm:px-3 py-1 rounded-md flex items-center gap-2 text-xs"
-            title={IS_MOCK_MODE ? "Running on built-in sample data (NEXT_PUBLIC_MOCK=1)" : "Connected to the Exhibit backend"}
+            aria-label={connection.label}
+            className="skeuo-well px-2.5 sm:px-3 py-1 rounded-md flex items-center gap-2 text-xs whitespace-nowrap"
+            title={connection.title}
           >
-            <span
-              className={`skeuo-led ${
-                IS_MOCK_MODE ? "bg-[#f59e0b]" : "bg-[#10b981]"
-              }`}
-            />
-            <span className="font-mono text-[#cbd2dd] hidden sm:inline">
-              {IS_MOCK_MODE ? "Sample data" : "Live backend"}
-            </span>
+            <span className={`skeuo-led shrink-0 ${connection.led}`} />
+            <span className="font-mono text-[#cbd2dd] hidden sm:inline">{connection.label}</span>
           </div>
           <ReviewerSignIn />
         </div>

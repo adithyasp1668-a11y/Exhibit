@@ -1,0 +1,48 @@
+# Two accounts, so the part that talks to Gemini can never change the cluster.
+#   exhibit-readonly    used by the investigation tools (KUBECONFIG)
+#   exhibit-remediator  used only by the action gate (REMEDIATION_KUBECONFIG)
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: exhibit-readonly, namespace: default}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: exhibit-remediator, namespace: default}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: exhibit-readonly, namespace: default}
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list]
+---
+# Enough for rollout undo, rollout restart, scale and set resources. No delete, secrets or exec.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: exhibit-remediator, namespace: default}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: exhibit-readonly, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: exhibit-readonly}
+subjects: [{kind: ServiceAccount, name: exhibit-readonly, namespace: default}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: exhibit-remediator, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: exhibit-remediator}
+subjects: [{kind: ServiceAccount, name: exhibit-remediator, namespace: default}]

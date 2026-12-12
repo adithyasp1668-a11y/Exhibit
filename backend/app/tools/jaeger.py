@@ -1,12 +1,46 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List
+import time
+from typing import Any, Dict, List, Tuple
 
 import httpx
 
 from .redact import redact_text
 from .validate import invalid_service
+from .window import parse_time
+
+MAX_SPANS = 15
+
+
+def _tag(span: Dict[str, Any], key: str) -> Any:
+    return next((t.get("value") for t in span.get("tags", []) if t.get("key") == key), None)
+
+
+def _is_error(span: Dict[str, Any]) -> bool:
+    return str(_tag(span, "error")).lower() == "true"
+
+
+def _bounds(trace: Dict[str, Any]) -> Tuple[int, int]:
+    spans = trace.get("spans", [])
+    if not spans:
+        return 0, 0
+    return min(s.get("startTime", 0) for s in spans), max(s.get("startTime", 0) + s.get("duration", 0) for s in spans)
+
+
+def _duration(trace: Dict[str, Any]) -> int:
+    lo, hi = _bounds(trace)
+    return hi - lo
+
+
+def _self_times(spans: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Time each span spent on its own work, not waiting for a child. This is what locates the slow service."""
+    waiting: Dict[str, int] = {}
+    for sp in spans:
+        for ref in sp.get("references", []):
+            if ref.get("refType") == "CHILD_OF":
+                waiting[ref.get("spanID", "")] = waiting.get(ref.get("spanID", ""), 0) + sp.get("duration", 0)
+    return {sp.get("spanID", ""): max(0, sp.get("duration", 0) - waiting.get(sp.get("spanID", ""), 0)) for sp in spans}
 
 
 def get_traces(
@@ -16,17 +50,18 @@ def get_traces(
     limit: int,
     exhibit_id: str,
 ) -> Dict[str, Any]:
-    """Query Jaeger for slowest/failing traces for a service."""
+    """Query Jaeger for the failing or slowest trace of a service inside the window."""
     refused = invalid_service(service, exhibit_id)
     if refused:
         return refused
     jaeger_url = os.getenv("JAEGER_URL", "http://localhost:16686").rstrip("/")
+    params: Dict[str, Any] = {"service": service, "limit": min(max(int(limit), 1), 20)}
+    lo, hi = parse_time(start), parse_time(end)
+    if lo and hi:  # Jaeger wants epoch microseconds
+        params.update(start=int(lo.timestamp() * 1e6), end=int(hi.timestamp() * 1e6))
     try:
         with httpx.Client(timeout=5.0) as client:
-            resp = client.get(
-                f"{jaeger_url}/api/traces",
-                params={"service": service, "limit": min(max(limit, 1), 20)},
-            )
+            resp = client.get(f"{jaeger_url}/api/traces", params=params)
             resp.raise_for_status()
             payload = resp.json()
     except Exception as exc:
@@ -36,73 +71,67 @@ def get_traces(
             "detail": f"Jaeger unreachable at {jaeger_url}: {exc}",
         }
 
-    traces = payload.get("data", [])
+    traces = [t for t in payload.get("data") or [] if t.get("spans")]
     if not traces:
         return {
             "status": "ok",
             "exhibit_id": None,
-            "summary": f"No traces found for {service} in Jaeger.",
+            "summary": f"No traces found for {service} in Jaeger in this window.",
         }
 
-    # Pick slowest trace
-    def _trace_duration(tr: Dict[str, Any]) -> int:
-        spans = tr.get("spans", [])
-        if not spans:
-            return 0
-        min_start = min(s.get("startTime", 0) for s in spans)
-        max_end = max(s.get("startTime", 0) + s.get("duration", 0) for s in spans)
-        return max_end - min_start
-
-    slowest = max(traces, key=_trace_duration)
-    processes = slowest.get("processes", {})
-    raw_spans = slowest.get("spans", [])
-    if not raw_spans:
-        return {"status": "ok", "exhibit_id": None, "summary": "Trace had no spans."}
-
-    t0 = min(s.get("startTime", 0) for s in raw_spans)
-    total_us = max(1, _trace_duration(slowest))
-    total_ms = round(total_us / 1000.0, 1)
+    failing = [t for t in traces if any(_is_error(s) for s in t["spans"])]
+    # Show a failing trace when failures are common, otherwise the slowest one.
+    chosen = max(failing if len(failing) * 4 >= len(traces) else traces, key=_duration)
+    processes = chosen.get("processes", {})
+    raw_spans = sorted(chosen["spans"], key=lambda s: s.get("startTime", 0))
+    self_times = _self_times(raw_spans)
+    t0 = _bounds(chosen)[0]
+    total_ms = round(max(1, _duration(chosen)) / 1000.0, 1)
 
     spans_out: List[Dict[str, Any]] = []
-    for sp in sorted(raw_spans, key=lambda s: s.get("startTime", 0))[:15]:
-        proc = processes.get(sp.get("processID", ""), {})
-        svc = proc.get("serviceName", service)
-        dur_ms = round(sp.get("duration", 0) / 1000.0, 1)
-        start_ms = round((sp.get("startTime", 0) - t0) / 1000.0, 1)
-        has_err = any(
-            t.get("key") == "error" and str(t.get("value")).lower() == "true"
-            for t in sp.get("tags", [])
-        )
-        status = "error" if has_err else ("slow" if dur_ms > total_ms * 0.4 else "ok")
-        spans_out.append(
-            {
-                "span_id": sp.get("spanID", ""),
-                "service": svc,
-                "operation": redact_text(sp.get("operationName", "unknown")),
-                "start_ms": start_ms,
-                "duration_ms": dur_ms,
-                "status": status,
-            }
-        )
+    for sp in raw_spans:
+        own_ms = round(self_times.get(sp.get("spanID", ""), 0) / 1000.0, 1)
+        dominant = own_ms > total_ms * 0.4
+        error = redact_text(str(_tag(sp, "otel.status_description") or ""))[:200] if _is_error(sp) else ""
+        out = {
+            "span_id": sp.get("spanID", ""),
+            "service": processes.get(sp.get("processID", ""), {}).get("serviceName", service),
+            "operation": redact_text(sp.get("operationName", "unknown")),
+            "start_ms": round((sp.get("startTime", 0) - t0) / 1000.0, 1),
+            "duration_ms": round(sp.get("duration", 0) / 1000.0, 1),
+            "self_ms": own_ms,
+            "status": "error" if _is_error(sp) else ("slow" if dominant else "ok"),
+        }
+        if error:
+            out["note"] = error
+        elif dominant:
+            out["note"] = f"{own_ms}ms spent in this service itself"
+        spans_out.append(out)
+
+    shown = spans_out
+    if len(spans_out) > MAX_SPANS:  # keep the spans that explain the trace, in time order
+        keep = sorted(spans_out, key=lambda s: (s["status"] == "error", s["self_ms"]), reverse=True)[:MAX_SPANS]
+        shown = [s for s in spans_out if s in keep]
 
     exhibit = {
         "id": exhibit_id,
         "type": "trace",
-        "title": f"{service} — Critical Path Waterfall",
-        "trace_id": slowest.get("traceID", ""),
+        "title": f"{service}: {'failing' if chosen in failing else 'slowest'} trace in the window",
+        "service": service,
+        "trace_id": chosen.get("traceID", ""),
         "total_duration_ms": total_ms,
-        "spans": spans_out,
+        "spans": shown,
     }
-    slowest_child = max(spans_out, key=lambda s: s["duration_ms"])
-    return {
-        "status": "ok",
-        "exhibit_id": exhibit_id,
-        "exhibit": exhibit,
-        "summary": (
-            f"Slowest trace {exhibit['trace_id'][:12]} took {total_ms}ms; "
-            f"longest span was {slowest_child['service']} ({slowest_child['operation']}) at {slowest_child['duration_ms']}ms."
-        ),
-    }
+    slowest = sorted(spans_out, key=lambda s: s["self_ms"], reverse=True)[:3]
+    errors = [s for s in spans_out if s["status"] == "error"]
+    summary = (
+        f"{len(traces)} traces sampled, {len(failing)} failing. Trace {exhibit['trace_id'][:12]} took {total_ms}ms. "
+        "Most self time: " + "; ".join(f"{s['service']} {s['operation']} {s['self_ms']}ms" for s in slowest) + "."
+    )
+    if errors:
+        deepest = errors[-1]
+        summary += f" Deepest error: {deepest['service']} calling {deepest['operation']}: {deepest.get('note', 'error')}."
+    return {"status": "ok", "exhibit_id": exhibit_id, "exhibit": exhibit, "summary": summary}
 
 
 def get_service_graph() -> Dict[str, Any]:
@@ -110,9 +139,12 @@ def get_service_graph() -> Dict[str, Any]:
     jaeger_url = os.getenv("JAEGER_URL", "http://localhost:16686").rstrip("/")
     try:
         with httpx.Client(timeout=5.0) as client:
-            resp = client.get(f"{jaeger_url}/api/dependencies")
+            resp = client.get(
+                f"{jaeger_url}/api/dependencies",
+                params={"endTs": int(time.time() * 1000), "lookback": 24 * 3600 * 1000},
+            )
             resp.raise_for_status()
-            deps = resp.json().get("data", [])
+            deps = resp.json().get("data") or []
     except Exception as exc:
         return {
             "status": "unavailable",
@@ -120,12 +152,8 @@ def get_service_graph() -> Dict[str, Any]:
             "detail": f"Jaeger dependencies unreachable at {jaeger_url}: {exc}",
         }
 
-    edges = [
-        f"{d.get('parent')} -> {d.get('child')} (calls={d.get('callCount', 0)})"
-        for d in deps[:30]
-    ]
+    edges = [f"{d.get('parent')} -> {d.get('child')}" for d in deps[:40]]
     return {
         "status": "ok",
-        "edges": edges,
-        "summary": f"Service graph has {len(edges)} caller->callee edges: " + "; ".join(edges[:8]),
+        "summary": f"Service graph, {len(edges)} caller -> callee edges: " + "; ".join(edges),
     }

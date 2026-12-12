@@ -5,3 +5,10 @@ backend/exhibit.db*
 __pycache__/
 *.pyc
 .pytest_cache/
+.env.demo
+.DS_Store
+*.db
+*.db-shm
+*.db-wal
+infra/rbac/*.kubeconfig
+eval/.simulator-kubeconfig.yaml

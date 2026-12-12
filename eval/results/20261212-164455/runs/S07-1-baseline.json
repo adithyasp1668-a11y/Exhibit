@@ -1,0 +1,32 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "service": "recommendationservice",
+      "cause_type": "pod_crash",
+      "summary": "recommendationservice container restarted multiple times with connection refused errors observed in frontend logs prior to new port listening messages.",
+      "confidence": 0.95
+    },
+    {
+      "rank": 2,
+      "service": "recommendationservice",
+      "cause_type": "oom",
+      "summary": "Potential memory limit threshold exceeded causing container termination before restart.",
+      "confidence": 0.4
+    },
+    {
+      "rank": 3,
+      "service": "recommendationservice",
+      "cause_type": "cpu_saturation",
+      "summary": "Possible CPU starvation contributing to intermittent unavailability and pod restarts.",
+      "confidence": 0.25
+    }
+  ],
+  "time_s": 2.2,
+  "tokens": 36682,
+  "cost_usd": 0.011467,
+  "retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "log_lines": 1076,
+  "error": ""
+}

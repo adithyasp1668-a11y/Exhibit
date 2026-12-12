@@ -1,0 +1,21 @@
+id: S05
+name: Payment pod crash loop
+fault_type: pod_crash
+inject: faults/chaos/payment-kill.yaml
+target_service: paymentservice
+expected_alert: CheckoutHighErrorRate
+alert:
+  service: checkoutservice
+  metric: error_rate_pct
+  threshold: "> 5% for 1m"
+  severity: critical
+  summary: Customers cannot complete checkout
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: paymentservice
+  cause_type: pod_crash
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: crash
+  service: paymentservice

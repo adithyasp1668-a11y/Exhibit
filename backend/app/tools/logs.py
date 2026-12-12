@@ -1,54 +1,101 @@
 from __future__ import annotations
 
 import os
-from collections import Counter
-from typing import Any, Dict, List
+import re
+from datetime import datetime, timezone
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import httpx
 
+from .kube import REQUEST_TIMEOUT, kube_client
 from .redact import redact_text
 from .validate import invalid_service
+from .window import clock, in_window, parse_time
+
+# What counts as an error line. Services log in different formats, so match words, not a field.
+ERROR_PATTERN = "error|fail|panic|fatal|exception|refused|unavailable"
+WARN_PATTERN = ERROR_PATTERN + "|warn"
+_ERROR_RE = re.compile(f"(?i){ERROR_PATTERN}")
+_WARN_RE = re.compile("(?i)warn")
+MAX_PATTERNS = 15
+
+# (time or None, pod, message)
+LogLine = Tuple[Optional[datetime], str, str]
 
 
-def _fetch_k8s_pod_logs(service: str, namespace: str) -> List[Dict[str, Any]]:
-    from kubernetes import client, config
+def _level(msg: str) -> str:
+    return "ERROR" if _ERROR_RE.search(msg) else ("WARN" if _WARN_RE.search(msg) else "INFO")
 
-    try:
-        config.load_incluster_config()
-    except Exception:
-        config.load_kube_config()
 
-    v1 = client.CoreV1Api()
-    pods = v1.list_namespaced_pod(namespace=namespace, label_selector=f"app={service}")
-    raw_lines: List[tuple[str, str]] = []
+def _from_loki(service: str, start: str, end: str, level: str) -> List[LogLine]:
+    loki_url = os.getenv("LOKI_URL", "http://localhost:3100").rstrip("/")
+    query = f'{{app="{service}"}}'
+    if level == "ERROR":
+        query += f' |~ "(?i)({ERROR_PATTERN})"'
+    elif level == "WARN":
+        query += f' |~ "(?i)({WARN_PATTERN})"'
+    with httpx.Client(timeout=4.0) as client:
+        resp = client.get(
+            f"{loki_url}/loki/api/v1/query_range",
+            params={"query": query, "start": start, "end": end, "limit": 500},
+        )
+        resp.raise_for_status()
+        streams = resp.json().get("data", {}).get("result", [])
+    return [
+        (datetime.fromtimestamp(int(ts) / 1e9, tz=timezone.utc), st.get("stream", {}).get("pod", service), msg)
+        for st in streams
+        for ts, msg in st.get("values", [])
+    ]
+
+
+def _from_pods(service: str, namespace: str, start: str, end: str, level: str) -> List[LogLine]:
+    v1 = kube_client().CoreV1Api()
+    pods = v1.list_namespaced_pod(namespace=namespace, label_selector=f"app={service}", _request_timeout=REQUEST_TIMEOUT)
+    out: List[LogLine] = []
     for pod in pods.items[:3]:
-        pod_name = pod.metadata.name
         try:
-            log_text = v1.read_namespaced_pod_log(
-                name=pod_name, namespace=namespace, tail_lines=100
+            text = v1.read_namespaced_pod_log(
+                name=pod.metadata.name, namespace=namespace, tail_lines=500, timestamps=True, _request_timeout=REQUEST_TIMEOUT
             )
         except Exception:
             continue
-        for line in log_text.splitlines():
-            if line.strip():
-                raw_lines.append((pod_name, redact_text(line.strip())))
+        for line in (text or "").splitlines():
+            stamp, _, msg = line.partition(" ")
+            when = parse_time(re.sub(r"(\.\d{6})\d+", r"\1", stamp))  # nanoseconds -> microseconds
+            if when and not in_window(when, start, end):
+                continue
+            out.append((when, pod.metadata.name, msg if when else line))
+    if level in ("ERROR", "WARN"):
+        wanted = ("ERROR",) if level == "ERROR" else ("ERROR", "WARN")
+        out = [entry for entry in out if _level(entry[2]) in wanted]
+    return out
 
-    counts = Counter(raw_lines)
-    lines: List[Dict[str, Any]] = []
-    for (pod_name, msg), count in counts.most_common(15):
-        upper = msg.upper()
-        lvl = "ERROR" if "ERROR" in upper or "FAIL" in upper or "PANIC" in upper else (
-            "WARN" if "WARN" in upper else "INFO"
-        )
+
+def _deduplicate(raw: Iterable[LogLine]) -> List[Dict[str, Any]]:
+    groups: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for when, pod, msg in raw:
+        msg = redact_text(msg.strip())
+        if not msg:
+            continue
+        g = groups.setdefault((pod, msg), {"count": 0, "first": when, "last": when})
+        g["count"] += 1
+        if when:
+            g["first"] = min(g["first"] or when, when)
+            g["last"] = max(g["last"] or when, when)
+
+    lines = []
+    for (pod, msg), g in sorted(groups.items(), key=lambda kv: kv[1]["count"], reverse=True):
+        first, last = clock(g["first"]), clock(g["last"])
         lines.append(
             {
-                "timestamp": "recent",
-                "level": lvl,
-                "pod": pod_name,
-                "count": count,
+                "timestamp": first if first == last else f"{first} to {last}",
+                "level": _level(msg),
+                "pod": pod,
+                "count": g["count"],
                 "message": msg[:400],
             }
         )
+    lines.sort(key=lambda ln: {"ERROR": 0, "WARN": 1}.get(ln["level"], 2))  # stable, so counts still order each level
     return lines
 
 
@@ -63,45 +110,14 @@ def get_logs(
     refused = invalid_service(service, exhibit_id)
     if refused:
         return refused
-    loki_url = os.getenv("LOKI_URL", "http://localhost:3100").rstrip("/")
-    namespace = os.getenv("K8S_NAMESPACE", "default")
-    lines: List[Dict[str, Any]] = []
+    level = (level or "ERROR").upper()
     source = "loki"
-
     try:
-        query = f'{{app="{service}"}}'
-        if level and level.upper() in ("ERROR", "WARN"):
-            query = f'{{app="{service}"}} |~ "(?i){level}"'
-        with httpx.Client(timeout=4.0) as client:
-            resp = client.get(
-                f"{loki_url}/loki/api/v1/query_range",
-                params={"query": query, "start": start, "end": end, "limit": 100},
-            )
-            resp.raise_for_status()
-            streams = resp.json().get("data", {}).get("result", [])
-
-        counts: Counter = Counter()
-        for st in streams:
-            pod = st.get("stream", {}).get("pod", service)
-            for _, msg in st.get("values", []):
-                counts[(pod, redact_text(msg.strip()))] += 1
-
-        for (pod, msg), cnt in counts.most_common(15):
-            upper = msg.upper()
-            lvl = "ERROR" if "ERROR" in upper else ("WARN" if "WARN" in upper else "INFO")
-            lines.append(
-                {
-                    "timestamp": "window",
-                    "level": lvl,
-                    "pod": pod,
-                    "count": cnt,
-                    "message": msg[:400],
-                }
-            )
+        raw = _from_loki(service, start, end, level)
     except Exception:
         source = "kubernetes-pod-logs"
         try:
-            lines = _fetch_k8s_pod_logs(service, namespace)
+            raw = _from_pods(service, os.getenv("K8S_NAMESPACE", "default"), start, end, level)
         except Exception as exc:
             return {
                 "status": "unavailable",
@@ -109,11 +125,12 @@ def get_logs(
                 "detail": f"Loki and Kubernetes pod logs unavailable: {exc}",
             }
 
+    lines = _deduplicate(raw)
     if not lines:
         return {
             "status": "ok",
             "exhibit_id": None,
-            "summary": f"No matching {level} logs found for {service} via {source}.",
+            "summary": f"No {level} logs for {service} in this window (source: {source}).",
         }
 
     exhibit = {
@@ -121,15 +138,12 @@ def get_logs(
         "type": "log",
         "title": f"{service} deduplicated logs ({source})",
         "service": service,
-        "lines": lines,
+        "lines": lines[:MAX_PATTERNS],
     }
-    top = lines[0]
+    top = " | ".join(f"[{ln['level']} x{ln['count']}, {ln['timestamp']}] {ln['message'][:260]}" for ln in lines[:5])
     return {
         "status": "ok",
         "exhibit_id": exhibit_id,
         "exhibit": exhibit,
-        "summary": (
-            f"Found {len(lines)} unique log patterns for {service} via {source}. "
-            f"Top ({top['level']} ×{top['count']}): {top['message'][:160]}"
-        ),
+        "summary": f"{len(lines)} distinct log patterns for {service} ({source}). Top: {top}",
     }

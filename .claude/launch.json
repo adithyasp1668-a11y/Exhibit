@@ -2,9 +2,23 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "exhibit-demo",
+      "runtimeExecutable": "./demo.sh",
+      "runtimeArgs": [],
+      "port": 3000
+    },
+    {
       "name": "exhibit-ui-build",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "start", "--", "-p", "3100"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3100"
+      ],
       "port": 3100
     }
   ]

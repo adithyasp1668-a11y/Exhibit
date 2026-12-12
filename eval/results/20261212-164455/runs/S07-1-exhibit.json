@@ -1,0 +1,283 @@
+{
+  "id": "INC-20261212-9FEE9B",
+  "alert_name": "PodRestarts",
+  "service": "recommendationservice",
+  "metric": "kube_pod_container_status_restarts_total",
+  "threshold": ">= 1 in 5m",
+  "observed_value": "1 restarts",
+  "firing_time": "2026-12-12T16:44:25Z",
+  "status": "diagnosed",
+  "severity": "warning",
+  "summary": "Pods are restarting",
+  "metrics": {
+    "time_to_diagnosis_s": 10.6,
+    "tokens_total": 8349,
+    "context_tokens_peak": 2114,
+    "api_requests": 5,
+    "cost_usd": 0.004874,
+    "tool_calls": 7,
+    "retries": 1,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 32,
+      "summary": "No env, image or memory-limit rollouts in default in this window or the 30 minutes before it.",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 15,
+      "summary": "5 events in default, 4 warnings. 16:46:52 BackOff pod/recommendationservice-f6691a590c-d89b4: Back-off restarting failed container server in pod recommendationservice-f6691a590c-d89b4 (x2) | 16:46:50 Unhealthy pod/recommendationservice-f6691a590c-d89b4: Readiness probe failed: timeout: failed to connect service \":8080\" within 1s (x3) | 16:46:49 OOMKilled pod/recommendationservice-f6691a590c-d89b4: Container server last terminated: OOMKilled, exit code 137, 3 restarts | 16:35:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: Started x1.",
+      "exhibits": [
+        "EVT-7"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "recommendationservice",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 0 failing. Trace 0000ed8e1df7 took 122.8ms. Most self time: emailservice hipstershop.EmailService/SendOrderConfirmation 24.1ms; frontend POST /cart/checkout 18.4ms; recommendationservice hipstershop.RecommendationService/ListRecommendations 16.1ms.",
+      "exhibits": [
+        "TRACE-12"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "recommendationservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 8,
+      "summary": "No ERROR logs for recommendationservice in this window (source: loki).",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "memory",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 20,
+      "summary": "recommendationservice memory: baseline 147.74MB, ANOMALY from 16:43:25 UTC, peak 450.0MB, latest 450.0MB.",
+      "exhibits": [
+        "MET-26"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "cpu",
+        "start": "2026-12-12T16:29:25+00:00",
+        "end": "2026-12-12T16:49:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "recommendationservice cpu: baseline 0.08 cores, no anomaly (range 0.07 to 0.09 cores).",
+      "exhibits": [
+        "MET-27"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "recommendationservice",
+      "cause_type": "oom",
+      "summary": "recommendationservice container exceeded its memory limit and was OOMKilled.",
+      "confidence": 0.95,
+      "claims": [
+        {
+          "text": "Memory usage started an anomalous climb at 16:43:25 UTC, peaking at 450.0MB from a baseline of 147.74MB.",
+          "exhibits": [
+            "MET-26"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Kubernetes events showed the container was OOMKilled with exit code 137 and had 3 restarts at 16:46:49 UTC.",
+          "exhibits": [
+            "EVT-7"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Readiness probe failures and container back-offs followed the OOM termination.",
+          "exhibits": [
+            "EVT-7"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "recommendationservice",
+      "cause_type": "pod_crash",
+      "summary": "Container crashes due to code bugs or unhandled panics rather than resource exhaustion.",
+      "confidence": 0.03,
+      "claims": [
+        {
+          "text": "The container termination was explicitly recorded as OOMKilled rather than a generic application panic or error.",
+          "exhibits": [
+            "EVT-7"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Memory showed a distinct anomalous spike to 450MB coinciding with the failures.",
+          "exhibits": [
+            "MET-26"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "service": "recommendationservice",
+      "cause_type": "cpu_saturation",
+      "summary": "CPU throttling or exhaustion causing health check timeouts and restarts.",
+      "confidence": 0.02,
+      "claims": [
+        {
+          "text": "CPU usage remained stable at a baseline of 0.08 cores with no anomaly detected between 0.07 and 0.09 cores.",
+          "exhibits": [
+            "MET-27"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:44:25Z",
+      "text": "PodRestarts fires on recommendationservice",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:46:55.176195+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:43:25+00:00",
+      "text": "recommendationservice memory usage began an anomalous climb from its 147.74MB baseline.",
+      "exhibits": [
+        "MET-26"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:46:49+00:00",
+      "text": "recommendationservice container was terminated due to OOMKilled with exit code 137.",
+      "exhibits": [
+        "EVT-7"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:46:52+00:00",
+      "text": "Kubernetes logged back-off restarting failed container server in the recommendationservice pod.",
+      "exhibits": [
+        "EVT-7"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:47:05.791355+00:00",
+      "text": "Diagnosed: recommendationservice oom (95%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-9FEE9B",
+    "description": "Increase the memory limit for recommendationservice to prevent future OOM kills.",
+    "command": "kubectl set resources deployment/recommendationservice -n default --limits=memory=512Mi",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S07-1797093775-S07-1-exhibit@2026-12-12T16:44:25Z",
+  "data_source": "simulated",
+  "error": null
+}

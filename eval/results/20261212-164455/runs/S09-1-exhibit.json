@@ -1,0 +1,367 @@
+{
+  "id": "INC-20261212-B89658",
+  "alert_name": "FrontendHighErrorRate",
+  "service": "frontend",
+  "metric": "error_rate_pct",
+  "threshold": "> 5% for 1m",
+  "observed_value": "29%",
+  "firing_time": "2026-12-12T16:45:43Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Storefront requests are failing",
+  "metrics": {
+    "time_to_diagnosis_s": 6.5,
+    "tokens_total": 10783,
+    "context_tokens_peak": 3019,
+    "api_requests": 4,
+    "cost_usd": 0.006321,
+    "tool_calls": 10,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 33,
+      "summary": "1 recent rollouts, newest first. 16:38:13 UTC checkoutservice revision 2: image 'gcr.io/google-samples/microservices-demo/checkoutservice:v0.10.7' -> 'gcr.io/google-samples/microservices-demo/checkoutservice:v0.10.8'",
+      "exhibits": [
+        "CHG-9"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 17,
+      "summary": "8 events in default, 4 warnings. 16:48:10 BackOff pod/currencyservice-d42a977898-d46e7: Back-off restarting failed container server in pod currencyservice-d42a977898-d46e7 (x2) | 16:48:08 Unhealthy pod/currencyservice-d42a977898-d46e7: Readiness probe failed: timeout: failed to connect service \":7000\" within 1s (x3) | 16:48:07 OOMKilled pod/currencyservice-d42a977898-d46e7: Container server last terminated: OOMKilled, exit code 137, 3 restarts | 16:37:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: Started x2, ScalingReplicaSet x2.",
+      "exhibits": [
+        "EVT-9"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "frontend",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 10 failing. Trace 00000274bda0 took 99.4ms. Most self time: checkoutservice hipstershop.CheckoutService/PlaceOrder 23.8ms; recommendationservice hipstershop.RecommendationService/ListRecommendations 13.8ms; emailservice hipstershop.EmailService/SendOrderConfirmation 11.0ms. Deepest error: frontend calling hipstershop.CurrencyService/Convert: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.124.185:7000: connect: connection refused\".",
+      "exhibits": [
+        "TRACE-14"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "frontend",
+        "level": "ERROR",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 26,
+      "summary": "3 distinct log patterns for frontend (loki). Top: [ERROR x10, 16:44:24 to 16:48:13] {\"severity\": \"error\", \"message\": \"PlaceOrder failed: rpc error: code = Internal desc = upstream request failed\", \"service\": \"frontend\"} | [ERROR x9, 16:44:34 to 16:48:04] {\"severity\": \"error\", \"message\": \"Convert failed: rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.96.124.185:7000: connect: connection refused\\\"\", \"service\": \"frontend\"} | [ERROR x4, 16:32:50 to 16:47:20] {\"severity\": \"warning\", \"message\": \"failed to retrieve ads: context deadline exceeded\", \"service\": \"frontend\"}",
+      "exhibits": [
+        "LOG-14"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "currencyservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 19,
+      "summary": "currencyservice error_rate: baseline 0.14%, no anomaly (range 0.0 to 0.19%).",
+      "exhibits": [
+        "MET-31"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "currencyservice",
+        "metric": "memory",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "currencyservice memory: baseline 71.0MB, ANOMALY from 16:46:13 UTC, peak 128.0MB, latest 128.0MB.",
+      "exhibits": [
+        "MET-32"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "currencyservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "1 distinct log patterns for currencyservice (loki). Top: [ERROR x3, 16:32:20 to 16:46:00] {\"level\": 40, \"name\": \"currencyservice-server\", \"msg\": \"Falling back to cached exchange rates: upstream feed returned an error\"}",
+      "exhibits": [
+        "LOG-15"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 9,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "currencyservice",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 14,
+      "summary": "20 traces sampled, 2 failing. Trace 0000b72297ef took 111.9ms. Most self time: emailservice hipstershop.EmailService/SendOrderConfirmation 24.9ms; checkoutservice hipstershop.CheckoutService/PlaceOrder 17.5ms; recommendationservice hipstershop.RecommendationService/ListRecommendations 15.1ms.",
+      "exhibits": [
+        "TRACE-15"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 10,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "currencyservice",
+        "metric": "restarts",
+        "start": "2026-12-12T16:30:43+00:00",
+        "end": "2026-12-12T16:50:43+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 7,
+      "summary": "currencyservice restarts: baseline 0.0 restarts, ANOMALY from 16:45:43 UTC, peak 3.0 restarts, latest 3.0 restarts.",
+      "exhibits": [
+        "MET-33"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "currencyservice",
+      "cause_type": "oom",
+      "summary": "currencyservice experienced memory exhaustion, resulting in OOMKilled container termination and restart loops.",
+      "confidence": 0.95,
+      "claims": [
+        {
+          "text": "currencyservice memory usage showed an anomaly starting at 16:46:13 UTC, peaking at 128 MB.",
+          "exhibits": [
+            "MET-32"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Kubernetes events confirmed an OOMKilled termination with exit code 137 at 16:47:07 UTC, followed by readiness probe failures and backoff restarts.",
+          "exhibits": [
+            "EVT-9"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "currencyservice restarts jumped to a peak of 3 starting at 16:45:43 UTC.",
+          "exhibits": [
+            "MET-33"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Frontend logs and traces showed connection refused errors when calling currencyservice.",
+          "exhibits": [
+            "LOG-14",
+            "TRACE-14"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "checkoutservice",
+      "cause_type": "bad_config",
+      "summary": "Recent rollout of checkoutservice revision 2 could be related to the increased errors.",
+      "confidence": 0.1,
+      "claims": [
+        {
+          "text": "checkoutservice was rolled out at 16:38:13 UTC from v0.10.7 to v0.10.8.",
+          "exhibits": [
+            "CHG-9"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "However, traces show that the primary underlying error across frontend is actually connection refused calling currencyservice rather than checkout-specific failures.",
+          "exhibits": [
+            "TRACE-14"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "service": "frontend",
+      "cause_type": "downstream_cascade",
+      "summary": "frontend reported high error rates due to downstream dependency failures.",
+      "confidence": 0.05,
+      "claims": [
+        {
+          "text": "frontend logged PlaceOrder and Convert failures stemming from unreachable downstream services.",
+          "exhibits": [
+            "LOG-14"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "frontend is merely the point where the error rate alert fired, not the source of the root fault.",
+          "exhibits": [],
+          "status": "hypothesis"
+        }
+      ]
+    }
+  ],
+  "unknowns": [
+    "The exact payload or memory leak trigger inside currencyservice that caused memory to climb to 128 MB."
+  ],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:45:43Z",
+      "text": "FrontendHighErrorRate fires on frontend",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:48:13.500815+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:38:13+00:00",
+      "text": "checkoutservice revision 2 rolled out.",
+      "exhibits": [
+        "CHG-9"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:43+00:00",
+      "text": "currencyservice restarts anomaly begins, coinciding with the FrontendHighErrorRate alert.",
+      "exhibits": [
+        "MET-33"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:46:13+00:00",
+      "text": "currencyservice memory usage hits an anomaly peak of 128 MB.",
+      "exhibits": [
+        "MET-32"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:47:07+00:00",
+      "text": "currencyservice container terminated with OOMKilled exit code 137.",
+      "exhibits": [
+        "EVT-9"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:48:20.009095+00:00",
+      "text": "Diagnosed: currencyservice oom (95%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-B89658",
+    "description": "Increase the memory limit for currencyservice to prevent further OOMKilled terminations.",
+    "command": "kubectl set resources deployment/currencyservice -n default --limits=memory=256Mi",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S09-1797093853-S09-1-exhibit@2026-12-12T16:45:43Z",
+  "data_source": "simulated",
+  "error": null
+}

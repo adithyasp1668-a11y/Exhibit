@@ -124,6 +124,17 @@ export function getLatestEvaluation() {
   return IS_MOCK_MODE ? mock.getLatestEvaluation() : request("/api/eval/latest");
 }
 
+/** What the backend is connected to: { data_source: "cluster" | "simulated" | "sample", models, reviewers_configured }. */
+export function getConfig() {
+  return IS_MOCK_MODE ? Promise.resolve({ data_source: "sample", models: [], reviewers_configured: true }) : request("/api/config");
+}
+
+// Cluster simulator controls. The backend serves these only when it runs against the simulator.
+export const getSimulatorState = () => request("/api/sim/state");
+export const injectFault = (scenarioId) => post("/api/sim/inject", { scenario_id: scenarioId });
+export const clearFault = () => post("/api/sim/clear");
+export const setSourceDown = (source, down) => post("/api/sim/outage", { source, down });
+
 /** Check a reviewer token with the backend. Resolves to { reviewer }. */
 export function whoAmI(token) {
   if (IS_MOCK_MODE) return Promise.resolve({ reviewer: "you (on-call)" });

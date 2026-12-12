@@ -1,0 +1,32 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "service": "currencyservice",
+      "cause_type": "downstream_cascade",
+      "summary": "Currencyservice experienced upstream errors and fell back to cached exchange rates, causing increased latency in checkoutservice.",
+      "confidence": 0.95
+    },
+    {
+      "rank": 2,
+      "service": "checkoutservice",
+      "cause_type": "latency",
+      "summary": "Checkoutservice itself experienced self-time latency during order processing.",
+      "confidence": 0.7
+    },
+    {
+      "rank": 3,
+      "service": "checkoutservice",
+      "cause_type": "cpu_saturation",
+      "summary": "Checkoutservice might be starved of CPU resources leading to high request durations.",
+      "confidence": 0.4
+    }
+  ],
+  "time_s": 2.2,
+  "tokens": 36671,
+  "cost_usd": 0.011472,
+  "retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "log_lines": 1079,
+  "error": ""
+}

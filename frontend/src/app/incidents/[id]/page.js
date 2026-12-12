@@ -134,6 +134,7 @@ export default function InvestigationPage() {
               : { ...prev, tool_log: [...(prev.tool_log || []), entry] }
           );
         } else if (evt.type === "complete") {
+          setStreamError(null);
           setStreaming(false);
           stopStreamRef.current?.();
           stopStreamRef.current = null;
@@ -237,7 +238,7 @@ export default function InvestigationPage() {
       letters={letters}
       selectedExhibitId={selectedExhibitId}
       onSelectExhibit={selectExhibit}
-      error={streamError}
+      error={streamError || incident.error}
     />
   );
 
@@ -274,6 +275,14 @@ export default function InvestigationPage() {
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={incident.status} />
             <SeverityBadge severity={incident.severity} />
+            {incident.data_source === "simulated" && (
+              <span
+                className="skeuo-badge px-2 py-0.5 rounded text-[10px] font-mono uppercase border bg-[#15181c] border-[#a16207] text-[#fbbf24]"
+                title="The telemetry in this case file comes from the local cluster simulator, not a real cluster"
+              >
+                Simulated telemetry
+              </span>
+            )}
             <span className="text-[11px] font-mono text-[#98a0ad]">fired {fmtDateTime(incident.firing_time)}</span>
           </div>
           <h1 className="text-lg sm:text-2xl font-semibold text-[#eceef2] tracking-tight">{incident.summary}</h1>
@@ -306,6 +315,37 @@ export default function InvestigationPage() {
 
       {error && <ErrorNotice error={error} onRetry={() => refresh().then(() => setError(null), setError)} />}
 
+      <nav aria-label="Investigation progress" className="skeuo-panel rounded-xl p-3">
+        <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+          {[
+            { label: "1. Alert arrived", done: true },
+            { label: "2. Clues gathered", done: (incident.tool_log?.length || 0) > 0, active: busy },
+            { label: "3. Cause ranked", done: hasDiagnosis },
+            { label: "4. Human review", done: incident.status === "confirmed" || incident.status === "rejected", active: incident.status === "diagnosed" },
+            { label: "5. Safe fix", done: incident.proposed_action?.status === "approved" || incident.proposed_action?.status === "blocked" || incident.proposed_action?.status === "none", active: incident.proposed_action?.status === "pending" || incident.proposed_action?.status === "dry_run_ready" },
+          ].map((step) => (
+            <li
+              key={step.label}
+              className={`skeuo-well rounded-md px-2.5 py-1.5 flex items-center gap-2 font-mono ${
+                step.done
+                  ? "text-[#6ee7b7] border-[#2f855a]"
+                  : step.active
+                  ? "text-[#fde68a] border-[#d69e2e]"
+                  : "text-[#9aa2b1]"
+              }`}
+            >
+              <span
+                className={`skeuo-led shrink-0 ${
+                  step.done ? "bg-[#38a169]" : step.active ? "bg-[#d69e2e]" : "bg-[#47505f]"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">{step.label}</span>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5 min-w-0">
           {!hasDiagnosis && log}
@@ -314,7 +354,7 @@ export default function InvestigationPage() {
             <section className="space-y-3" aria-labelledby="causes-heading">
               <PanelHeading
                 title={<span id="causes-heading">Likely root causes</span>}
-                hint="Ranked by Gemini. Claims without a cited exhibit are shown as hypotheses."
+                hint="Supported = backed by real system proof · Hypothesis = AI guess without proof."
               />
               {incident.corrected_cause && (
                 <div className="skeuo-well rounded-lg p-3 text-xs border border-[#a16207] text-[#fde68a]">

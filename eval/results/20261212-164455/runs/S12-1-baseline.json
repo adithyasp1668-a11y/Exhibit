@@ -1,0 +1,32 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "service": "currencyservice",
+      "cause_type": "downstream_cascade",
+      "summary": "The frontend service experiences a high error rate due to connection refused errors when communicating with currencyservice.",
+      "confidence": 0.95
+    },
+    {
+      "rank": 2,
+      "service": "currencyservice",
+      "cause_type": "pod_crash",
+      "summary": "currencyservice restarted around 16:40:01 as indicated by its gRPC server starting log, leading to subsequent connection refused errors.",
+      "confidence": 0.85
+    },
+    {
+      "rank": 3,
+      "service": "frontend",
+      "cause_type": "latency",
+      "summary": "Occasional timeouts and deadline exceeded warnings on the frontend service when waiting for responses.",
+      "confidence": 0.5
+    }
+  ],
+  "time_s": 2.2,
+  "tokens": 36708,
+  "cost_usd": 0.011532,
+  "retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "log_lines": 1051,
+  "error": ""
+}

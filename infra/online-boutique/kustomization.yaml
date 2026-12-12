@@ -1,0 +1,109 @@
+# Online Boutique with tracing switched on, sending spans to the collector in the monitoring namespace.
+# kubectl apply -k infra/online-boutique/
+#
+# Only these seven services support tracing upstream. Calls to cartservice, adservice and
+# shippingservice still show up as client spans of their callers.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: default
+resources:
+  - https://raw.githubusercontent.com/GoogleCloudPlatform/microservices-demo/v0.10.7/release/kubernetes-manifests.yaml
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: frontend
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "frontend"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: checkoutservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "checkoutservice"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: productcatalogservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "productcatalogservice"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: currencyservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "currencyservice"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: paymentservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "paymentservice"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: emailservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "emailservice"}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: recommendationservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - {name: ENABLE_TRACING, value: "1"}
+                  - {name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring:4317"}
+                  - {name: OTEL_SERVICE_NAME, value: "recommendationservice"}

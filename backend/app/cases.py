@@ -12,20 +12,24 @@ directly and every endpoint gets them the same way:
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Callable, List, Optional
 
-from .action_gate import ActionRunner
+from .action_gate import ActionRunner, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
     ActionLogEntry,
     AlertIn,
+    AlertmanagerAlert,
     GeminiActionOut,
     Incident,
     ProposedAction,
     ReviewEntry,
     ReviewIn,
+    TimelineEntry,
+    is_valid_service_name,
 )
 from .store import CaseStore
 
@@ -100,8 +104,11 @@ class CaseService:
 
     # -- alerts and investigation -----------------------------------------
 
-    def create_incident(self, alert: AlertIn, submitted_by: Optional[str] = None) -> Incident:
+    def create_incident(
+        self, alert: AlertIn, submitted_by: Optional[str] = None, fingerprint: Optional[str] = None
+    ) -> Incident:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        firing_time = alert.firing_time or self.now()
         inc = Incident(
             id=f"INC-{stamp}-{uuid.uuid4().hex[:6].upper()}",
             alert_name=alert.alert_name,
@@ -109,15 +116,51 @@ class CaseService:
             metric=alert.metric,
             threshold=alert.threshold,
             observed_value=alert.observed_value,
-            firing_time=alert.firing_time or self.now(),
+            firing_time=firing_time,
             status="new",
             severity=alert.severity,
             summary=alert.summary or f"{alert.service} triggered {alert.metric} ({alert.threshold})",
             submitted_by=submitted_by,
+            alert_fingerprint=fingerprint,
+            data_source="simulated" if simulator_url() else "cluster",
+            timeline=[TimelineEntry(time=firing_time, text=f"{alert.alert_name} fires on {alert.service}")],
         )
         self.store.create_incident(inc)
         self.store.append_audit(inc.id, "alert_received", {**alert.model_dump(), "submitted_by": submitted_by})
         return inc
+
+    def receive_alertmanager(self, alerts: List[AlertmanagerAlert]) -> List[Incident]:
+        """Open one incident per firing alert. Alertmanager repeats notifications, so known alerts are skipped."""
+        created: List[Incident] = []
+        for a in alerts:
+            service = a.labels.get("service", "")
+            if a.status != "firing" or not is_valid_service_name(service):
+                continue
+            fingerprint = f"{a.fingerprint or a.labels.get('alertname', '')}@{a.startsAt or ''}"
+            if self.store.find_by_fingerprint(fingerprint):
+                continue
+            alert = AlertIn(
+                alert_name=(a.labels.get("alertname") or "Alert")[:200],
+                service=service,
+                metric=a.labels.get("metric", "unknown"),
+                threshold=a.annotations.get("threshold", "see alert rule"),
+                observed_value=a.annotations.get("observed_value") or a.annotations.get("value") or "threshold exceeded",
+                # Alertmanager sends nanoseconds, which Python 3.9 cannot parse.
+                firing_time=re.sub(r"(\.\d{6})\d+", r"\1", a.startsAt) if a.startsAt else None,
+                severity=a.labels.get("severity", "critical"),
+                summary=a.annotations.get("summary"),
+            )
+            created.append(self.create_incident(alert, fingerprint=fingerprint))
+        return created
+
+    def recover_interrupted(self) -> int:
+        """Investigations run in this process, so any still marked running at startup was cut off."""
+        stuck = [i for i in self.list() if i.status == "investigating"]
+        for inc in stuck:
+            inc.status = "failed"
+            inc.error = "The backend restarted during this investigation. Run it again."
+            self.store.update_incident(inc)
+        return len(stuck)
 
     def start_investigation(self, incident_id: str) -> Incident:
         inc = self.get(incident_id)
@@ -125,6 +168,10 @@ class CaseService:
             raise Conflict("This incident is already being investigated")
         inc.status = "investigating"
         inc.error = None
+        # Clear the old run now, so a client that connects first is not shown its steps.
+        inc.tool_log, inc.causes, inc.unknowns = [], [], []
+        inc.proposed_action = None
+        inc.metrics = None
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "investigation_started", {})
         return inc
@@ -151,6 +198,9 @@ class CaseService:
         inc.reviews.insert(0, entry)
         inc.status = "rejected" if review.decision == "reject" else "confirmed"
         inc.corrected_cause = entry.corrected_cause
+        word = {"accept": "accepted", "correct": "corrected", "reject": "rejected"}[review.decision]
+        detail = f": {entry.corrected_cause.service} {entry.corrected_cause.cause_type}" if entry.corrected_cause else ""
+        inc.timeline.append(TimelineEntry(time=entry.timestamp, text=f"Diagnosis {word} by {reviewer}{detail}"))
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "human_review", entry.model_dump())
         return inc
@@ -214,7 +264,9 @@ class CaseService:
         inc.proposed_action = action.model_copy(
             update={"status": "approved", "approved_by": actor, "executed_at": self.now(), "execution_output": output}
         )
-        self._log(inc, "approved", actor, "Executed with the scoped remediation account")
+        ran_on = "Executed on the simulated cluster" if inc.data_source == "simulated" else "Executed with the scoped remediation account"
+        self._log(inc, "approved", actor, ran_on)
+        inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {actor} and run: {action.command}"))
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "action_approved", {"actor": actor, "action": inc.proposed_action.model_dump()})
         return inc.proposed_action
@@ -228,6 +280,7 @@ class CaseService:
             raise CaseError("Say why you are blocking this action")
         inc.proposed_action = action.model_copy(update={"status": "blocked", "block_reason": reason, "blocked_by": actor})
         self._log(inc, "blocked", actor, reason)
+        inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action blocked by {actor}: {reason}"))
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "action_blocked", {"actor": actor, "reason": reason})
         return inc.proposed_action

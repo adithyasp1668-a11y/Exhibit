@@ -1,0 +1,23 @@
+id: S06
+name: Shipping pod crash loop
+fault_type: pod_crash
+inject: faults/chaos/shipping-kill.yaml
+target_service: shippingservice
+expected_alert: CheckoutHighErrorRate
+alert:
+  service: checkoutservice
+  metric: error_rate_pct
+  threshold: "> 5% for 1m"
+  severity: critical
+  summary: Customers cannot complete checkout
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: shippingservice
+  cause_type: pod_crash
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: crash
+  service: shippingservice
+  decoys:   # unrelated rollouts shortly before the fault
+    - {service: paymentservice, minutes_before: 5, image: gcr.io/google-samples/microservices-demo/paymentservice:v0.10.8}

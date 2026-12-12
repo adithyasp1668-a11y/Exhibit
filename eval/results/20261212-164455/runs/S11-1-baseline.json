@@ -1,0 +1,32 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "service": "recommendationservice",
+      "cause_type": "downstream_cascade",
+      "summary": "recommendationservice experiences errors because it fails to connect to its downstream dependency productcatalogservice (connection refused)",
+      "confidence": 0.95
+    },
+    {
+      "rank": 2,
+      "service": "recommendationservice",
+      "cause_type": "bad_config",
+      "summary": "recommendationservice might have an incorrect downstream endpoint configuration for productcatalogservice",
+      "confidence": 0.6
+    },
+    {
+      "rank": 3,
+      "service": "recommendationservice",
+      "cause_type": "pod_crash",
+      "summary": "recommendationservice restarts or loses network connectivity to downstream services intermittently",
+      "confidence": 0.3
+    }
+  ],
+  "time_s": 2.7,
+  "tokens": 36360,
+  "cost_usd": 0.011388,
+  "retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "log_lines": 1034,
+  "error": ""
+}

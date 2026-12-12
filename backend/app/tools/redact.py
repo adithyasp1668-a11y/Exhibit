@@ -5,7 +5,8 @@ from typing import Any
 
 _PATTERNS = [
     (re.compile(r"(?i)(authorization\s*[:=]\s*(?:bearer\s+)?|bearer\s+)[^\s,;\"']+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|pwd)\s*[:=]\s*[^\s,;\"']+"), r"\1=[REDACTED]"),
+    # key=value, key: value and JSON "key":"value"
+    (re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|pwd)[\"']?\s*[:=]\s*[\"']?[^\s,;\"']+"), r"\1=[REDACTED]"),
     (re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"), "[REDACTED_EMAIL]"),
     (re.compile(r"AIza[0-9A-Za-z\-_]{20,}"), "[REDACTED_API_KEY]"),
 ]

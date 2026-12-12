@@ -51,7 +51,7 @@ def require_reviewer(authorization: Optional[str] = Header(default=None)) -> str
     if not reviewers:
         raise HTTPException(
             status_code=503,
-            detail="Reviewer sign-in is not configured on the backend. Set EXHIBIT_REVIEWERS in backend/.env.",
+            detail="Reviewer sign-in is not configured on the backend. Set EXHIBIT_REVIEWERS in .env.",
         )
     name = identify(authorization, reviewers)
     if not name:

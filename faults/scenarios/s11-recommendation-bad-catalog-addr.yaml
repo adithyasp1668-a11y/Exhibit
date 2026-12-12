@@ -1,0 +1,25 @@
+id: S11
+name: Recommendation has the wrong catalog port
+fault_type: bad_config
+inject: faults/scripts/recommendation-bad-catalog-addr.sh
+target_service: recommendationservice
+expected_alert: RecommendationHighErrorRate
+alert:
+  service: recommendationservice
+  metric: error_rate_pct
+  threshold: "> 5% for 1m"
+  severity: critical
+  summary: Product pages show no recommendations
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: recommendationservice
+  cause_type: bad_config
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: bad_config
+  service: recommendationservice
+  env: PRODUCT_CATALOG_SERVICE_ADDR
+  value: "productcatalogservice:3551"
+  decoys:   # unrelated rollouts shortly before the fault
+    - {service: productcatalogservice, minutes_before: 8, image: gcr.io/google-samples/microservices-demo/productcatalogservice:v0.10.8}

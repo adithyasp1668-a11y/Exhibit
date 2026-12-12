@@ -9,6 +9,7 @@ Flags that could redirect kubectl (--kubeconfig, --context, --server, --token,
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from dataclasses import dataclass
@@ -51,6 +52,12 @@ class RemediationCommand:
     def argv(self, dry_run: bool = False, kubeconfig: Optional[str] = None) -> List[str]:
         spec = VERBS[self.verb]
         args = ["kubectl", *spec.words, f"deployment/{self.deployment}", "-n", self.namespace]
+        if dry_run and self.verb == "rollout_restart":
+            # `kubectl rollout restart` has no --dry-run. A restart only sets this annotation on the
+            # pod template, so dry run that same patch. The timestamp is fixed: it is never applied.
+            annotation = {"kubectl.kubernetes.io/restartedAt": "1970-01-01T00:00:00Z"}
+            patch = {"spec": {"template": {"metadata": {"annotations": annotation}}}}
+            args = ["kubectl", "patch", f"deployment/{self.deployment}", "-n", self.namespace, "-p", json.dumps(patch)]
         if self.value is not None and spec.flag:
             value = f"memory={self.value}Mi" if self.verb == "set_memory_limit" else str(self.value)
             args.append(f"{spec.flag}={value}")

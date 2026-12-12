@@ -30,6 +30,10 @@ class AlertIn(BaseModel):
         return v
 
 
+# Fault types Exhibit can name (README: Fault scenarios) plus the two it must tell them apart from.
+CauseType = Literal["latency", "pod_crash", "oom", "bad_config", "cpu_saturation", "downstream_cascade"]
+
+
 class Claim(BaseModel):
     text: str
     exhibits: List[str] = Field(default_factory=list)
@@ -99,20 +103,38 @@ class ReviewEntry(BaseModel):
 
 
 class ToolLogEntry(BaseModel):
+    """One step of the investigation: a tool call, another attempt, or a model fallback."""
+
     step: int
-    tool: str
+    kind: Literal["tool", "attempt", "fallback"] = "tool"
+    tool: str = ""
     args: Dict[str, Any] = Field(default_factory=dict)
+    status: str = "ok"  # ok | unavailable | invalid_request
     duration_ms: int = 0
     summary: str
     exhibits: List[str] = Field(default_factory=list)
+    attempt: Optional[int] = None
+    max_attempts: Optional[int] = None
+
+
+class TimelineEntry(BaseModel):
+    time: str
+    text: str
+    exhibits: List[str] = Field(default_factory=list)
+    # "gemini" entries are rebuilt on a rerun; the others are history and stay.
+    source: Literal["system", "gemini"] = "system"
 
 
 class InvestigationMetrics(BaseModel):
     time_to_diagnosis_s: float = 0.0
     tokens_total: int = 0
+    context_tokens_peak: int = 0
+    api_requests: int = 0
     cost_usd: float = 0.0
     tool_calls: int = 0
     retries: int = 0
+    attempts: int = 1
+    max_attempts: int = 1
     model: str = ""
 
 
@@ -131,12 +153,29 @@ class Incident(BaseModel):
     tool_log: List[ToolLogEntry] = Field(default_factory=list)
     causes: List[Cause] = Field(default_factory=list)
     unknowns: List[str] = Field(default_factory=list)
+    timeline: List[TimelineEntry] = Field(default_factory=list)
     proposed_action: Optional[ProposedAction] = None
     action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)
     corrected_cause: Optional[CorrectedCause] = None
     submitted_by: Optional[str] = None  # reviewer who submitted the alert; None for Alertmanager
+    alert_fingerprint: Optional[str] = None  # Alertmanager's id, so a repeated notification is not a new incident
+    data_source: Literal["cluster", "simulated"] = "cluster"
     error: Optional[str] = None
+
+
+class AlertmanagerAlert(BaseModel):
+    status: str = "firing"
+    labels: Dict[str, str] = Field(default_factory=dict)
+    annotations: Dict[str, str] = Field(default_factory=dict)
+    startsAt: Optional[str] = None
+    fingerprint: Optional[str] = None
+
+
+class AlertmanagerWebhook(BaseModel):
+    """The parts of Alertmanager's v4 webhook payload that Exhibit uses."""
+
+    alerts: List[AlertmanagerAlert] = Field(default_factory=list, max_length=100)
 
 
 # Structured output schema for Gemini final diagnosis
@@ -148,7 +187,7 @@ class GeminiClaimOut(BaseModel):
 class GeminiCauseOut(BaseModel):
     rank: int
     service: str
-    cause_type: str
+    cause_type: CauseType
     summary: str
     confidence: float
     claims: List[GeminiClaimOut] = Field(default_factory=list)
@@ -159,7 +198,14 @@ class GeminiActionOut(BaseModel):
     command: Optional[str] = None
 
 
+class GeminiTimelineOut(BaseModel):
+    time: str
+    text: str
+    exhibits: List[str] = Field(default_factory=list)
+
+
 class GeminiDiagnosisOut(BaseModel):
     causes: List[GeminiCauseOut] = Field(default_factory=list)
     unknowns: List[str] = Field(default_factory=list)
+    timeline: List[GeminiTimelineOut] = Field(default_factory=list)
     proposed_action: Optional[GeminiActionOut] = None

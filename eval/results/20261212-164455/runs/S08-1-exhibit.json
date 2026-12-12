@@ -1,0 +1,305 @@
+{
+  "id": "INC-20261212-1D881B",
+  "alert_name": "PodRestarts",
+  "service": "adservice",
+  "metric": "kube_pod_container_status_restarts_total",
+  "threshold": ">= 1 in 5m",
+  "observed_value": "1 restarts",
+  "firing_time": "2026-12-12T16:44:44Z",
+  "status": "diagnosed",
+  "severity": "warning",
+  "summary": "Pods are restarting",
+  "metrics": {
+    "time_to_diagnosis_s": 51.4,
+    "tokens_total": 8785,
+    "context_tokens_peak": 2224,
+    "api_requests": 5,
+    "cost_usd": 0.005122,
+    "tool_calls": 8,
+    "retries": 1,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 32,
+      "summary": "1 recent rollouts, newest first. 16:35:14 UTC adservice revision 2: DISABLE_STATS '<unset>' -> '1'",
+      "exhibits": [
+        "CHG-8"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 18,
+      "summary": "8 events in default, 4 warnings. 16:47:11 BackOff pod/adservice-7f1dcf0924-d0a92: Back-off restarting failed container server in pod adservice-7f1dcf0924-d0a92 (x2) | 16:47:09 Unhealthy pod/adservice-7f1dcf0924-d0a92: Readiness probe failed: timeout: failed to connect service \":9555\" within 1s (x3) | 16:47:08 OOMKilled pod/adservice-7f1dcf0924-d0a92: Container server last terminated: OOMKilled, exit code 137, 3 restarts | 16:36:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: Started x2, ScalingReplicaSet x2.",
+      "exhibits": [
+        "EVT-8"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "adservice",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "20 traces sampled, 0 failing. Trace 0000b72297ef took 78.9ms. Most self time: frontend GET /product/{id} 18.2ms; recommendationservice hipstershop.RecommendationService/ListRecommendations 15.1ms; adservice hipstershop.AdService/GetAds 14.5ms.",
+      "exhibits": [
+        "TRACE-13"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "adservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 7,
+      "summary": "No ERROR logs for adservice in this window (source: loki).",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "memory",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 19,
+      "summary": "adservice memory: baseline 175.93MB, ANOMALY from 16:46:44 UTC, peak 300.0MB, latest 249.86MB.",
+      "exhibits": [
+        "MET-28"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "cpu",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "adservice cpu: baseline 0.06 cores, no anomaly (range 0.06 to 0.08 cores).",
+      "exhibits": [
+        "MET-29"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "restarts",
+        "start": "2026-12-12T16:29:44+00:00",
+        "end": "2026-12-12T16:49:44+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "adservice restarts: baseline 0.0 restarts, ANOMALY from 16:44:44 UTC, peak 3.0 restarts, latest 3.0 restarts.",
+      "exhibits": [
+        "MET-30"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "adservice",
+      "cause_type": "oom",
+      "summary": "adservice container was OOMKilled due to a memory limit violation following a configuration change.",
+      "confidence": 0.95,
+      "claims": [
+        {
+          "text": "adservice memory usage spiked and breached baseline, peaking at 300.0MB.",
+          "exhibits": [
+            "MET-28"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "adservice container was terminated with exit code 137 (OOMKilled) at 16:47:08 UTC.",
+          "exhibits": [
+            "EVT-8"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "adservice pod restarts started increasing at 16:44:44 UTC, reaching 3 restarts.",
+          "exhibits": [
+            "MET-30"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "adservice",
+      "cause_type": "bad_config",
+      "summary": "Recent rollout changed DISABLE_STATS configuration which triggered excessive memory consumption.",
+      "confidence": 0.85,
+      "claims": [
+        {
+          "text": "adservice revision 2 rollout changed DISABLE_STATS from <unset> to '1' at 16:35:14 UTC.",
+          "exhibits": [
+            "CHG-8"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "service": "adservice",
+      "cause_type": "cpu_saturation",
+      "summary": "CPU starvation leading to resource exhaustion.",
+      "confidence": 0.05,
+      "claims": [
+        {
+          "text": "CPU usage remained stable between 0.06 and 0.08 cores with no anomaly.",
+          "exhibits": [
+            "MET-29"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:44:44Z",
+      "text": "PodRestarts fires on adservice",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:47:14.107758+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:35:14+00:00",
+      "text": "adservice revision 2 rollout modified DISABLE_STATS configuration.",
+      "exhibits": [
+        "CHG-8"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:44:44+00:00",
+      "text": "adservice restart metric anomaly detected.",
+      "exhibits": [
+        "MET-30"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:46:44+00:00",
+      "text": "adservice memory anomaly began, climbing to 300.0MB.",
+      "exhibits": [
+        "MET-28"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:47:08+00:00",
+      "text": "adservice container terminated with OOMKilled (exit code 137) after 3 restarts.",
+      "exhibits": [
+        "EVT-8"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:48:05.482233+00:00",
+      "text": "Diagnosed: adservice oom (95%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-1D881B",
+    "description": "Rollback adservice deployment to undo the faulty rollout.",
+    "command": "kubectl rollout undo deployment/adservice -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S08-1797093794-S08-1-exhibit@2026-12-12T16:44:44Z",
+  "data_source": "simulated",
+  "error": null
+}

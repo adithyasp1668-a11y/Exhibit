@@ -47,6 +47,10 @@ class CaseStore:
                     payload TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS exhibit_counters (
+                    prefix TEXT PRIMARY KEY,
+                    last INTEGER NOT NULL
+                );
                 """
             )
 
@@ -66,6 +70,9 @@ class CaseStore:
             ).fetchall()
         return [Incident.model_validate_json(r["data"]) for r in rows]
 
+    def find_by_fingerprint(self, fingerprint: str) -> Optional[Incident]:
+        return next((i for i in self.list_incidents() if i.alert_fingerprint == fingerprint), None)
+
     def get_incident(self, incident_id: str) -> Optional[Incident]:
         with self._connect() as conn:
             row = conn.execute(
@@ -83,15 +90,28 @@ class CaseStore:
             )
         return incident
 
+    def next_exhibit_id(self, prefix: str) -> str:
+        """The next unused ID such as MET-17. Numbers run across all incidents, so an ID names one exhibit only."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT last FROM exhibit_counters WHERE prefix = ?", (prefix,)).fetchone()
+            if row is None:
+                taken = [r["id"] for r in conn.execute("SELECT id FROM exhibits WHERE id LIKE ?", (f"{prefix}-%",))]
+                last = max((int(i.rsplit("-", 1)[1]) for i in taken if i.rsplit("-", 1)[1].isdigit()), default=0)
+            else:
+                last = row["last"]
+            conn.execute(
+                "INSERT INTO exhibit_counters (prefix, last) VALUES (?, ?) ON CONFLICT(prefix) DO UPDATE SET last = excluded.last",
+                (prefix, last + 1),
+            )
+        return f"{prefix}-{last + 1}"
+
     def save_exhibit(self, exhibit_id: str, incident_id: str, data: Dict[str, Any]) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
+            # Exhibits are evidence: written once, never replaced.
             conn.execute(
-                """
-                INSERT INTO exhibits (id, incident_id, created_at, data)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET data = excluded.data
-                """,
+                "INSERT INTO exhibits (id, incident_id, created_at, data) VALUES (?, ?, ?, ?)",
                 (exhibit_id, incident_id, now, json.dumps(data)),
             )
 

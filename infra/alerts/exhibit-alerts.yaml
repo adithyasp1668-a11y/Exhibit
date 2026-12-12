@@ -1,0 +1,59 @@
+# Symptom alerts. Each one opens an incident in Exhibit through the Alertmanager webhook.
+# `service` and `source` are required: the webhook reads the first, Alertmanager routes on the second.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: exhibit-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: exhibit
+      interval: 15s
+      rules:
+        - alert: FrontendHighLatency
+          expr: histogram_quantile(0.95, sum(rate(traces_span_metrics_duration_milliseconds_bucket{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[1m])) by (le)) > 250
+          for: 1m
+          labels: {source: exhibit, severity: critical, service: frontend, metric: http_request_duration_p95_ms}
+          annotations:
+            summary: Storefront pages are slow (p95 above 250ms)
+            threshold: "> 250ms for 1m"
+            observed_value: '{{ printf "%.0f" $value }}ms'
+        - alert: FrontendHighErrorRate
+          expr: 100 * sum(rate(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[1m])) / sum(rate(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[1m])) > 5
+          for: 1m
+          labels: {source: exhibit, severity: critical, service: frontend, metric: error_rate_pct}
+          annotations:
+            summary: Storefront requests are failing
+            threshold: "> 5% for 1m"
+            observed_value: '{{ printf "%.0f" $value }}%'
+        - alert: CheckoutHighLatency
+          expr: histogram_quantile(0.95, sum(rate(traces_span_metrics_duration_milliseconds_bucket{service_name="checkoutservice",span_kind="SPAN_KIND_SERVER"}[1m])) by (le)) > 400
+          for: 1m
+          labels: {source: exhibit, severity: critical, service: checkoutservice, metric: http_request_duration_p95_ms}
+          annotations:
+            summary: Checkout is slow (p95 above 400ms)
+            threshold: "> 400ms for 1m"
+            observed_value: '{{ printf "%.0f" $value }}ms'
+        - alert: CheckoutHighErrorRate
+          expr: 100 * sum(rate(traces_span_metrics_calls_total{service_name="checkoutservice",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[1m])) / sum(rate(traces_span_metrics_calls_total{service_name="checkoutservice",span_kind="SPAN_KIND_SERVER"}[1m])) > 5
+          for: 1m
+          labels: {source: exhibit, severity: critical, service: checkoutservice, metric: error_rate_pct}
+          annotations:
+            summary: Customers cannot complete checkout
+            threshold: "> 5% for 1m"
+            observed_value: '{{ printf "%.0f" $value }}%'
+        - alert: RecommendationHighErrorRate
+          expr: 100 * sum(rate(traces_span_metrics_calls_total{service_name="recommendationservice",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[1m])) / sum(rate(traces_span_metrics_calls_total{service_name="recommendationservice",span_kind="SPAN_KIND_SERVER"}[1m])) > 5
+          for: 1m
+          labels: {source: exhibit, severity: critical, service: recommendationservice, metric: error_rate_pct}
+          annotations:
+            summary: Product pages show no recommendations
+            threshold: "> 5% for 1m"
+            observed_value: '{{ printf "%.0f" $value }}%'
+        - alert: PodRestarts
+          expr: sum by (service) (label_replace(increase(kube_pod_container_status_restarts_total{namespace="default"}[5m]), "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]+")) >= 1
+          labels: {source: exhibit, severity: warning, metric: kube_pod_container_status_restarts_total}
+          annotations:
+            summary: Pods are restarting
+            threshold: ">= 1 in 5m"
+            observed_value: '{{ printf "%.0f" $value }} restarts'

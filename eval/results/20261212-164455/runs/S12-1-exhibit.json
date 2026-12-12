@@ -1,0 +1,322 @@
+{
+  "id": "INC-20261212-62E513",
+  "alert_name": "FrontendHighErrorRate",
+  "service": "frontend",
+  "metric": "error_rate_pct",
+  "threshold": "> 5% for 1m",
+  "observed_value": "80%",
+  "firing_time": "2026-12-12T16:46:26Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Storefront requests are failing",
+  "metrics": {
+    "time_to_diagnosis_s": 5.3,
+    "tokens_total": 9826,
+    "context_tokens_peak": 2823,
+    "api_requests": 4,
+    "cost_usd": 0.005293,
+    "tool_calls": 10,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 37,
+      "summary": "2 recent rollouts, newest first. 16:44:56 UTC frontend revision 2: CURRENCY_SERVICE_ADDR 'currencyservice:7000' -> 'currencyservice:7001' | 16:39:56 UTC currencyservice revision 2: DISABLE_PROFILER '1' -> '0'",
+      "exhibits": [
+        "CHG-12"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 16,
+      "summary": "7 events in default, 1 warnings. 16:37:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: ScalingReplicaSet x4, Started x2.",
+      "exhibits": [
+        "EVT-12"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "frontend",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "20 traces sampled, 20 failing. Trace 0000fc248305 took 115.1ms. Most self time: emailservice hipstershop.EmailService/SendOrderConfirmation 19.8ms; frontend POST /cart/checkout 14.7ms; checkoutservice hipstershop.CheckoutService/PlaceOrder 14.2ms. Deepest error: frontend calling hipstershop.CurrencyService/Convert: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.124.185:7001: connect: connection refused\".",
+      "exhibits": [
+        "TRACE-18"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "frontend",
+        "level": "ERROR",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 25,
+      "summary": "3 distinct log patterns for frontend (loki). Top: [ERROR x22, 16:45:14 to 16:48:54] {\"severity\": \"error\", \"message\": \"Convert failed: rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.96.124.185:7001: connect: connection refused\\\"\", \"service\": \"frontend\"} | [ERROR x3, 16:32:50 to 16:42:30] {\"severity\": \"warning\", \"message\": \"failed to retrieve ads: context deadline exceeded\", \"service\": \"frontend\"} | [ERROR x1, 16:47:20] {\"severity\": \"warning\", \"message\": \"failed to retrieve ads: context deadline exceeded\", \"service\": \"frontend\"}",
+      "exhibits": [
+        "LOG-20"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "frontend",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 23,
+      "summary": "frontend error_rate: baseline 0.55%, ANOMALY from 16:45:26 UTC, peak 80.12%, latest 80.07%.",
+      "exhibits": [
+        "MET-38"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "frontend",
+        "metric": "request_rate",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "frontend request_rate: baseline 42.62 rps, no anomaly (range 39.63 to 44.51 rps).",
+      "exhibits": [
+        "MET-39"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "currencyservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "currencyservice error_rate: baseline 0.13%, no anomaly (range 0.0 to 0.19%).",
+      "exhibits": [
+        "MET-40"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 9,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "currencyservice",
+        "metric": "restarts",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "currencyservice restarts: baseline 0.0 restarts, no anomaly (range 0.0 to 0.0 restarts).",
+      "exhibits": [
+        "MET-41"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 10,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "currencyservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:31:26+00:00",
+        "end": "2026-12-12T16:51:26+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "2 distinct log patterns for currencyservice (loki). Top: [ERROR x2, 16:32:20 to 16:39:10] {\"level\": 40, \"name\": \"currencyservice-server\", \"msg\": \"Falling back to cached exchange rates: upstream feed returned an error\"} | [ERROR x1, 16:46:00] {\"level\": 40, \"name\": \"currencyservice-server\", \"msg\": \"Falling back to cached exchange rates: upstream feed returned an error\"}",
+      "exhibits": [
+        "LOG-21"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "frontend",
+      "cause_type": "bad_config",
+      "summary": "A rollout on frontend changed CURRENCY_SERVICE_ADDR to port 7001, but currencyservice listens on port 7000.",
+      "confidence": 0.99,
+      "claims": [
+        {
+          "text": "At 16:44:56 UTC, a rollout changed frontend CURRENCY_SERVICE_ADDR from currencyservice:7000 to currencyservice:7001.",
+          "exhibits": [
+            "CHG-12"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Frontend logs show connection refused errors attempting to dial port 7001 starting at 16:45:14 UTC.",
+          "exhibits": [
+            "LOG-20"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Frontend error rate spiked to 80.12% starting at 16:45:26 UTC.",
+          "exhibits": [
+            "MET-38"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "currencyservice",
+      "cause_type": "downstream_cascade",
+      "summary": "Currencyservice appears to be failing because frontend is trying to connect to the wrong port.",
+      "confidence": 0.01,
+      "claims": [
+        {
+          "text": "Currencyservice error rate and restart count showed no anomalies.",
+          "exhibits": [
+            "MET-40",
+            "MET-41"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:46:26Z",
+      "text": "FrontendHighErrorRate fires on frontend",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:48:56.086283+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:44:56+00:00",
+      "text": "A rollout on frontend changes CURRENCY_SERVICE_ADDR to currencyservice:7001.",
+      "exhibits": [
+        "CHG-12"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:14+00:00",
+      "text": "Frontend starts logging connection refused errors when calling the currency service.",
+      "exhibits": [
+        "LOG-20"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:26+00:00",
+      "text": "Frontend error rate spikes to over 80%, triggering the alert.",
+      "exhibits": [
+        "MET-38"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:49:01.357543+00:00",
+      "text": "Diagnosed: frontend bad_config (99%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-62E513",
+    "description": "Roll back the frontend deployment to the previous revision where the currency service address port was correct.",
+    "command": "kubectl rollout undo deployment/frontend -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S12-1797093896-S12-1-exhibit@2026-12-12T16:46:26Z",
+  "data_source": "simulated",
+  "error": null
+}

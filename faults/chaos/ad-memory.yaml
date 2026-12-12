@@ -1,0 +1,18 @@
+# Allocates more memory than the container's 300Mi limit leaves free, so the kernel kills it.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: ad-memory
+  namespace: default
+spec:
+  mode: all
+  selector:
+    namespaces: [default]
+    labelSelectors:
+      app: adservice
+  containerNames: [server]
+  stressors:
+    memory:
+      workers: 1
+      size: "300MB"
+  duration: "5m"

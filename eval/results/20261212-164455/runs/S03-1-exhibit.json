@@ -1,0 +1,384 @@
+{
+  "id": "INC-20261212-AE0216",
+  "alert_name": "FrontendHighLatency",
+  "service": "frontend",
+  "metric": "http_request_duration_p95_ms",
+  "threshold": "> 250ms for 1m",
+  "observed_value": "738ms",
+  "firing_time": "2026-12-12T16:42:52Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Storefront pages are slow (p95 above 250ms)",
+  "metrics": {
+    "time_to_diagnosis_s": 5.5,
+    "tokens_total": 9570,
+    "context_tokens_peak": 2763,
+    "api_requests": 4,
+    "cost_usd": 0.005507,
+    "tool_calls": 12,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 3,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 20,
+      "summary": "1 recent rollouts, newest first. 16:35:22 UTC adservice revision 2: image 'gcr.io/google-samples/microservices-demo/adservice:v0.10.7' -> 'gcr.io/google-samples/microservices-demo/adservice:v0.10.8'",
+      "exhibits": [
+        "CHG-3"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "4 events in default, 1 warnings. 16:34:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: ScalingReplicaSet x2, Started x1.",
+      "exhibits": [
+        "EVT-3"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "frontend",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 0 failing. Trace 0000b72297ef took 839.9ms. Most self time: recommendationservice hipstershop.RecommendationService/ListRecommendations 743.1ms; emailservice hipstershop.EmailService/SendOrderConfirmation 24.9ms; checkoutservice hipstershop.CheckoutService/PlaceOrder 17.5ms.",
+      "exhibits": [
+        "TRACE-4"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "frontend",
+        "level": "ERROR",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 23,
+      "summary": "1 distinct log patterns for frontend (loki). Top: [ERROR x4, 16:28:00 to 16:42:30] {\"severity\": \"warning\", \"message\": \"failed to retrieve ads: context deadline exceeded\", \"service\": \"frontend\"}",
+      "exhibits": [
+        "LOG-4"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "p95_latency",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 8,
+      "summary": "recommendationservice p95_latency: baseline 28.91ms, ANOMALY from 16:41:52 UTC, peak 733.41ms, latest 698.59ms.",
+      "exhibits": [
+        "MET-13"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "frontend",
+        "metric": "p95_latency",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 8,
+      "summary": "frontend p95_latency: baseline 109.32ms, ANOMALY from 16:41:52 UTC, peak 746.22ms, latest 713.39ms.",
+      "exhibits": [
+        "MET-14"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "recommendationservice",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 0 failing. Trace 0000b72297ef took 839.9ms. Most self time: recommendationservice hipstershop.RecommendationService/ListRecommendations 743.1ms; emailservice hipstershop.EmailService/SendOrderConfirmation 24.9ms; checkoutservice hipstershop.CheckoutService/PlaceOrder 17.5ms.",
+      "exhibits": [
+        "TRACE-5"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 9,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "recommendationservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 8,
+      "summary": "No ERROR logs for recommendationservice in this window (source: loki).",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 10,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "cpu",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 17,
+      "summary": "recommendationservice cpu: baseline 0.08 cores, no anomaly (range 0.07 to 0.09 cores).",
+      "exhibits": [
+        "MET-15"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 11,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "memory",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "recommendationservice memory: baseline 147.89MB, no anomaly (range 144.03 to 152.34MB).",
+      "exhibits": [
+        "MET-16"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 12,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:27:52+00:00",
+        "end": "2026-12-12T16:47:52+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "recommendationservice error_rate: baseline 0.14%, no anomaly (range 0.01 to 0.35%).",
+      "exhibits": [
+        "MET-17"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "recommendationservice",
+      "cause_type": "latency",
+      "summary": "recommendationservice developed high internal latency, causing high self time and cascading high latency to frontend.",
+      "confidence": 0.85,
+      "claims": [
+        {
+          "text": "recommendationservice p95 latency spiked to 733.41ms starting at 16:41:52 UTC.",
+          "exhibits": [
+            "MET-13"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Traces show recommendationservice ListRecommendations taking 743.1ms of self time.",
+          "exhibits": [
+            "TRACE-4",
+            "TRACE-5"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "frontend p95 latency followed the anomaly starting at 16:41:52 UTC, reaching a peak of 746.22ms.",
+          "exhibits": [
+            "MET-14"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "adservice",
+      "cause_type": "bad_config",
+      "summary": "adservice had a recent version rollout, but it only caused context deadline exceeded log errors earlier without correlating with the new frontend latency spike.",
+      "confidence": 0.1,
+      "claims": [
+        {
+          "text": "adservice revision 2 rollout occurred at 16:35:22 UTC.",
+          "exhibits": [
+            "CHG-3"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "frontend logs showed intermittent warnings about ads failing from 16:28:00 to 16:42:30 UTC, predating the sudden p95 latency spike.",
+          "exhibits": [
+            "LOG-4"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "service": "shippingservice",
+      "cause_type": "pod_crash",
+      "summary": "shippingservice experienced a readiness probe failure timeout, but this happened earlier and did not correlate with the recommendationservice latency issue.",
+      "confidence": 0.05,
+      "claims": [
+        {
+          "text": "shippingservice readiness probe failed at 16:34:00 UTC.",
+          "exhibits": [
+            "EVT-3"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [
+    "Root cause of internal code slowness inside recommendationservice ListRecommendations since CPU and memory metrics show no anomalies."
+  ],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:42:52Z",
+      "text": "FrontendHighLatency fires on frontend",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:45:22.717686+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:34:00+00:00",
+      "text": "shippingservice experienced a readiness probe failure.",
+      "exhibits": [
+        "EVT-3"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:35:22+00:00",
+      "text": "adservice was updated to revision 2.",
+      "exhibits": [
+        "CHG-3"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:41:52+00:00",
+      "text": "recommendationservice and frontend p95 latency anomaly began.",
+      "exhibits": [
+        "MET-13",
+        "MET-14"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:28.214965+00:00",
+      "text": "Diagnosed: recommendationservice latency (85%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-AE0216",
+    "description": "Restart recommendationservice deployment to clear out any potential hanging threads or internal state causing high self time.",
+    "command": "kubectl rollout restart deployment/recommendationservice -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S03-1797093682-S03-1-exhibit@2026-12-12T16:42:52Z",
+  "data_source": "simulated",
+  "error": null
+}

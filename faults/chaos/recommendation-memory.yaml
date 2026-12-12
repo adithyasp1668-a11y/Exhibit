@@ -1,0 +1,18 @@
+# Allocates more memory than the container's 450Mi limit leaves free, so the kernel kills it.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: recommendation-memory
+  namespace: default
+spec:
+  mode: all
+  selector:
+    namespaces: [default]
+    labelSelectors:
+      app: recommendationservice
+  containerNames: [server]
+  stressors:
+    memory:
+      workers: 1
+      size: "450MB"
+  duration: "5m"

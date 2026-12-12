@@ -8,6 +8,7 @@ export const STATUS_STYLE = {
   diagnosed: { led: "bg-[#8b5cf6]", badge: "bg-[#4c1d95] border-[#8b5cf6] text-[#c4b5fd]", label: "Awaiting review" },
   confirmed: { led: "bg-[#10b981]", badge: "bg-[#064e3b] border-[#10b981] text-[#6ee7b7]", label: "Confirmed" },
   rejected: { led: "bg-[#ef4444]", badge: "bg-[#7f1d1d] border-[#ef4444] text-[#fecaca]", label: "Rejected" },
+  failed: { led: "bg-[#f97316]", badge: "bg-[#7c2d12] border-[#f97316] text-[#fed7aa]", label: "Failed" },
 };
 
 const SEVERITY_STYLE = {
@@ -60,7 +61,10 @@ export function ErrorNotice({ error, onRetry, className = "" }) {
 }
 
 export function SampleDataNotice({ children }) {
-  if (!IS_MOCK_MODE) return null;
+  return IS_MOCK_MODE ? <Notice>{children}</Notice> : null;
+}
+
+export function Notice({ children }) {
   return (
     <div className="skeuo-well rounded-lg px-3.5 py-2.5 text-xs text-[#fde68a] border border-[#713f12] flex items-start gap-2.5">
       <span className="skeuo-led bg-[#f59e0b] mt-1 shrink-0" aria-hidden="true" />

@@ -1,0 +1,385 @@
+{
+  "id": "INC-20261212-A9D7D8",
+  "alert_name": "FrontendHighLatency",
+  "service": "frontend",
+  "metric": "http_request_duration_p95_ms",
+  "threshold": "> 250ms for 1m",
+  "observed_value": "1806ms",
+  "firing_time": "2026-12-12T16:42:25Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Storefront pages are slow (p95 above 250ms)",
+  "metrics": {
+    "time_to_diagnosis_s": 6.2,
+    "tokens_total": 7058,
+    "context_tokens_peak": 2650,
+    "api_requests": 3,
+    "cost_usd": 0.004916,
+    "tool_calls": 12,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 153,
+      "summary": "1 recent rollouts, newest first. 16:31:55 UTC emailservice revision 2: LOG_LEVEL '<unset>' -> 'debug'",
+      "exhibits": [
+        "CHG-1"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 13,
+      "summary": "4 events in default, 1 warnings. 16:33:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: ScalingReplicaSet x2, Started x1.",
+      "exhibits": [
+        "EVT-1"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "frontend",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "20 traces sampled, 0 failing. Trace 0000a6c50b8a took 1766.0ms. Most self time: productcatalogservice hipstershop.ProductCatalogService/ListProducts 839.3ms; productcatalogservice hipstershop.ProductCatalogService/GetProduct 838.4ms; emailservice hipstershop.EmailService/SendOrderConfirmation 16.9ms.",
+      "exhibits": [
+        "TRACE-1"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "frontend",
+        "level": "ERROR",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 24,
+      "summary": "1 distinct log patterns for frontend (loki). Top: [ERROR x4, 16:28:00 to 16:42:30] {\"severity\": \"warning\", \"message\": \"failed to retrieve ads: context deadline exceeded\", \"service\": \"frontend\"}",
+      "exhibits": [
+        "LOG-1"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "productcatalogservice",
+        "metric": "p95_latency",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 18,
+      "summary": "productcatalogservice p95_latency: baseline 12.17ms, ANOMALY from 16:41:25 UTC, peak 830.09ms, latest 787.46ms.",
+      "exhibits": [
+        "MET-1"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "p95_latency",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "adservice p95_latency: baseline 14.69ms, no anomaly (range 13.53 to 16.63ms).",
+      "exhibits": [
+        "MET-2"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "productcatalogservice",
+        "metric": "cpu",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 13,
+      "summary": "productcatalogservice cpu: baseline 0.07 cores, no anomaly (range 0.06 to 0.08 cores).",
+      "exhibits": [
+        "MET-3"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 9,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "cpu",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "adservice cpu: baseline 0.07 cores, no anomaly (range 0.06 to 0.08 cores).",
+      "exhibits": [
+        "MET-4"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 10,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "productcatalogservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 8,
+      "summary": "productcatalogservice error_rate: baseline 0.07%, no anomaly (range 0.0 to 0.2%).",
+      "exhibits": [
+        "MET-5"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 11,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "adservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 7,
+      "summary": "adservice error_rate: baseline 0.12%, no anomaly (range 0.01 to 0.19%).",
+      "exhibits": [
+        "MET-6"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 12,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "productcatalogservice",
+        "metric": "restarts",
+        "start": "2026-12-12T16:27:25+00:00",
+        "end": "2026-12-12T16:47:25+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 6,
+      "summary": "productcatalogservice restarts: baseline 0.0 restarts, no anomaly (range 0.0 to 0.0 restarts).",
+      "exhibits": [
+        "MET-7"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "productcatalogservice",
+      "cause_type": "latency",
+      "summary": "Product catalog service experienced a severe latency spike, causing downstream high latency on the frontend.",
+      "confidence": 0.85,
+      "claims": [
+        {
+          "text": "Product catalog service p95 latency spiked starting at 16:41:25 UTC, reaching a peak of 830.09ms from a baseline of 12.17ms.",
+          "exhibits": [
+            "MET-1"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Trace analysis showed high self time in productcatalogservice methods ListProducts and GetProduct.",
+          "exhibits": [
+            "TRACE-1"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "adservice",
+      "cause_type": "latency",
+      "summary": "Frontend experienced occasional ad retrieval context deadline exceeded errors, but ad service metrics showed no latency anomaly.",
+      "confidence": 0.1,
+      "claims": [
+        {
+          "text": "Frontend logs showed recurring warnings for failed to retrieve ads context deadline exceeded.",
+          "exhibits": [
+            "LOG-1"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Ad service p95 latency remained within normal baseline range of 13.53 to 16.63ms with no anomaly detected.",
+          "exhibits": [
+            "MET-2"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "service": "emailservice",
+      "cause_type": "bad_config",
+      "summary": "Email service had a recent rollout changing LOG_LEVEL to debug, but this did not affect frontend latency.",
+      "confidence": 0.05,
+      "claims": [
+        {
+          "text": "Emailservice revision 2 was rolled out at 16:31:55 UTC changing LOG_LEVEL to debug.",
+          "exhibits": [
+            "CHG-1"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [
+    "The exact internal reason why productcatalogservice self time increased significantly without a CPU or memory resource bottleneck."
+  ],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:42:25Z",
+      "text": "FrontendHighLatency fires on frontend",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:44:55.776867+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:28:00+00:00",
+      "text": "Frontend logs show recurring context deadline exceeded errors retrieving ads.",
+      "exhibits": [
+        "LOG-1"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:31:55+00:00",
+      "text": "Emailservice revision 2 rollout changes log level to debug.",
+      "exhibits": [
+        "CHG-1"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:33:00+00:00",
+      "text": "Shippingservice readiness probe fails due to timeout.",
+      "exhibits": [
+        "EVT-1"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:41:25+00:00",
+      "text": "Productcatalogservice p95 latency begins its sharp anomaly spike.",
+      "exhibits": [
+        "MET-1"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:01.995243+00:00",
+      "text": "Diagnosed: productcatalogservice latency (85%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-A9D7D8",
+    "description": "Restart the productcatalogservice deployment to clear the internal latency anomaly.",
+    "command": "kubectl rollout restart deployment/productcatalogservice -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S01-1797093655-S01-1-exhibit@2026-12-12T16:42:25Z",
+  "data_source": "simulated",
+  "error": null
+}

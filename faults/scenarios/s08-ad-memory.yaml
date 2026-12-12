@@ -1,0 +1,23 @@
+id: S08
+name: Ad service out of memory
+fault_type: oom
+inject: faults/chaos/ad-memory.yaml
+target_service: adservice
+expected_alert: PodRestarts
+alert:
+  service: adservice
+  metric: kube_pod_container_status_restarts_total
+  threshold: ">= 1 in 5m"
+  severity: warning
+  summary: Pods are restarting
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: adservice
+  cause_type: oom
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: oom
+  service: adservice
+  decoys:   # unrelated rollouts shortly before the fault
+    - {service: adservice, minutes_before: 8, env: {DISABLE_STATS: '1'}}

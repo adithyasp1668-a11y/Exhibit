@@ -11,6 +11,8 @@ import os
 import subprocess
 from typing import Callable, List, Optional, Tuple
 
+import httpx
+
 from .remediation import RemediationCommand
 
 # (argv, timeout_seconds) -> (exit_code, output)
@@ -27,9 +29,25 @@ def subprocess_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     return proc.returncode, (proc.stdout or proc.stderr or "").strip()
 
 
+def simulator_url() -> Optional[str]:
+    """Base URL of the cluster simulator, or None when Exhibit is pointed at a real cluster."""
+    return os.getenv("EXHIBIT_SIMULATOR_URL", "").rstrip("/") or None
+
+
+def simulator_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
+    """Run the command on the simulated cluster. In this mode the real kubectl is never started."""
+    try:
+        resp = httpx.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv}, timeout=timeout)
+        resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"The cluster simulator did not answer: {exc}")
+    body = resp.json()
+    return int(body["exit_code"]), str(body["output"])
+
+
 class ActionRunner:
     def __init__(self, executor: Optional[Executor] = None, kubeconfig: Optional[str] = None) -> None:
-        self.executor = executor or subprocess_executor
+        self.executor = executor or (simulator_executor if simulator_url() else subprocess_executor)
         # Kubeconfig of the separate, narrowly scoped remediation service account.
         self.kubeconfig = kubeconfig if kubeconfig is not None else os.getenv("REMEDIATION_KUBECONFIG") or None
 

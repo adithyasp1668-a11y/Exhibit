@@ -1,0 +1,286 @@
+{
+  "id": "INC-20261212-1966C3",
+  "alert_name": "CheckoutHighErrorRate",
+  "service": "checkoutservice",
+  "metric": "error_rate_pct",
+  "threshold": "> 5% for 1m",
+  "observed_value": "100%",
+  "firing_time": "2026-12-12T16:45:58Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Customers cannot complete checkout",
+  "metrics": {
+    "time_to_diagnosis_s": 5.4,
+    "tokens_total": 8851,
+    "context_tokens_peak": 2312,
+    "api_requests": 4,
+    "cost_usd": 0.004772,
+    "tool_calls": 8,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 34,
+      "summary": "1 recent rollouts, newest first. 16:44:28 UTC checkoutservice revision 2: PAYMENT_SERVICE_ADDR 'paymentservice:50051' -> 'paymentservice:50052'",
+      "exhibits": [
+        "CHG-10"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 15,
+      "summary": "4 events in default, 1 warnings. 16:37:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: ScalingReplicaSet x2, Started x1.",
+      "exhibits": [
+        "EVT-10"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "checkoutservice",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 20 failing. Trace 000014305859 took 82.1ms. Most self time: checkoutservice hipstershop.CheckoutService/PlaceOrder 18.0ms; frontend POST /cart/checkout 14.2ms; productcatalogservice hipstershop.ProductCatalogService/GetProduct 12.5ms. Deepest error: checkoutservice calling hipstershop.PaymentService/Charge: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.243.122:50052: connect: connection refused\".",
+      "exhibits": [
+        "TRACE-16"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "checkoutservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 13,
+      "summary": "2 distinct log patterns for checkoutservice (loki). Top: [ERROR x22, 16:44:54 to 16:48:21] {\"severity\": \"error\", \"message\": \"Charge failed: rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.96.243.122:50052: connect: connection refused\\\"\", \"service\": \"checkoutservice\"} | [ERROR x1, 16:44:34] {\"severity\": \"error\", \"message\": \"Charge failed: rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.96.243.122:50051: connect: connection refused\\\"\", \"service\": \"checkoutservice\"}",
+      "exhibits": [
+        "LOG-16"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "checkoutservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 20,
+      "summary": "checkoutservice error_rate: baseline 0.74%, ANOMALY from 16:44:58 UTC, peak 100.0%, latest 100.0%.",
+      "exhibits": [
+        "MET-34"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "paymentservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "paymentservice error_rate: baseline 0.11%, no anomaly (range 0.0 to 0.2%).",
+      "exhibits": [
+        "MET-35"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "paymentservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:30:58+00:00",
+        "end": "2026-12-12T16:50:58+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "No ERROR logs for paymentservice in this window (source: loki).",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "checkoutservice",
+      "cause_type": "bad_config",
+      "summary": "A rollout changed the payment service address port to 50051 instead of 50052, causing connection refused errors.",
+      "confidence": 0.99,
+      "claims": [
+        {
+          "text": "At 16:44:28 UTC, checkoutservice revision 2 changed PAYMENT_SERVICE_ADDR from paymentservice:50051 to paymentservice:50052.",
+          "exhibits": [
+            "CHG-10"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Traces show connection refused errors dialing port 50052.",
+          "exhibits": [
+            "TRACE-16"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Error logs show charge failed due to connection refused on port 50052.",
+          "exhibits": [
+            "LOG-16"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Checkoutservice error rate spiked to 100% starting at 16:44:58 UTC.",
+          "exhibits": [
+            "MET-34"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "paymentservice",
+      "cause_type": "downstream_cascade",
+      "summary": "Paymentservice appears broken due to upstream calling the wrong port.",
+      "confidence": 0.01,
+      "claims": [
+        {
+          "text": "Paymentservice shows no error log entries during the incident window.",
+          "exhibits": [],
+          "status": "hypothesis"
+        },
+        {
+          "text": "Paymentservice error rate remains within normal baseline range of 0.0 to 0.2% and exhibits no anomaly.",
+          "exhibits": [
+            "MET-35"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:45:58Z",
+      "text": "CheckoutHighErrorRate fires on checkoutservice",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:48:28.378658+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:44:28+00:00",
+      "text": "Checkoutservice revision 2 was rolled out changing PAYMENT_SERVICE_ADDR port to 50052.",
+      "exhibits": [
+        "CHG-10"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:44:58+00:00",
+      "text": "Checkoutservice error rate anomaly began, reaching 100% due to connection refused errors.",
+      "exhibits": [
+        "MET-34",
+        "LOG-16"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:48:33.816429+00:00",
+      "text": "Diagnosed: checkoutservice bad_config (99%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-1966C3",
+    "description": "Rollback checkoutservice deployment to the previous revision to restore the correct payment service port.",
+    "command": "kubectl rollout undo deployment/checkoutservice -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S10-1797093868-S10-1-exhibit@2026-12-12T16:45:58Z",
+  "data_source": "simulated",
+  "error": null
+}

@@ -1,54 +1,212 @@
+"""Wrapper around google-genai: timeouts, bounded retries, model fallback, token accounting."""
+
 from __future__ import annotations
 
 import os
 import random
+import re
 import time
-from typing import Any, Callable, Optional, Tuple
+from datetime import date
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from .tools.redact import redact_text
+
+MAX_RETRIES = 3
+# With a fallback configured, an overloaded model gets one retry before we move on.
+RETRIES_BEFORE_FALLBACK = 1
+# How long an overloaded model is skipped by later investigations in this process.
+COOLDOWN_S = 300
+MAX_RETRY_DELAY_S = 65.0
+# A used-up daily quota will not come back soon. Check again after an hour, in case it has reset.
+QUOTA_COOLDOWN_S = 3600
+
+_cooling_down: Dict[str, float] = {}
+
+_TRANSIENT = (
+    "429",
+    "500",
+    "502",
+    "503",
+    "504",
+    "timeout",
+    "timed out",
+    "deadline",
+    "unavailable",
+    "resource_exhausted",
+    "connection",
+    "disconnected",
+    "eof",
+    "ssl",
+    "protocol",
+)
+
+
+class GeminiUnavailable(RuntimeError):
+    """Gemini could not answer after the allowed retries and fallbacks."""
+
+
+class DailyQuotaExhausted(GeminiUnavailable):
+    """The project's requests for today are used up. Retrying cannot help."""
+
+
+def price_per_1m(model: str, today: Optional[date] = None) -> Tuple[float, float]:
+    """Published (input, output) USD per 1M tokens, checked 2026-12-12 at ai.google.dev/gemini-api/docs/pricing.
+
+    GEMINI_PRICE_INPUT_PER_1M and GEMINI_PRICE_OUTPUT_PER_1M override it, e.g. for another model.
+    """
+    if "flash-lite" in model:
+        default = (0.30, 2.50)
+    elif (today or date.today()) < date(2027, 1, 1):
+        default = (0.75, 3.75)  # Gemini 3.6 and 3.8 Flash
+    else:
+        default = (1.50, 7.50)
+    return (
+        float(os.getenv("GEMINI_PRICE_INPUT_PER_1M") or default[0]),
+        float(os.getenv("GEMINI_PRICE_OUTPUT_PER_1M") or default[1]),
+    )
+
+
+def configured_models() -> List[str]:
+    """GEMINI_MODEL first, then GEMINI_FALLBACK_MODELS (comma separated), without duplicates."""
+    names = [os.getenv("GEMINI_MODEL", "gemini-flash-latest")]
+    names += os.getenv("GEMINI_FALLBACK_MODELS", "").split(",")
+    out: List[str] = []
+    for name in (n.strip() for n in names):
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def _is_transient(exc: Exception) -> bool:
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(k in text for k in _TRANSIENT)
+
+
+def _is_daily_quota(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "429" in text and ("perday" in text or "per day" in text)
+
+
+def _server_retry_delay(exc: Exception) -> Optional[float]:
+    """The wait a 429 asks for ("retryDelay: 23s" / "retry in 23.1s"), if it gives one."""
+    m = re.search(r"(?:retryDelay\W+|retry in )(\d+(?:\.\d+)?)", str(exc))
+    return float(m.group(1)) if m else None
+
+
+def _short(exc: Exception) -> str:
+    """One readable line. SDK errors carry the whole JSON body, which is noise in the UI."""
+    m = re.search(r"'message': '([^']{1,300})", str(exc))
+    text = m.group(1) if m else (str(exc) or type(exc).__name__)
+    code = re.match(r"\s*(\d{3})\b", str(exc))
+    text = text.split("\\n")[0].strip()[:220]
+    return redact_text(f"HTTP {code.group(1)}: {text}" if code and m else text)
 
 
 class GeminiClient:
-    """Thin wrapper around google-genai with bounded retries, backoff, and token accounting."""
-
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        models: Optional[List[str]] = None,
+        client: Any = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.api_key = os.getenv("GEMINI_API_KEY", "")
-        self.model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-        self.total_tokens = 0
+        self.models = models or configured_models()
+        self.model = self._first_healthy()
+        self.prompt_tokens = 0
+        self.output_tokens = 0  # includes thinking tokens, which are billed as output
+        self.cost_usd = 0.0
+        self.calls = 0
         self.retries = 0
-        self._client = None
+        self.peak_prompt_tokens = 0
+        self.served: List[str] = []  # model versions that actually answered
+        self.on_switch: Optional[Callable[[str, str, str], None]] = None
+        self._client = client
+        self._sleep = sleep
 
-    def _get_client(self):
+    def _first_healthy(self) -> str:
+        now = time.monotonic()
+        return next((m for m in self.models if _cooling_down.get(m, 0) <= now), self.models[-1])
+
+    @property
+    def total_tokens(self) -> int:
+        return self.prompt_tokens + self.output_tokens
+
+    @property
+    def model_label(self) -> str:
+        """What to report: the version that answered. An alias can be served by a different model."""
+        return " + ".join(self.served) if self.served else self.model
+
+    def _get_client(self) -> Any:
         if self._client is None:
             if not self.api_key:
-                raise RuntimeError("GEMINI_API_KEY is not configured")
+                raise GeminiUnavailable("GEMINI_API_KEY is not configured")
             from google import genai
+            from google.genai import types
 
-            self._client = genai.Client(api_key=self.api_key)
+            timeout_ms = int(float(os.getenv("GEMINI_TIMEOUT_S", "40")) * 1000)
+            self._client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(timeout=timeout_ms))
         return self._client
 
-    def generate_with_retry(self, fn: Callable[[Any, str], Any]) -> Any:
-        """Run a Gemini SDK call with up to 3 retries (exponential backoff + jitter)."""
-        client = self._get_client()
-        last_exc: Optional[Exception] = None
+    def _account(self, resp: Any) -> None:
+        self.calls += 1
+        version = getattr(resp, "model_version", None) or self.model
+        usage = getattr(resp, "usage_metadata", None)
+        if usage is not None:
+            prompt = int(getattr(usage, "prompt_token_count", 0) or 0)
+            total = int(getattr(usage, "total_token_count", 0) or 0)
+            self.prompt_tokens += prompt
+            output = max(0, total - prompt)
+            self.output_tokens += output
+            price_in, price_out = price_per_1m(version)
+            self.cost_usd += (prompt * price_in + output * price_out) / 1_000_000.0
+            self.peak_prompt_tokens = max(self.peak_prompt_tokens, prompt)
+        if version not in self.served:
+            self.served.append(version)
 
-        for attempt in range(4):
+    def generate(self, contents: Any, config: Any = None) -> Any:
+        """One generate_content call with up to MAX_RETRIES retries, moving to a fallback model if one is set."""
+        client = self._get_client()
+        retries_here = 0  # on the current model
+        retries_left = MAX_RETRIES
+
+        while True:
             try:
-                resp = fn(client, self.model)
-                usage = getattr(resp, "usage_metadata", None)
-                if usage is not None:
-                    self.total_tokens += int(getattr(usage, "total_token_count", 0) or 0)
+                resp = client.models.generate_content(model=self.model, contents=contents, config=config)
+                self._account(resp)
                 return resp
             except Exception as exc:
-                last_exc = exc
-                msg = str(exc).lower()
-                transient = any(k in msg for k in ("429", "500", "502", "503", "504", "timeout", "unavailable"))
-                if not transient or attempt == 3:
-                    break
+                if not _is_transient(exc):
+                    raise GeminiUnavailable(f"Gemini refused the request: {_short(exc)}") from exc
+
+                daily = _is_daily_quota(exc)
+                reason = "today's request quota for this model is used up" if daily else _short(exc)
+                fallback = self._next_model()
+                hung = "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
+                if daily or (fallback and (hung or retries_here >= RETRIES_BEFORE_FALLBACK)):
+                    _cooling_down[self.model] = time.monotonic() + (QUOTA_COOLDOWN_S if daily else COOLDOWN_S)
+                if daily and not fallback:
+                    raise DailyQuotaExhausted(
+                        f"Gemini's daily request quota for {self.model} is used up. It resets at midnight Pacific time; "
+                        "a paid API key removes the limit"
+                    ) from exc
+                if fallback and (daily or hung or retries_here >= RETRIES_BEFORE_FALLBACK):
+                    previous, self.model = self.model, fallback
+                    retries_here = 0
+                    if self.on_switch:
+                        self.on_switch(previous, fallback, reason)
+                    continue
+                if retries_left == 0:
+                    raise GeminiUnavailable(f"API unavailable after {MAX_RETRIES} retries ({reason})") from exc
+
+                delay = (2**retries_here) + random.uniform(0.1, 0.6)
+                asked = _server_retry_delay(exc)
+                if asked is not None and not fallback:
+                    delay = min(asked + 1.0, MAX_RETRY_DELAY_S)
                 self.retries += 1
-                delay = (2 ** attempt) + random.uniform(0.1, 0.6)
-                time.sleep(delay)
+                retries_left -= 1
+                retries_here += 1
+                self._sleep(delay)
 
-        raise RuntimeError(f"Gemini API unavailable after retries: {last_exc}")
-
-    def estimate_cost_usd(self) -> float:
-        # Approximate blended Flash rate ($0.30 / 1M tokens) for reporting
-        return round((self.total_tokens / 1_000_000.0) * 0.30, 6)
+    def _next_model(self) -> Optional[str]:
+        i = self.models.index(self.model)
+        return self.models[i + 1] if i + 1 < len(self.models) else None

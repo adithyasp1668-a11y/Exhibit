@@ -1,0 +1,19 @@
+# Chaos Mesh kills the container every 75 seconds, so the service spends most of its time down.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: payment-kill
+  namespace: default
+spec:
+  schedule: "@every 75s"
+  historyLimit: 2
+  concurrencyPolicy: Forbid
+  type: PodChaos
+  podChaos:
+    action: container-kill
+    mode: all
+    selector:
+      namespaces: [default]
+      labelSelectors:
+        app: paymentservice
+    containerNames: [server]

@@ -141,7 +141,7 @@ export function MetricChart({ exhibit }) {
 
         {/* Data points */}
         {series.map((d, i) => (
-          <g key={d.time}>
+          <g key={`${d.time}-${i}`}>
             <circle
               cx={xFor(i)}
               cy={yFor(d.value)}
@@ -150,7 +150,9 @@ export function MetricChart({ exhibit }) {
               stroke="#111317"
               strokeWidth="1.5"
             />
-            {(i === 0 || i === series.length - 1 || i % 3 === 0) && (
+            {(i === 0 ||
+              i === series.length - 1 ||
+              (i % 3 === 0 && series.length - 1 - i >= 2)) && (
               <text
                 x={xFor(i)}
                 y={height - 8}

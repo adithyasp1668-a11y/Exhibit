@@ -1,0 +1,24 @@
+id: S01
+name: Product catalog latency
+fault_type: latency
+inject: faults/chaos/catalog-delay.yaml
+target_service: productcatalogservice
+expected_alert: FrontendHighLatency
+alert:
+  service: frontend
+  metric: http_request_duration_p95_ms
+  threshold: "> 250ms for 1m"
+  severity: critical
+  summary: Storefront pages are slow (p95 above 250ms)
+# The answer key. Used only for scoring; neither Exhibit nor the baseline sees it.
+ground_truth:
+  service: productcatalogservice
+  cause_type: latency
+duration_seconds: 300
+# How the local cluster simulator reproduces the same fault.
+simulate:
+  kind: latency
+  service: productcatalogservice
+  added_ms: 800
+  decoys:   # unrelated rollouts shortly before the fault
+    - {service: emailservice, minutes_before: 9, env: {LOG_LEVEL: debug}}

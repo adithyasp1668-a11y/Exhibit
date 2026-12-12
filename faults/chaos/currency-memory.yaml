@@ -1,0 +1,18 @@
+# Allocates more memory than the container's 128Mi limit leaves free, so the kernel kills it.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: currency-memory
+  namespace: default
+spec:
+  mode: all
+  selector:
+    namespaces: [default]
+    labelSelectors:
+      app: currencyservice
+  containerNames: [server]
+  stressors:
+    memory:
+      workers: 1
+      size: "128MB"
+  duration: "5m"

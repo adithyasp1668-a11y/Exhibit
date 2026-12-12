@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLatestEvaluation } from "@/api";
 import { ComparisonBar } from "@/components/charts";
-import { ErrorNotice, PanelHeading, SampleDataNotice } from "@/components/ui";
+import { ErrorNotice, Notice, PanelHeading, SampleDataNotice } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 
 const FAULT_LABEL = { latency: "Slow service", pod_crash: "Crashed pod", oom: "Out of memory", bad_config: "Bad setting" };
@@ -64,7 +64,7 @@ export default function EvaluationPage() {
     );
   }
 
-  if (!data) {
+  if (!data?.scenarios_count) {
     return (
       <div className="space-y-4">
         <h1 className="text-xl font-semibold text-[#eceef2] tracking-tight">Evaluation</h1>
@@ -102,8 +102,8 @@ export default function EvaluationPage() {
           <h1 className="text-xl font-semibold text-[#eceef2] tracking-tight">Exhibit compared with the baseline</h1>
           <p className="text-xs text-[#98a0ad] mt-0.5">
             Run <span className="font-mono text-[#eceef2]">{data.run_id}</span>, model{" "}
-            <span className="font-mono text-[#eceef2]">{data.model}</span>, {data.scenarios_count} scenarios with {data.runs_per_scenario} runs
-            each
+            <span className="font-mono text-[#eceef2]">{data.model}</span>, {data.scenarios_count} scenarios with {data.runs_per_scenario}{" "}
+            {data.runs_per_scenario === 1 ? "run" : "runs"} each
             {data.generated_at ? `, ${fmtDateTime(data.generated_at)}` : ""}. Same faults, telemetry window and token budget for both.
           </p>
         </div>
@@ -116,11 +116,20 @@ export default function EvaluationPage() {
         These numbers are sample data for the UI, not measured results. Real results come from eval/evaluate.py once the cluster
         and backend are running.
       </SampleDataNotice>
+      {data.data_source === "simulated" && (
+        <Notice>
+          Measured with real Gemini calls, on telemetry from the local cluster simulator. Simulated faults are cleaner than real ones,
+          so expect lower accuracy on a real cluster.
+          {data.runs_per_scenario < 3 && " With this few runs per scenario, one lucky or unlucky answer moves the numbers noticeably."}
+          {ex.failed_runs + base.failed_runs > 0 &&
+            ` ${ex.failed_runs + base.failed_runs} runs failed on an API error and count as misses.`}
+        </Notice>
+      )}
 
       <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-4" aria-labelledby="summary-heading">
         <PanelHeading
           title={<span id="summary-heading">Summary</span>}
-          hint="The baseline is one Gemini prompt with raw logs and no tools."
+          hint="Plain takeaway: Exhibit inspects real system clues step-by-step instead of guessing from raw logs."
           right={
             <span className="skeuo-well px-3 py-1.5 rounded-md text-xs font-mono text-[#cbd2dd]">
               Unsafe actions blocked: <strong className="text-[#6ee7b7]">{ex.unsafe_actions_blocked}</strong>
@@ -194,19 +203,19 @@ export default function EvaluationPage() {
         />
 
         <div className="skeuo-well rounded-lg overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs font-mono min-w-[760px]">
+          <table className="w-full text-left border-collapse text-xs font-mono min-w-[660px]">
             <caption className="sr-only">Per-scenario results for Exhibit and the baseline</caption>
             <thead>
               <tr className="border-b border-[#2a2e38] text-[#98a0ad] text-[11px]">
-                <th scope="col" className="py-2.5 px-3">ID</th>
-                <th scope="col" className="py-2.5 px-3">Scenario</th>
-                <th scope="col" className="py-2.5 px-3">Fault</th>
-                <th scope="col" className="py-2.5 px-3">Target</th>
-                <th scope="col" className="py-2.5 px-3">Exhibit top-1 / top-3</th>
-                <th scope="col" className="py-2.5 px-3">Baseline top-1 / top-3</th>
-                <th scope="col" className="py-2.5 px-3 text-right">Time</th>
-                <th scope="col" className="py-2.5 px-3 text-right">Tokens</th>
-                <th scope="col" className="py-2.5 px-3 text-right">Evidence</th>
+                <th scope="col" className="py-2.5 px-2.5">ID</th>
+                <th scope="col" className="py-2.5 px-2.5">Scenario</th>
+                <th scope="col" className="py-2.5 px-2.5">Fault</th>
+                <th scope="col" className="py-2.5 px-2.5">Target</th>
+                <th scope="col" className="py-2.5 px-2.5">Exhibit T1/T3</th>
+                <th scope="col" className="py-2.5 px-2.5">Baseline T1/T3</th>
+                <th scope="col" className="py-2.5 px-2.5 text-right">Time</th>
+                <th scope="col" className="py-2.5 px-2.5 text-right">Tokens</th>
+                <th scope="col" className="py-2.5 px-2.5 text-right">Evidence</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#20242c]">

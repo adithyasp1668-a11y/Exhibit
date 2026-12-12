@@ -1,0 +1,275 @@
+{
+  "id": "INC-20261212-D1DAA6",
+  "alert_name": "RecommendationHighErrorRate",
+  "service": "recommendationservice",
+  "metric": "error_rate_pct",
+  "threshold": "> 5% for 1m",
+  "observed_value": "100%",
+  "firing_time": "2026-12-12T16:46:12Z",
+  "status": "diagnosed",
+  "severity": "critical",
+  "summary": "Product pages show no recommendations",
+  "metrics": {
+    "time_to_diagnosis_s": 5.1,
+    "tokens_total": 8734,
+    "context_tokens_peak": 2299,
+    "api_requests": 4,
+    "cost_usd": 0.004519,
+    "tool_calls": 8,
+    "retries": 0,
+    "attempts": 1,
+    "max_attempts": 3,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "tool_log": [
+    {
+      "step": 1,
+      "kind": "tool",
+      "tool": "get_service_graph",
+      "args": {},
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "Service graph, 15 caller -> callee edges: frontend -> productcatalogservice; frontend -> currencyservice; frontend -> cartservice; frontend -> recommendationservice; frontend -> adservice; frontend -> shippingservice; frontend -> checkoutservice; checkoutservice -> cartservice; checkoutservice -> productcatalogservice; checkoutservice -> currencyservice; checkoutservice -> shippingservice; checkoutservice -> paymentservice; checkoutservice -> emailservice; recommendationservice -> productcatalogservice; cartservice -> redis-cart",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 2,
+      "kind": "tool",
+      "tool": "get_recent_changes",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 32,
+      "summary": "2 recent rollouts, newest first. 16:44:42 UTC recommendationservice revision 2: PRODUCT_CATALOG_SERVICE_ADDR 'productcatalogservice:3550' -> 'productcatalogservice:3551' | 16:36:42 UTC productcatalogservice revision 2: image 'gcr.io/google-samples/microservices-demo/productcatalogservice:v0.10.7' -> 'gcr.io/google-samples/microservices-demo/productcatalogservice:v0.10.8'",
+      "exhibits": [
+        "CHG-11"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 3,
+      "kind": "tool",
+      "tool": "get_k8s_events",
+      "args": {
+        "namespace": "default",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 16,
+      "summary": "7 events in default, 1 warnings. 16:37:00 Unhealthy pod/shippingservice-bea9fe7b0f-9fc51: Readiness probe failed: timeout: health rpc did not complete within 1s Normal events: ScalingReplicaSet x4, Started x2.",
+      "exhibits": [
+        "EVT-11"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 4,
+      "kind": "tool",
+      "tool": "get_traces",
+      "args": {
+        "service": "recommendationservice",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00",
+        "limit": 20
+      },
+      "status": "ok",
+      "duration_ms": 10,
+      "summary": "20 traces sampled, 20 failing. Trace 0000fc248305 took 113.5ms. Most self time: emailservice hipstershop.EmailService/SendOrderConfirmation 19.8ms; frontend POST /cart/checkout 14.7ms; checkoutservice hipstershop.CheckoutService/PlaceOrder 14.2ms. Deepest error: recommendationservice calling hipstershop.ProductCatalogService/ListProducts: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.99.126:3551: connect: connection refused\".",
+      "exhibits": [
+        "TRACE-17"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 5,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "recommendationservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 9,
+      "summary": "1 distinct log patterns for recommendationservice (loki). Top: [ERROR x22, 16:45:12 to 16:48:44] {\"severity\": \"error\", \"message\": \"ListProducts failed: rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.96.99.126:3551: connect: connection refused\\\"\", \"service\": \"recommendationservice\"}",
+      "exhibits": [
+        "LOG-18"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 6,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "recommendationservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 21,
+      "summary": "recommendationservice error_rate: baseline 0.14%, ANOMALY from 16:45:12 UTC, peak 100.0%, latest 100.0%.",
+      "exhibits": [
+        "MET-36"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 7,
+      "kind": "tool",
+      "tool": "get_metrics",
+      "args": {
+        "service": "productcatalogservice",
+        "metric": "error_rate",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 12,
+      "summary": "productcatalogservice error_rate: baseline 0.04%, no anomaly (range 0.0 to 0.2%).",
+      "exhibits": [
+        "MET-37"
+      ],
+      "attempt": null,
+      "max_attempts": null
+    },
+    {
+      "step": 8,
+      "kind": "tool",
+      "tool": "get_logs",
+      "args": {
+        "service": "productcatalogservice",
+        "level": "ERROR",
+        "start": "2026-12-12T16:31:12+00:00",
+        "end": "2026-12-12T16:51:12+00:00"
+      },
+      "status": "ok",
+      "duration_ms": 11,
+      "summary": "No ERROR logs for productcatalogservice in this window (source: loki).",
+      "exhibits": [],
+      "attempt": null,
+      "max_attempts": null
+    }
+  ],
+  "causes": [
+    {
+      "rank": 1,
+      "service": "recommendationservice",
+      "cause_type": "bad_config",
+      "summary": "Recent configuration rollout updated PRODUCT_CATALOG_SERVICE_ADDR to an incorrect port",
+      "confidence": 0.95,
+      "claims": [
+        {
+          "text": "At 16:44:42 UTC, a rollout changed PRODUCT_CATALOG_SERVICE_ADDR from productcatalogservice:3550 to productcatalogservice:3551.",
+          "exhibits": [
+            "CHG-11"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Recommendationservice logs and traces show connection refused errors dialing port 3551.",
+          "exhibits": [
+            "LOG-18",
+            "TRACE-17"
+          ],
+          "status": "supported"
+        },
+        {
+          "text": "Error rate for recommendationservice jumped to 100% following the rollout.",
+          "exhibits": [
+            "MET-36"
+          ],
+          "status": "supported"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "service": "productcatalogservice",
+      "cause_type": "downstream_cascade",
+      "summary": "Productcatalogservice is healthy but unreachable due to incorrect port configuration by caller",
+      "confidence": 0.05,
+      "claims": [
+        {
+          "text": "Productcatalogservice error rate remained normal with no error logs.",
+          "exhibits": [
+            "MET-37"
+          ],
+          "status": "supported"
+        }
+      ]
+    }
+  ],
+  "unknowns": [],
+  "timeline": [
+    {
+      "time": "2026-12-12T16:46:12Z",
+      "text": "RecommendationHighErrorRate fires on recommendationservice",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:48:42.147637+00:00",
+      "text": "Investigation started",
+      "exhibits": [],
+      "source": "system"
+    },
+    {
+      "time": "2026-12-12T16:44:42+00:00",
+      "text": "recommendationservice revision 2 rollout applied an incorrect port for PRODUCT_CATALOG_SERVICE_ADDR.",
+      "exhibits": [
+        "CHG-11"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:45:12+00:00",
+      "text": "recommendationservice error rate spiked to 100% as connection refused errors began.",
+      "exhibits": [
+        "MET-36",
+        "LOG-18"
+      ],
+      "source": "gemini"
+    },
+    {
+      "time": "2026-12-12T16:48:47.260829+00:00",
+      "text": "Diagnosed: recommendationservice bad_config (95%)",
+      "exhibits": [],
+      "source": "system"
+    }
+  ],
+  "proposed_action": {
+    "id": "ACT-INC-20261212-D1DAA6",
+    "description": "Undo the bad rollout on recommendationservice to revert the environment variable to the correct port.",
+    "command": "kubectl rollout undo deployment/recommendationservice -n default",
+    "status": "pending",
+    "dry_run_output": null,
+    "block_reason": null,
+    "rejected_reason": null,
+    "dry_run_by": null,
+    "approved_by": null,
+    "blocked_by": null,
+    "executed_at": null,
+    "execution_output": null
+  },
+  "action_log": [],
+  "reviews": [],
+  "corrected_cause": null,
+  "submitted_by": null,
+  "alert_fingerprint": "sim-S11-1797093882-S11-1-exhibit@2026-12-12T16:46:12Z",
+  "data_source": "simulated",
+  "error": null
+}

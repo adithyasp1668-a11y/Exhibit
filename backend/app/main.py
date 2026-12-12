@@ -11,10 +11,13 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .auth import optional_reviewer, require_reviewer
+from .action_gate import simulator_url
+from .auth import load_reviewers, optional_reviewer, require_reviewer
 from .cases import CaseError, CaseService
+from .gemini_client import configured_models
 from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
-from .schemas import AlertIn, BlockIn, Incident, ProposedAction, ReviewIn
+from .schemas import AlertIn, AlertmanagerWebhook, BlockIn, Incident, ProposedAction, ReviewIn
+from .simulator_api import router as simulator_router
 from .store import CaseStore
 
 load_dotenv()
@@ -38,7 +41,10 @@ app.add_middleware(
 
 store = CaseStore()
 cases = CaseService(store)
+cases.recover_interrupted()
 orchestrator = InvestigationOrchestrator(store)
+if simulator_url():
+    app.include_router(simulator_router)
 
 
 @app.exception_handler(CaseError)
@@ -51,6 +57,16 @@ def health() -> Dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/config")
+def get_config() -> Dict[str, Any]:
+    """What this backend is connected to, so the UI can label simulated telemetry. No secrets."""
+    return {
+        "data_source": "simulated" if simulator_url() else "cluster",
+        "models": configured_models(),
+        "reviewers_configured": bool(load_reviewers()),
+    }
+
+
 @app.get("/api/me")
 def whoami(reviewer: str = Depends(require_reviewer)) -> Dict[str, str]:
     """Lets the UI check a reviewer token and show who is signed in."""
@@ -60,6 +76,12 @@ def whoami(reviewer: str = Depends(require_reviewer)) -> Dict[str, str]:
 @app.post("/api/alerts", response_model=Incident)
 def submit_alert(payload: AlertIn, reviewer: Optional[str] = Depends(optional_reviewer)) -> Incident:
     return cases.create_incident(payload, submitted_by=reviewer)
+
+
+@app.post("/api/alerts/alertmanager")
+def receive_alertmanager(payload: AlertmanagerWebhook) -> Dict[str, List[str]]:
+    """Alertmanager webhook receiver. Alerts need a `service` label (see infra/alerts)."""
+    return {"created": [inc.id for inc in cases.receive_alertmanager(payload.alerts)]}
 
 
 @app.get("/api/incidents", response_model=List[Incident])
@@ -79,32 +101,44 @@ def start_investigation(incident_id: str, background_tasks: BackgroundTasks) -> 
     return inc
 
 
+def _sse(event: Dict[str, Any]) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
 @app.get("/api/incidents/{incident_id}/stream")
 async def stream_investigation(incident_id: str):
-    inc = cases.get(incident_id)
+    cases.get(incident_id)  # 404 before the stream opens
 
     async def event_generator():
+        # Subscribe before reading the case file, so a step cannot fall between the two.
+        # A step seen twice is fine: each carries its step number.
         q = subscribe(incident_id)
         try:
-            # Emit already-recorded tool calls first
+            inc = cases.get(incident_id)
             for entry in inc.tool_log:
-                yield f"data: {json.dumps({'type': 'tool_call', **entry.model_dump()})}\n\n"
-            if inc.status in ("diagnosed", "confirmed", "rejected", "failed"):
-                yield f"data: {json.dumps({'type': 'complete', 'status': inc.status})}\n\n"
+                yield _sse({"type": "attempt" if entry.kind == "attempt" else "tool_call", **entry.model_dump()})
+            if inc.status == "failed":
+                yield _sse({"type": "error", "message": inc.error})
+                return
+            if inc.status != "investigating":
+                yield _sse({"type": "complete", "status": inc.status})
                 return
 
             while True:
                 try:
                     evt = await asyncio.wait_for(q.get(), timeout=15.0)
-                    yield f"data: {json.dumps(evt)}\n\n"
-                    if evt.get("type") == "complete":
-                        break
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
+                    continue
+                yield _sse(evt)
+                if evt.get("type") in ("complete", "error"):
+                    break
         finally:
             unsubscribe(incident_id, q)
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
 
 
 @app.get("/api/exhibits/{exhibit_id}")

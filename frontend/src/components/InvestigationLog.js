@@ -55,8 +55,18 @@ function AttemptEntry({ entry }) {
   );
 }
 
+/** The configured model did not answer, so another one took over. Worth showing: it changes who made the diagnosis. */
+function FallbackEntry({ entry }) {
+  return (
+    <li className="px-2.5 py-2 rounded border border-dashed border-[#64748b]/60 bg-[#181c24] text-xs">
+      <div className="font-mono text-[11px] font-semibold text-[#cbd2dd]">Switched to {entry.tool}</div>
+      <p className="text-[#98a0ad] mt-0.5">{entry.summary}</p>
+    </li>
+  );
+}
+
 export default function InvestigationLog({ entries = [], streaming, letters, selectedExhibitId, onSelectExhibit, error }) {
-  const tools = entries.filter((e) => e.kind !== "attempt").length;
+  const tools = entries.filter((e) => e.kind !== "attempt" && e.kind !== "fallback").length;
   return (
     <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="log-heading">
       <PanelHeading
@@ -83,6 +93,8 @@ export default function InvestigationLog({ entries = [], streaming, letters, sel
           {entries.map((entry) =>
             entry.kind === "attempt" ? (
               <AttemptEntry key={entry.step} entry={entry} />
+            ) : entry.kind === "fallback" ? (
+              <FallbackEntry key={entry.step} entry={entry} />
             ) : (
               <ToolEntry
                 key={entry.step}
@@ -95,7 +107,7 @@ export default function InvestigationLog({ entries = [], streaming, letters, sel
           )}
           {streaming && (
             <li className="px-2.5 py-2 rounded border border-[#262a34] bg-[#16191f] text-[11px] font-mono text-[#98a0ad] animate-pulse">
-              Gemini is choosing the next tool…
+              Gemini is working…
             </li>
           )}
         </ol>

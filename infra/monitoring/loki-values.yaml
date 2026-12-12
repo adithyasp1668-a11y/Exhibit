@@ -1,0 +1,10 @@
+# helm install loki grafana/loki-stack -n monitoring -f infra/monitoring/loki-values.yaml
+# Optional. Without Loki, get_logs falls back to Kubernetes pod logs.
+grafana:
+  enabled: false
+promtail:
+  enabled: true # labels each line with app, pod and namespace
+loki:
+  enabled: true
+  persistence:
+    enabled: false

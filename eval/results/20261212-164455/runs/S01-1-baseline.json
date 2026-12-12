@@ -1,0 +1,32 @@
+{
+  "causes": [
+    {
+      "rank": 1,
+      "service": "frontend",
+      "cause_type": "downstream_cascade",
+      "summary": "Frontend requests are taking over 1.8 seconds due to downstream cascading latency from adservice failing or timing out.",
+      "confidence": 0.95
+    },
+    {
+      "rank": 2,
+      "service": "frontend",
+      "cause_type": "latency",
+      "summary": "High self time and request duration on the frontend service contributing directly to the p95 threshold breach.",
+      "confidence": 0.85
+    },
+    {
+      "rank": 3,
+      "service": "emailservice",
+      "cause_type": "latency",
+      "summary": "Minor intermittent template cache misses causing retries and slightly increased latency in ancillary calls.",
+      "confidence": 0.4
+    }
+  ],
+  "time_s": 2.0,
+  "tokens": 36701,
+  "cost_usd": 0.01149,
+  "retries": 0,
+  "model": "gemini-3.5-flash-lite",
+  "log_lines": 1079,
+  "error": ""
+}
