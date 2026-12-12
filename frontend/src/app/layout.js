@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/Navbar";
+import Sidebar from "@/components/Sidebar";
 
 const jakartaSans = Plus_Jakarta_Sans({
   variable: "--font-jakarta-sans",
@@ -30,11 +30,11 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${jakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0a0c12] text-[#eceef2] font-sans">
-        <Suspense fallback={<div className="h-14 bg-[#10131c] border-b border-[#232a3a]" />}>
-          <Navbar />
+      <body className="min-h-full flex flex-col lg:flex-row bg-[#0a0c12] text-[#eceef2] font-sans">
+        <Suspense fallback={<aside className="hidden lg:block w-64 shrink-0 bg-[#10131c] border-r border-[#232a3a]" />}>
+          <Sidebar />
         </Suspense>
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+        <main className="flex-1 min-w-0 w-full max-w-6xl mx-auto px-4 sm:px-8 py-6">
           {children}
         </main>
       </body>

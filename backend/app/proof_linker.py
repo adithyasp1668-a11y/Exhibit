@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import List, Optional, Set, Tuple
 
-from .schemas import Cause, Claim, GeminiDiagnosisOut, GeminiTimelineOut, TimelineEntry
+from .schemas import AdversarialCheck, Cause, Claim, GeminiDiagnosisOut, GeminiTimelineOut, TimelineEntry, ToolLogEntry
 
 UNAVAILABLE_SOURCE_CAP = 0.65
 
@@ -85,3 +85,40 @@ def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str]) -> L
         if exhibits and item.text.strip():
             out.append(TimelineEntry(time=when.isoformat(), text=item.text.strip(), exhibits=exhibits, source="gemini"))
     return out
+
+
+def run_adversarial_check(
+    causes: List[Cause],
+    tool_log: List[ToolLogEntry],
+    alert_service: str,
+) -> AdversarialCheck:
+    """Pressure-test the top cause against gathered evidence to catch upstream-cascade false positives."""
+    if not causes:
+        return AdversarialCheck(status="warning", note="No root causes were produced.")
+
+    top = causes[0]
+    supported_count = sum(1 for c in top.claims if c.status == "supported")
+    if supported_count == 0:
+        return AdversarialCheck(
+            status="warning",
+            note=f"Top cause ({top.service}) has 0 verified exhibits; treat as a hypothesis.",
+        )
+
+    queried_downstream = {
+        str(entry.args.get("service"))
+        for entry in tool_log
+        if entry.args.get("service") and entry.args.get("service") != alert_service
+    }
+    if top.service == alert_service and top.cause_type == "latency" and queried_downstream:
+        return AdversarialCheck(
+            status="warning",
+            note=(
+                f"Top cause blames alerting service '{alert_service}' for latency while downstream "
+                f"services ({', '.join(sorted(queried_downstream)[:3])}) were also inspected — check trace spans."
+            ),
+        )
+
+    return AdversarialCheck(
+        status="verified",
+        note=f"Adversarial check passed: {top.service} ({top.cause_type}) is backed by {supported_count} verified exhibit(s).",
+    )

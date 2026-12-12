@@ -14,9 +14,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from .action_gate import simulator_url
 from .auth import load_reviewers, optional_reviewer, require_reviewer
 from .cases import CaseError, CaseService
-from .gemini_client import configured_models
+from .gemini_client import GeminiClient, GeminiUnavailable, configured_models
 from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
-from .schemas import AlertIn, AlertmanagerWebhook, BlockIn, Incident, ProposedAction, ReviewIn
+from .schemas import AlertIn, AlertmanagerWebhook, AskIn, AskOut, BlockIn, Incident, ProposedAction, ReviewIn
 from .simulator_api import router as simulator_router
 from .store import CaseStore
 
@@ -169,6 +169,64 @@ def block_incident_action(
     incident_id: str, action_id: str, body: BlockIn, reviewer: str = Depends(require_reviewer)
 ) -> ProposedAction:
     return cases.block(incident_id, action_id, reviewer, body.reason)
+
+
+@app.post("/api/incidents/{incident_id}/ask", response_model=AskOut)
+def ask_about_incident(incident_id: str, payload: AskIn) -> AskOut:
+    inc = store.get_incident(incident_id)
+    if not inc:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+
+    known_ids = sorted(
+        {
+            ex
+            for entry in inc.tool_log
+            for ex in (entry.exhibits or [])
+        }
+        | {
+            ex
+            for c in inc.causes
+            for cl in c.claims
+            for ex in (cl.exhibits or [])
+        }
+    )
+    evidence_ctx = [
+        {"tool": t.tool, "exhibits": t.exhibits, "summary": t.summary}
+        for t in inc.tool_log
+        if t.kind == "tool"
+    ]
+    causes_ctx = [
+        {"rank": c.rank, "service": c.service, "cause_type": c.cause_type, "confidence": c.confidence, "summary": c.summary}
+        for c in inc.causes
+    ]
+    prompt = (
+        f"You are Exhibit's incident copilot. Answer the user's question concisely in plain English, "
+        f"citing ONLY verified exhibit IDs from {known_ids or ['(none)']}.\n\n"
+        f"Incident: {inc.id} ({inc.alert_name} on {inc.service}): {inc.summary}\n"
+        f"Ranked causes: {json.dumps(causes_ctx)}\n"
+        f"Evidence collected: {json.dumps(evidence_ctx)}\n"
+        f"Unknowns: {json.dumps(inc.unknowns)}\n\n"
+        f"Question: {payload.question}"
+    )
+    try:
+        from google.genai import types
+
+        client = GeminiClient()
+        resp = client.generate(
+            prompt,
+            types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=AskOut,
+                temperature=0.1,
+            ),
+        )
+        out = AskOut.model_validate_json(resp.text or "{}")
+        verified = [ex for ex in out.cited_exhibits if ex in known_ids]
+        return AskOut(answer=out.answer, cited_exhibits=verified)
+    except GeminiUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Copilot failed: {exc}")
 
 
 @app.get("/api/eval/latest")

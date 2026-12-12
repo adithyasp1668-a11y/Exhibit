@@ -138,6 +138,28 @@ class InvestigationMetrics(BaseModel):
     model: str = ""
 
 
+class SimilarIncidentRef(BaseModel):
+    id: str
+    service: str
+    cause_type: str
+    summary: str
+    confirmed_at: str
+
+
+class AdversarialCheck(BaseModel):
+    status: Literal["verified", "warning"]
+    note: str
+
+
+class AskIn(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1000)
+
+
+class AskOut(BaseModel):
+    answer: str
+    cited_exhibits: List[str] = Field(default_factory=list)
+
+
 class Incident(BaseModel):
     id: str
     alert_name: str
@@ -161,6 +183,9 @@ class Incident(BaseModel):
     submitted_by: Optional[str] = None  # reviewer who submitted the alert; None for Alertmanager
     alert_fingerprint: Optional[str] = None  # Alertmanager's id, so a repeated notification is not a new incident
     data_source: Literal["cluster", "simulated"] = "cluster"
+    runbook_used: Optional[str] = None
+    similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
+    adversarial_check: Optional[AdversarialCheck] = None
     error: Optional[str] = None
 
 

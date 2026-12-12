@@ -124,6 +124,23 @@ export function getLatestEvaluation() {
   return IS_MOCK_MODE ? mock.getLatestEvaluation() : request("/api/eval/latest");
 }
 
+export async function askIncident(id, question) {
+  if (IS_MOCK_MODE) {
+    const inc = await mock.getIncident(id);
+    const top = inc?.causes?.[0];
+    const cited = (top?.claims || []).flatMap((c) => c.exhibits || []).slice(0, 2);
+    return {
+      answer: top
+        ? `Based on the verified evidence, ${top.service} (${top.cause_type}, ${Math.round(
+            top.confidence * 100
+          )}% confidence) is the root cause: ${top.summary}.`
+        : "No diagnosis has been completed yet for this incident.",
+      cited_exhibits: cited,
+    };
+  }
+  return post(`/api/incidents/${encodeURIComponent(id)}/ask`, { question });
+}
+
 /** What the backend is connected to: { data_source: "cluster" | "simulated" | "sample", models, reviewers_configured }. */
 export function getConfig() {
   return IS_MOCK_MODE ? Promise.resolve({ data_source: "sample", models: [], reviewers_configured: true }) : request("/api/config");

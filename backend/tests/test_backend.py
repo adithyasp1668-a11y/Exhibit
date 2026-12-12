@@ -82,3 +82,86 @@ def test_fastapi_alert_and_review_flow():
 
         eval_res = client.get("/api/eval/latest")
         assert eval_res.status_code == 200
+
+
+def test_runbooks_adversarial_check_and_copilot(monkeypatch):
+    from app.proof_linker import run_adversarial_check
+    from app.runbooks import match_runbook
+    from app.schemas import Cause, Claim, ToolLogEntry
+
+    rb = match_runbook("FrontendHighLatency", "http_p95_ms")
+    assert rb["id"] == "RB-LATENCY"
+    assert match_runbook("OOMAlert", "memory_working_set")["id"] == "RB-OOM"
+
+    warn = run_adversarial_check(
+        causes=[
+            Cause(
+                rank=1,
+                service="frontend",
+                cause_type="latency",
+                summary="Frontend slow",
+                confidence=0.8,
+                claims=[Claim(text="Slow", exhibits=["MET-1"], status="supported")],
+            )
+        ],
+        tool_log=[ToolLogEntry(step=1, tool="get_metrics", args={"service": "productcatalogservice"}, summary="slow", exhibits=["MET-1"])],
+        alert_service="frontend",
+    )
+    assert warn.status == "warning"
+
+    ok = run_adversarial_check(
+        causes=[
+            Cause(
+                rank=1,
+                service="productcatalogservice",
+                cause_type="latency",
+                summary="Catalog slow",
+                confidence=0.9,
+                claims=[Claim(text="Slow", exhibits=["MET-1"], status="supported")],
+            )
+        ],
+        tool_log=[],
+        alert_service="frontend",
+    )
+    assert ok.status == "verified"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["EXHIBIT_DB_PATH"] = os.path.join(tmp, "copilot.db")
+        import importlib
+        import app.main as main_mod
+        importlib.reload(main_mod)
+
+        inc = main_mod.store.create_incident(
+            main_mod.Incident(
+                id="INC-ASK-1",
+                alert_name="FrontendHighLatency",
+                service="frontend",
+                metric="p95",
+                threshold="> 250ms",
+                observed_value="840ms",
+                firing_time="2026-12-13T00:00:00Z",
+                status="confirmed",
+                summary="Slow storefront",
+                tool_log=[ToolLogEntry(step=1, tool="get_metrics", args={"service": "productcatalogservice"}, summary="840ms", exhibits=["MET-1"])],
+                causes=[Cause(rank=1, service="productcatalogservice", cause_type="latency", summary="Catalog slow", confidence=0.9, claims=[Claim(text="840ms", exhibits=["MET-1"], status="supported")])],
+            )
+        )
+        # Operational memory lookup finds confirmed incident
+        sims = main_mod.store.find_similar_incidents("frontend", "p95", exclude_id="INC-OTHER")
+        assert len(sims) == 1
+        assert sims[0].id == inc.id
+
+        class FakeResp:
+            text = '{"answer": "Catalog slowed down.", "cited_exhibits": ["MET-1", "FAKE-9"]}'
+
+        class FakeClient:
+            def generate(self, *args, **kwargs):
+                return FakeResp()
+
+        monkeypatch.setattr(main_mod, "GeminiClient", lambda: FakeClient())
+        client = TestClient(main_mod.app)
+        ask_res = client.post("/api/incidents/INC-ASK-1/ask", json={"question": "Why did it slow down?"})
+        assert ask_res.status_code == 200
+        body = ask_res.json()
+        assert body["answer"] == "Catalog slowed down."
+        assert body["cited_exhibits"] == ["MET-1"]

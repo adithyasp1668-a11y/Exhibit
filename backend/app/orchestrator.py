@@ -24,7 +24,8 @@ from pydantic import ValidationError
 
 from .cases import build_proposed_action
 from .gemini_client import GeminiClient, GeminiUnavailable
-from .proof_linker import link_proofs, link_timeline, proof_gap
+from .proof_linker import link_proofs, link_timeline, proof_gap, run_adversarial_check
+from .runbooks import match_runbook
 from .schemas import (
     GeminiDiagnosisOut,
     Incident,
@@ -304,6 +305,12 @@ class InvestigationOrchestrator:
         incident.error = None
         incident.tool_log, incident.causes, incident.unknowns = [], [], []
         incident.proposed_action = None
+        incident.adversarial_check = None
+        rb = match_runbook(incident.alert_name, incident.metric)
+        incident.runbook_used = f"{rb['id']}: {rb['title']}"
+        incident.similar_incidents = self.store.find_similar_incidents(
+            incident.service, incident.metric, incident.id
+        )
         incident.metrics = None
         incident.timeline = [t for t in incident.timeline if t.source != "gemini"]
         self._note(incident, "Investigation started")
@@ -343,6 +350,9 @@ class InvestigationOrchestrator:
             if not incident.causes:
                 raise RuntimeError("Gemini named no cause")
             top = incident.causes[0]
+            incident.adversarial_check = run_adversarial_check(
+                incident.causes, incident.tool_log, incident.service
+            )
             incident.status = "diagnosed"
             self._note(incident, f"Diagnosed: {top.service} {top.cause_type} ({round(top.confidence * 100)}%)")
         except Exception as exc:
@@ -383,6 +393,16 @@ class InvestigationOrchestrator:
         incident.timeline.append(TimelineEntry(time=datetime.now(timezone.utc).isoformat(), text=text))
 
     def _opening(self, incident: Incident, evidence: Evidence) -> List[Any]:
+        rb = match_runbook(incident.alert_name, incident.metric)
+        rb_text = "\n".join(rb["steps"]) + f"\nCaution: {rb['caution']}"
+        mem_text = ""
+        if incident.similar_incidents:
+            lines = [
+                f"- {m.id}: {m.service} ({m.cause_type}) — {m.summary}"
+                for m in incident.similar_incidents
+            ]
+            mem_text = "\n\nPast confirmed incidents on this service/metric (operational memory):\n" + "\n".join(lines)
+
         return [
             _user(
                 f"Alert: {incident.alert_name}\n"
@@ -391,7 +411,9 @@ class InvestigationOrchestrator:
                 f"Summary: {incident.summary}\n"
                 f"Fired at: {incident.firing_time}\n"
                 f"Incident window: {evidence.start} to {evidence.end}, namespace {self.namespace}\n"
-                f"You may make at most {self.max_tool_calls} tool calls. Find the root cause."
+                f"You may make at most {self.max_tool_calls} tool calls. Find the root cause.\n\n"
+                f"Matched SRE Playbook ({rb['id']} — {rb['title']}):\n{rb_text}"
+                f"{mem_text}"
             )
         ]
 

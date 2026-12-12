@@ -5,7 +5,7 @@ import { IS_MOCK_MODE, whoAmI } from "@/api";
 import { getReviewer, onReviewerChange, setReviewer } from "@/lib/reviewer";
 
 /** Lets a reviewer enter their token. Needed to review diagnoses and run or block actions. */
-export default function ReviewerSignIn() {
+export default function ReviewerSignIn({ up = false, fullWidth = false }) {
   const [reviewer, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState("");
@@ -62,18 +62,19 @@ export default function ReviewerSignIn() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="skeuo-btn px-2.5 sm:px-3 py-1 rounded-md text-xs"
+        className={`skeuo-btn px-3 py-1.5 rounded-lg text-xs ${fullWidth ? "w-full justify-start" : ""}`}
       >
-        <span className={`skeuo-led ${reviewer ? "bg-[#10b981]" : "bg-[#6b7280]"}`} aria-hidden="true" />
-        <span className="hidden sm:inline">{reviewer ? reviewer.name : "Sign in"}</span>
-        <span className="sr-only sm:hidden">{reviewer ? `Signed in as ${reviewer.name}` : "Sign in as reviewer"}</span>
+        <span className={`skeuo-led shrink-0 ${reviewer ? "bg-[#10b981]" : "bg-[#6b7280]"}`} aria-hidden="true" />
+        <span>{reviewer ? `Reviewer: ${reviewer.name}` : "Sign in"}</span>
       </button>
 
       {open && (
         <div
           role="dialog"
           aria-label="Reviewer sign-in"
-          className="skeuo-panel absolute right-0 mt-2 w-72 rounded-xl p-4 space-y-3 z-40"
+          className={`skeuo-panel absolute z-40 w-64 rounded-xl p-4 space-y-3 ${
+            up ? "left-0 bottom-full mb-2" : "right-0 mt-2"
+          }`}
         >
           {reviewer ? (
             <>

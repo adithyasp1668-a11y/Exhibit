@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .schemas import Incident
+from .schemas import Incident, SimilarIncidentRef
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "exhibit.db"
 
@@ -73,6 +73,30 @@ class CaseStore:
     def find_by_fingerprint(self, fingerprint: str) -> Optional[Incident]:
         return next((i for i in self.list_incidents() if i.alert_fingerprint == fingerprint), None)
 
+    def find_similar_incidents(
+        self, service: str, metric: str, exclude_id: str, limit: int = 3
+    ) -> List[SimilarIncidentRef]:
+        """Return past human-confirmed incidents matching the same service or metric."""
+        matches: List[SimilarIncidentRef] = []
+        for inc in self.list_incidents():
+            if inc.id == exclude_id or inc.status != "confirmed" or not inc.causes:
+                continue
+            top = inc.causes[0]
+            if inc.service == service or top.service == service or inc.metric == metric:
+                confirmed_at = inc.reviews[0].timestamp if inc.reviews else inc.firing_time
+                matches.append(
+                    SimilarIncidentRef(
+                        id=inc.id,
+                        service=top.service,
+                        cause_type=top.cause_type,
+                        summary=top.summary,
+                        confirmed_at=confirmed_at,
+                    )
+                )
+            if len(matches) >= limit:
+                break
+        return matches
+
     def get_incident(self, incident_id: str) -> Optional[Incident]:
         with self._connect() as conn:
             row = conn.execute(
@@ -131,3 +155,21 @@ class CaseStore:
                 "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
                 (incident_id, event_type, json.dumps(payload), now),
             )
+
+    def list_audit(self, incident_id: str) -> List[Dict[str, Any]]:
+        """Return a case's append-only audit trail in chronological order."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, event_type, payload, created_at FROM audit_log "
+                "WHERE incident_id = ? ORDER BY id ASC",
+                (incident_id,),
+            ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "event": row["event_type"],
+                "payload": json.loads(row["payload"]),
+                "timestamp": row["created_at"],
+            }
+            for row in rows
+        ]

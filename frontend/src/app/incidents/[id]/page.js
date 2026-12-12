@@ -14,6 +14,7 @@ import {
   submitReview,
 } from "@/api";
 import ActionGate from "@/components/ActionGate";
+import CaseCopilot from "@/components/CaseCopilot";
 import CaseFileButton from "@/components/CaseFileButton";
 import CauseCard from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
@@ -294,6 +295,25 @@ export default function InvestigationPage() {
                 Simulated telemetry
               </span>
             )}
+            {incident.runbook_used && (
+              <span className="skeuo-badge px-2 py-0.5 rounded text-[10px] font-mono border bg-[#162032] border-[#3b82f6] text-[#93c5fd]">
+                {incident.runbook_used}
+              </span>
+            )}
+            {incident.adversarial_check && (
+              <span
+                className={`skeuo-badge px-2 py-0.5 rounded text-[10px] font-mono border ${
+                  incident.adversarial_check.status === "verified"
+                    ? "bg-[#122b20] border-[#10b981] text-[#6ee7b7]"
+                    : "bg-[#2b2012] border-[#f59e0b] text-[#fde68a]"
+                }`}
+                title={incident.adversarial_check.note}
+              >
+                {incident.adversarial_check.status === "verified"
+                  ? "Adversarial check: verified"
+                  : "Adversarial check: warning"}
+              </span>
+            )}
             <span className="text-[11px] font-mono text-[#98a0ad]">fired {fmtDateTime(incident.firing_time)}</span>
           </div>
           <h1 className="text-lg sm:text-2xl font-semibold text-[#eceef2] tracking-tight">{incident.summary}</h1>
@@ -408,6 +428,38 @@ export default function InvestigationPage() {
               )}
             </section>
           )}
+
+          {incident.similar_incidents?.length > 0 && (
+            <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-2.5" aria-label="Operational memory">
+              <PanelHeading
+                title="Operational memory"
+                hint="Past confirmed incidents on this service or metric."
+              />
+              <div className="skeuo-well rounded-lg p-3 space-y-2">
+                {incident.similar_incidents.map((sim) => (
+                  <div key={sim.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <Link href={`/incidents/${sim.id}`} className="font-mono text-[#60a5fa] hover:underline font-semibold">
+                        {sim.id}
+                      </Link>{" "}
+                      <span className="font-mono text-[#eceef2]">
+                        {sim.service} ({sim.cause_type})
+                      </span>
+                      <span className="text-[#9aa2b1]"> — {sim.summary}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <CaseCopilot
+            incidentId={incident.id}
+            letters={letters}
+            selectedExhibitId={selectedExhibitId}
+            onSelectExhibit={selectExhibit}
+            disabled={!hasDiagnosis}
+          />
 
           <ReviewBar
             key={`${incident.causes?.[0]?.service}-${incident.reviews?.length || 0}`}

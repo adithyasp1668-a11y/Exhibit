@@ -173,7 +173,9 @@ export default function InboxPage() {
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "1"
+  );
   const [showGuide, setShowGuide] = useState(true);
   const [runningDemo, setRunningDemo] = useState(false);
   const [now, setNow] = useState(() => Date.now());
