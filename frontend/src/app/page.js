@@ -1,3 +1,4 @@
+import Benchmark from "@/components/Benchmark";
 import ReviewLab from '@/components/ReviewLab';
 import Link from "next/link";
 import ExhibitBrand from "@/components/ExhibitBrand";
@@ -24,7 +25,7 @@ function Navigation() {
         <div className={styles.links}>
           <a href="#walkthrough">Walkthrough</a>
           <a href='#review'>Review</a>
-          <Link href="/evaluation">Benchmark</Link>
+          <a href="#benchmark">Benchmark</a>
           <a href="https://github.com/arnavpaniya/Exhibit" target="_blank" rel="noopener noreferrer">
             GitHub <Arrow external />
           </a>
@@ -116,6 +117,7 @@ export default function LandingPage() {
           log={SEED_EXHIBITS["LOG-22"]}
           metric={SEED_EXHIBITS["MET-9"]}
         />
+        <Benchmark mock={mock} />
       </main>
     </div>
   );
