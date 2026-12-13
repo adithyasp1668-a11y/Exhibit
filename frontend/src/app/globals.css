@@ -1,11 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --chassis: #0a0c12;
+  --chassis: #07090d;
+  --brand-blue: #397dff;
+  --brand-ice: #69b7ff;
   --panel: #141821;
   --panel-alt: #181d28;
   --well: #0d1017;
-  --foreground: #eceef2;
+  --foreground: #f3f5f8;
   --muted: #9aa2b1;
   --border-dark: #07090d;
   --border-mid: #232a3a;
@@ -15,8 +17,21 @@
 @theme inline {
   --color-background: var(--chassis);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.exhibit-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  color: var(--foreground);
+  font: 680 1.625rem/1.25 var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: -.055em;
+}
+
+.exhibit-brand-compact {
+  font-size: 1.25rem;
 }
 
 body {

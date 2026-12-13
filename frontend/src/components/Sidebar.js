@@ -22,6 +22,16 @@ const CONNECTION = {
   loading: { label: "Connecting…", led: "bg-[#6b7280]", title: "Looking for Exhibit backend" },
 };
 
+function ExhibitBrand({ compact = false }) {
+  const size = compact ? 24 : 32;
+  return (
+    <span className={`exhibit-brand${compact ? " exhibit-brand-compact" : ""}`}>
+      <Image src="/exhibit.svg" alt="" width={size} height={size} unoptimized />
+      Exhibit
+    </span>
+  );
+}
+
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -66,27 +76,13 @@ export default function Sidebar() {
       {/* Brand Header */}
       <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#232a3a]">
         <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 min-w-0">
-          <Image
-            src="/logo.png"
-            alt="Exhibit logo"
-            width={38}
-            height={38}
-            className="w-9.5 h-9.5 rounded-full border border-[#232a3a] shadow-[0_2px_6px_rgba(0,0,0,0.5)] shrink-0"
-          />
-          <div className="leading-tight min-w-0">
-            <span className="font-bold tracking-tight text-[#eceef2] text-base block">
-              Exhibit
-            </span>
-            <span className="text-[11px] text-[#9aa2b1] block truncate">
-              Evidence-first SRE
-            </span>
-          </div>
+          <ExhibitBrand />
         </Link>
 
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="skeuo-btn p-1.5 rounded-md lg:hidden"
+          className="skeuo-btn p-1.5 rounded-md lg:hidden!"
           aria-label="Close sidebar"
         >
           <CloseIcon className="w-4 h-4" />
@@ -180,8 +176,7 @@ export default function Sidebar() {
       {/* Mobile-only compact drawer trigger (no desktop navbar) */}
       <div className="lg:hidden flex items-center justify-between px-4 h-13 bg-[#10131c] border-b border-[#232a3a]">
         <Link href="/" className="flex items-center gap-2.5">
-          <Image src="/logo.png" alt="Exhibit logo" width={30} height={30} className="w-7.5 h-7.5 rounded-full" />
-          <span className="font-bold text-sm text-[#eceef2]">Exhibit</span>
+          <ExhibitBrand compact />
         </Link>
         <button
           type="button"
