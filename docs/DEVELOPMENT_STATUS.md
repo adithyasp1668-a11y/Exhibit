@@ -148,3 +148,7 @@ The configured simulator was offline. No local kubectl, kind, Docker command or 
 Local case INC-20261213-BDFEBB at c6c72d3, 13 December 2026. The running API used real gemini-3.5-flash-lite with synthetic S01 telemetry. The injection response identified the case. The top diagnosis matched productcatalogservice latency at 85% model confidence. 12.2 seconds, 9 tools, 4 requests, 9,399 tokens, estimated $0.005532 excluding follow-ups. Simulator fault cleared. No remediation.
 
 Three live follow-ups were manually compared with evidence. The peak answer matched MET-1 (826.01 ms, baseline 12.38 ms). The unsupported disk question returned no evidence and no citations. The frontend withholds uncited answers. The challenge about email correctly identified ListProducts and GetProduct above 840 ms (843.8 and 842.5 ms self time). TRACE-1 and TRACE-2 describe the same trace. CHG-1 shows LOG_LEVEL changed to debug. Calling this definitively unrelated overstates causality. All five citation occurrences resolved. One case cannot establish general accuracy.
+
+## exhibit-v0.5.4-rehearsal
+
+Real API case INC-20261213-BDFEBB, simulated telemetry, no browser interception. All seven records opened at 1440 and 390 px and the findings survived reload. Run node frontend/tests/live-case.cjs INCIDENT_ID with playwright-core and the local servers. Alert and investigation ran through the API. The UI portion began at saved findings. No review or mutation performed.
