@@ -39,8 +39,7 @@ function letterFor(i) {
 }
 
 /**
- * Exhibit letters ("Exhibit A") in order of first citation: ranked causes first,
- * then anything only the investigation log references.
+ * Assign tool evidence in collection order so diagnosis ranking cannot relabel it.
  */
 export function exhibitLetters(incident) {
   const order = [];
@@ -51,8 +50,8 @@ export function exhibitLetters(incident) {
       order.push(id);
     }
   };
-  incident?.causes?.forEach((c) => c.claims?.forEach((cl) => cl.exhibits?.forEach(push)));
   incident?.tool_log?.forEach((t) => t.exhibits?.forEach(push));
+  incident?.causes?.forEach((c) => c.claims?.forEach((cl) => cl.exhibits?.forEach(push)));
   incident?.timeline?.forEach((t) => t.exhibits?.forEach(push));
   return new Map(order.map((id, i) => [id, letterFor(i)]));
 }

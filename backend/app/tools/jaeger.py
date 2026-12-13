@@ -131,7 +131,27 @@ def get_traces(
     if errors:
         deepest = errors[-1]
         summary += f" Deepest error: {deepest['service']} calling {deepest['operation']}: {deepest.get('note', 'error')}."
-    return {"status": "ok", "exhibit_id": exhibit_id, "exhibit": exhibit, "summary": summary}
+    return {"status": "ok", "exhibit_id": exhibit_id, "exhibit": exhibit, "summary": summary, "edges": _trace_edges(chosen)}
+
+
+def _trace_edges(trace: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Only explicit parent references within this trace imply a call."""
+    processes = trace.get("processes", {})
+    spans = trace.get("spans", [])
+    services = {
+        span["spanID"]: processes.get(span.get("processID"), {}).get("serviceName")
+        for span in spans if span.get("spanID")
+    }
+    pairs = set()
+    for span in spans:
+        child = services.get(span.get("spanID"))
+        for ref in span.get("references", []):
+            if ref.get("refType") != "CHILD_OF" or ref.get("traceID", trace.get("traceID")) != trace.get("traceID"):
+                continue
+            parent = services.get(ref.get("spanID"))
+            if parent and child and parent != child:
+                pairs.add((parent, child))
+    return [{"caller": a, "callee": b} for a, b in sorted(pairs)[:40]]
 
 
 def get_service_graph() -> Dict[str, Any]:
@@ -152,8 +172,19 @@ def get_service_graph() -> Dict[str, Any]:
             "detail": f"Jaeger dependencies unreachable at {jaeger_url}: {exc}",
         }
 
-    edges = [f"{d.get('parent')} -> {d.get('child')}" for d in deps[:40]]
+    edges = []
+    for dep in deps:
+        caller, callee = dep.get("parent"), dep.get("child")
+        if not all(isinstance(name, str) and name.strip() for name in (caller, callee)) or caller == callee:
+            continue
+        edge = {"caller": caller, "callee": callee}
+        if edge not in edges:
+            edges.append(edge)
+        if len(edges) == 40:
+            break
     return {
         "status": "ok",
-        "summary": f"Service graph, {len(edges)} caller -> callee edges: " + "; ".join(edges),
+        "edges": edges,
+        "summary": f"Service graph, {len(edges)} caller -> callee edges: " +
+                   "; ".join(f"{e['caller']} -> {e['callee']}" for e in edges),
     }

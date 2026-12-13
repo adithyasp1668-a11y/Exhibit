@@ -202,8 +202,7 @@ class Evidence:
         entry.step = len(self.incident.tool_log) + 1
         self.incident.tool_log.append(entry)
         self.store.update_incident(self.incident)
-        kind = "attempt" if entry.kind == "attempt" else "tool_call"
-        _publish(self.incident.id, {"type": kind, **entry.model_dump()})
+        _publish(self.incident.id, entry.stream_event())
 
     def _window(self, args: Dict[str, Any]) -> Tuple[str, str]:
         start, end = parse_time(args.get("start", "")), parse_time(args.get("end", ""))
@@ -269,7 +268,8 @@ class Evidence:
             exhibits.append(res["exhibit_id"])
 
         summary = str(res.get("summary") or res.get("detail") or "Completed")
-        self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary, exhibits=exhibits))
+        self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary,
+                              exhibits=exhibits, edges=res.get("edges", [])))
 
         # Gemini gets the compact summary, never the full exhibit.
         compact = {"status": status, "exhibit_id": res.get("exhibit_id"), "summary": summary}
@@ -320,6 +320,12 @@ class InvestigationOrchestrator:
         t0 = time.monotonic()
         gemini = self.gemini_factory()
         evidence = Evidence(self.store, incident, self.namespace, self.max_tool_calls, self.context_budget_tokens)
+        gemini.on_retry = lambda model, count, delay: evidence.log(
+            ToolLogEntry(
+                step=0, kind="retry", tool=model, retry_delay_s=round(delay, 2),
+                summary=f"Request retry {count} scheduled after a temporary model error.",
+            )
+        )
         gemini.on_switch = lambda old, new, why: evidence.log(
             ToolLogEntry(step=0, kind="fallback", tool=new, summary=f"{old} did not answer ({why}). Continuing with {new}.")
         )

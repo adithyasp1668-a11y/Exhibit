@@ -18,8 +18,10 @@ import {
 import ActionGate from "@/components/ActionGate";
 import CaseCopilot from "@/components/CaseCopilot";
 import CaseFileButton from "@/components/CaseFileButton";
-import CauseCard from "@/components/CauseCard";
+import { claimEvidence } from "@/lib/findings.mjs";
+import RankedCauses from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
+import { mergeActivity } from "@/lib/activity.mjs";
 import InvestigationLog from "@/components/InvestigationLog";
 import ReviewBar from "@/components/ReviewBar";
 import ServiceBlastRadius from "@/components/ServiceBlastRadius";
@@ -27,16 +29,12 @@ import Timeline from "@/components/Timeline";
 import { ErrorNotice, Notice, PanelHeading, SeverityBadge, StatusBadge } from "@/components/ui";
 import { exhibitLetters, fmtDateTime } from "@/lib/format";
 
-function firstCitedExhibit(inc) {
-  return inc?.causes?.[0]?.claims?.find((c) => c.exhibits?.length)?.exhibits?.[0] || null;
-}
-
 function MetricsStrip({ metrics }) {
   if (!metrics) return null;
   const items = [
-    { k: "Time to diagnosis", v: `${metrics.time_to_diagnosis_s}s` },
+    { k: "Run time", v: `${metrics.time_to_diagnosis_s}s` },
     { k: "Tokens", v: metrics.tokens_total?.toLocaleString("en-US") },
-    { k: "Cost", v: `$${Number(metrics.cost_usd).toFixed(4)}` },
+    { k: "Est. cost", v: `$${Number(metrics.cost_usd).toFixed(4)}` },
     { k: "Tool calls / retries", v: `${metrics.tool_calls} / ${metrics.retries}` },
     { k: "Attempts", v: metrics.attempts ? `${metrics.attempts} of ${metrics.max_attempts ?? 3}` : "1" },
     { k: "Model", v: metrics.model },
@@ -69,12 +67,14 @@ export default function InvestigationPage() {
   const [exhibitError, setExhibitError] = useState(null);
 
   const stopStreamRef = useRef(null);
+  const [claimContext, setClaimContext] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const exhibitReq = useRef(0);
 
   const letters = useMemo(() => exhibitLetters(incident), [incident]);
 
-  const loadExhibit = useCallback(async (exId) => {
+  const loadExhibit = useCallback(async (exId, claim = null) => {
+    setClaimContext(claim);
     const req = ++exhibitReq.current;
     setSelectedExhibitId(exId);
     setExhibitError(null);
@@ -99,8 +99,8 @@ export default function InvestigationPage() {
   }, []);
 
   const selectExhibit = useCallback(
-    (exId) => {
-      loadExhibit(exId);
+    (exId, claim = null) => {
+      loadExhibit(exId, claim);
       if (exId && !window.matchMedia("(min-width: 1024px)").matches) setDrawerOpen(true);
     },
     [loadExhibit]
@@ -111,8 +111,8 @@ export default function InvestigationPage() {
       const data = await getIncident(id);
       setIncident(data);
       if (selectFirst) {
-        const first = firstCitedExhibit(data);
-        if (first) loadExhibit(first);
+        const first = claimEvidence(data.causes?.[0] ?? {}).first;
+        loadExhibit(first?.ids[0] ?? null, first);
       }
       return data;
     },
@@ -126,15 +126,12 @@ export default function InvestigationPage() {
     stopStreamRef.current = streamInvestigation(
       id,
       (evt) => {
-        if (evt.type === "tool_call" || evt.type === "attempt") {
-           
-          const { type, ...entry } = evt;
-          if (type === "attempt") entry.kind = "attempt";
-          setIncident((prev) =>
-            !prev || prev.tool_log?.some((t) => t.step === entry.step)
-              ? prev
-              : { ...prev, tool_log: [...(prev.tool_log || []), entry] }
-          );
+        if (["tool_call", "attempt", "retry", "fallback"].includes(evt.type)) {
+          setIncident(prev => {
+            if (!prev || prev.id !== id) return prev;
+            const tool_log = mergeActivity(prev.tool_log, evt);
+            return tool_log === prev.tool_log ? prev : { ...prev, tool_log };
+          });
         } else if (evt.type === "complete") {
           setStreamError(null);
           setStreaming(false);
@@ -244,6 +241,7 @@ export default function InvestigationPage() {
   const viewer = (
     <ExhibitViewer
       exhibit={exhibit}
+      claim={claimContext}
       letter={letters.get(selectedExhibitId)}
       loading={exhibitLoading}
       error={exhibitError}
@@ -257,10 +255,16 @@ export default function InvestigationPage() {
   const log = (
     <InvestigationLog
       entries={incident.tool_log}
-      streaming={busy}
+      streaming={streaming}
+      starting={starting}
+      status={incident.status}
+      metrics={incident.metrics}
       letters={letters}
       selectedExhibitId={selectedExhibitId}
-      onSelectExhibit={selectExhibit}
+      onSelectExhibit={exId => {
+        loadExhibit(exId);
+        setDrawerOpen(true);
+      }}
       error={streamError || incident.error}
     />
   );
@@ -272,6 +276,8 @@ export default function InvestigationPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="font-mono text-label uppercase tracking-wider text-muted">Case actions</span>
           <div className="flex flex-wrap items-start gap-2">
+            {hasDiagnosis && <a href="#findings" className="ex-btn px-3 py-1.5 rounded-md text-xs">View findings</a>}
+            <a href="#activity" className="ex-btn px-3 py-1.5 rounded-md text-xs">View activity</a>
             <CaseFileButton incident={incident} letters={letters} />
             <button
               type="button"
@@ -355,10 +361,10 @@ export default function InvestigationPage() {
         <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-caption">
           {[
             { label: "1. Alert arrived", done: true },
-            { label: "2. Clues gathered", done: (incident.tool_log?.length || 0) > 0, active: busy },
+            { label: "2. Evidence", done: !busy && incident.tool_log?.some(t => t.exhibits?.length), active: busy && !streamError },
             { label: "3. Cause ranked", done: hasDiagnosis },
             { label: "4. Human review", done: incident.status === "confirmed" || incident.status === "rejected", active: incident.status === "diagnosed" },
-            { label: "5. Safe fix", done: incident.proposed_action?.status === "approved" || incident.proposed_action?.status === "blocked" || incident.proposed_action?.status === "none", active: incident.proposed_action?.status === "pending" || incident.proposed_action?.status === "dry_run_ready" },
+            { label: incident.proposed_action?.status === "none" ? "5. No action" : "5. Action", done: incident.proposed_action?.status === "approved" || incident.proposed_action?.status === "blocked", active: incident.status === "confirmed" && !incident.corrected_cause && ["pending", "dry_run_ready"].includes(incident.proposed_action?.status) },
           ].map((step) => (
             <li
               key={step.label}
@@ -376,43 +382,40 @@ export default function InvestigationPage() {
                 }`}
                 aria-hidden="true"
               />
-              <span className="truncate">{step.label}</span>
+              <span>{step.label}</span>
             </li>
           ))}
         </ol>
       </nav>
 
-      <ServiceBlastRadius incident={incident} onSelectExhibit={selectExhibit} />
+      {!hasDiagnosis && log}
+      <ServiceBlastRadius key={incident.id} incident={incident} onSelectExhibit={exId => {
+        loadExhibit(exId);
+        setDrawerOpen(true);
+      }} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5 min-w-0">
-          {!hasDiagnosis && log}
+
 
           {hasDiagnosis && (
-            <section className="space-y-3" aria-labelledby="causes-heading">
+            <section id="findings" tabIndex={-1} className="space-y-3 scroll-mt-4" aria-labelledby="causes-heading">
               <PanelHeading
-                title={<span id="causes-heading">Likely root causes</span>}
-                hint="Supported = backed by real system proof · Hypothesis = AI guess without proof."
+                title={<span id="causes-heading">Ranked causes</span>}
+                hint="Choose a cause to inspect its claims. A citation links to an exhibit. Check whether the evidence supports the claim."
               />
               {incident.corrected_cause && (
                 <div className="ex-well rounded-lg p-3 text-xs border border-[#a16207] text-warning">
-                  Reviewer correction: the actual cause was{" "}
+                  Reviewer identified{" "}
                   <strong className="font-mono">
                     {incident.corrected_cause.service} ({incident.corrected_cause.cause_type})
                   </strong>
                   {incident.corrected_cause.summary ? `. ${incident.corrected_cause.summary}` : ""}
                 </div>
               )}
-              {incident.causes.map((cause) => (
-                <CauseCard
-                  key={cause.rank}
-                  cause={cause}
-                  letters={letters}
-                  selectedExhibitId={selectedExhibitId}
-                  onSelectExhibit={selectExhibit}
-                  corrected={cause.rank === 1 && Boolean(incident.corrected_cause)}
-                />
-              ))}
+              <RankedCauses key={incident.id} incident={incident} letters={letters}
+                selectedId={selectedExhibitId} context={claimContext}
+                onPreview={loadExhibit} onInspect={selectExhibit} />
             </section>
           )}
 

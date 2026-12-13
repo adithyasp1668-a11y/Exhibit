@@ -102,11 +102,16 @@ class ReviewEntry(BaseModel):
     timestamp: str
 
 
+class ServiceEdge(BaseModel):
+    caller: str
+    callee: str
+
+
 class ToolLogEntry(BaseModel):
-    """One step of the investigation: a tool call, another attempt, or a model fallback."""
+    """One step of the investigation: a tool call, another attempt, a request retry or a model fallback."""
 
     step: int
-    kind: Literal["tool", "attempt", "fallback"] = "tool"
+    kind: Literal["tool", "attempt", "fallback", "retry"] = "tool"
     tool: str = ""
     args: Dict[str, Any] = Field(default_factory=dict)
     status: str = "ok"  # ok | unavailable | invalid_request
@@ -115,6 +120,12 @@ class ToolLogEntry(BaseModel):
     exhibits: List[str] = Field(default_factory=list)
     attempt: Optional[int] = None
     max_attempts: Optional[int] = None
+    retry_delay_s: Optional[float] = None
+    edges: List[ServiceEdge] = Field(default_factory=list)
+
+    def stream_event(self) -> Dict[str, Any]:
+        event_type = self.kind if self.kind in ("attempt", "retry") else "tool_call"
+        return {"type": event_type, **self.model_dump()}
 
 
 class TimelineEntry(BaseModel):
