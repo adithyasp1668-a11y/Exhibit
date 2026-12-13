@@ -47,3 +47,11 @@ export function spanPosition(span, total) {
   if (![start, duration, total].every(Number.isFinite) || start < 0 || start > total || duration < 0 || total <= 0 || start + duration > total + 0.11) return null;
   return { left: start / total * 100, width: Math.min(duration, total - start) / total * 100 };
 }
+
+export function queryWindow(start, end) {
+  const dates = [start, end].map(value => new Date(value));
+  if (![start, end].every(value => /(?:Z|[+-]\d\d:\d\d)$/i.test(value)) ||
+      dates.some(date => !Number.isFinite(date.getTime()))) return start + " → " + end;
+  const [a, b] = dates.map(date => date.toISOString().slice(0, 19).replace("T", " "));
+  return a + " → " + (a.slice(0, 10) === b.slice(0, 10) ? b.slice(11) : b) + " UTC";
+}

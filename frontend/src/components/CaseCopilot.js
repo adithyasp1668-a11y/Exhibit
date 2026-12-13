@@ -80,7 +80,7 @@ export default function CaseCopilot({ sources, incidentId, letters, selectedExhi
                     <button
                       key={exId}
                       type="button"
-                      onClick={() => onSelectExhibit?.(exId, { label: "Copilot question", text: item.question })}
+                      onClick={() => onSelectExhibit?.(exId, { label: "Copilot question", ids: item.cited, text: item.question })}
                       className={`ex-btn px-2 py-0.5 rounded text-label font-mono font-semibold ${
                         selectedExhibitId === exId ? "ex-btn-primary" : ""
                       }`}

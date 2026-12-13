@@ -255,7 +255,7 @@ function CasePage({ id }) {
       onClose={selectedExhibitId ? () => loadExhibit(null) : undefined}
       letters={letters}
       selectedId={selectedExhibitId}
-      onSelect={selectExhibit}
+      onSelect={id => selectExhibit(id, claimContext?.ids?.includes(id) ? claimContext : null)}
     />
   );
 

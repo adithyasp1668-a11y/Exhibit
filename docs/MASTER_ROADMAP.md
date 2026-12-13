@@ -35,7 +35,10 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 4.5 · Interactive incident timeline.
 - [x] 4.6 · Retry handling and investigation recovery.
 - [x] 5 · Implement evidence inspection and Copilot citation checks in the frontend.
-- [ ] 5 · Verify live evidence, Copilot relevance and populated browser interactions.
+- [x] 5.1 · Browser-check populated evidence interactions with isolated fixture responses on desktop, tablet and mobile.
+- [ ] 5.2 · Verify live record provenance and log detail against the telemetry source. Document grouping and missing records.
+- [ ] 5.3 · Check real Gemini answers against cited records, including unsupported and contradictory questions. Record misses.
+- [ ] 5.4 · Rehearse the full live investigation and evidence workflow at demo resolution and on mobile.
 - [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.
 - [ ] 7 · Fault Lab with 12 scenarios, cleanup and blind reveal. Add unseen, misleading, healthy, conflicting and incomplete cases.
 - [ ] 8 · Review decisions, correction, dry run, approve or block, recovery metrics, audit endpoint and case export.

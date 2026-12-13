@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evidenceSources, checkAnswer, evidenceIssue, spanPosition } from "./evidence.mjs";
+import { queryWindow, evidenceSources, checkAnswer, evidenceIssue, spanPosition } from "./evidence.mjs";
 
 const sources = evidenceSources([
   { step: 1, tool: "get_metrics", status: "ok", exhibits: ["MET-1"], summary: "checkout latency peak 950ms" },
@@ -47,4 +47,10 @@ test("span bars use recorded offsets, reject invalid timings and allow rounding"
   assert.deepEqual(spanPosition({start_ms:25, duration_ms:75.1}, 100), {left:25,width:75});
   assert.equal(spanPosition({start_ms:50,duration_ms:70},100), null);
   assert.equal(spanPosition({},0), null);
+});
+
+test("query windows retain both dates across UTC midnight and preserve unknown zones", () => {
+  assert.equal(queryWindow("2026-12-12T23:59:00Z","2026-12-13T05:31:00+05:30"),
+    "2026-12-12 23:59:00 → 2026-12-13 00:01:00 UTC");
+  assert.equal(queryWindow("08:10","08:20"), "08:10 → 08:20");
 });

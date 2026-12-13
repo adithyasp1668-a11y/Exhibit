@@ -126,3 +126,9 @@ The viewer links records to tool steps and query windows. Inspect samples by ind
 Copilot uses the existing summary-based API. The UI requires citations linked to successful tool steps. It flags weak term overlap and measurements missing from summaries. These checks can miss reversed meaning or flag valid conversions. Review the cited data manually. No backend changes.
 
 2026-12-13 · All 32 frontend tests, strict lint and production build passed. React static rendering with synthetic records checked metric, log, trace, event and change views. Local inbox HTTP 200 with zero incidents. Live Gemini answers, semantic quality and populated browser interaction remain unverified.
+
+## Phase 5.1 · exhibit-v0.5.1-viewer
+
+2026-12-13 · Chrome against the local production build at widths 320, 390, 768 and 1440 px. Browser responses were synthetic and isolated from the database. Checked keyboard metric selection, search, trace offset, event retry after 404, change comparison, mobile Escape, withheld answer and Copilot citation selection. Switching within a citation group now retains context and leaving it clears context. No uncaught page errors or horizontal overflow detected in the tested views. 33 frontend tests, strict lint and production build passed.
+
+Repeat with Chrome installed, a production preview at 127.0.0.1:3000 and playwright-core available to Node. Run node frontend/tests/evidence-browser.cjs from the repository root. QA_SHOTS optionally points to an existing screenshot folder. This check does not contact Gemini or validate real telemetry. Phase 5 remains open.

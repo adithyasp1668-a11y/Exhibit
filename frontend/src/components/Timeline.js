@@ -48,7 +48,7 @@ export default function Timeline({ incident, letters, context, selectedExhibitId
                 <div className="flex flex-wrap gap-2">
                   {row.ids.map(id => (
                     <ExhibitTag key={id} id={id} letter={letters.get(id)} active={active && selectedExhibitId === id}
-                      onSelect={() => onSelectExhibit(id, { eventKey: row.key, text: row.text, label: row.origin + " · " + row.stamp })} />
+                      onSelect={() => onSelectExhibit(id, { eventKey: row.key, ids: row.ids, text: row.text, label: row.origin + " · " + row.stamp })} />
                   ))}
                 </div>
               )}

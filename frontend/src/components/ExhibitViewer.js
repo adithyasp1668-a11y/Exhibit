@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { spanPosition } from "@/lib/evidence.mjs";
+import { queryWindow, spanPosition } from "@/lib/evidence.mjs";
 import { MetricChart } from "@/components/charts";
 import { Feedback, LoadingPanel } from "@/components/Controls";
 import ExhibitTag from "@/components/ExhibitTag";
@@ -106,7 +106,7 @@ export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter,
         {source ? (
           <>
             <p className="font-mono text-ice">Step {source.step} · {source.tool}</p>
-            {source.args?.start && source.args?.end && <p>Query window · {source.args.start} → {source.args.end}</p>}
+            {source.args?.start && source.args?.end && <p>Query window · {queryWindow(source.args.start, source.args.end)}</p>}
             <p>{source.summary}</p>
           </>
         ) : <p className="text-warning">No matching tool step recorded for {selectedId}.</p>}
@@ -175,7 +175,7 @@ export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter,
             <div className="ex-well rounded-lg p-3 space-y-2 max-h-80 overflow-y-auto">
               <label className="block text-xs text-muted">Search saved log patterns
                 <input type="search" value={search} onChange={e => setSearch(e.target.value)}
-                  className="mt-1 w-full rounded border border-line bg-well p-2 text-copy" placeholder="Message, pod or level" />
+                  className="mt-2 mb-1 w-full rounded border border-line bg-well p-2 text-copy" placeholder="Message, pod or level" />
               </label>
               <p className="text-xs text-muted">Grouped messages · Counts include repeated lines.</p>
               {!exhibit.lines.some(line => matchesLine(line, search)) && <p role="status" className="text-xs text-warning">No matching patterns.</p>}
