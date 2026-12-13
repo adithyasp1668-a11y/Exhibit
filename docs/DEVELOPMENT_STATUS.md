@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 0.4 complete. [Sample UI audit](baseline/README.md) and [API checks](API_CONTRACTS.md) recorded. Phase 0.5 needs a server-side Gemini key for live investigation.
+2026-12-13 · Phase 0.5 complete. [Sample UI audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md) recorded. Next is Phase 1.1, branding. Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 Windows backend suite initially passed 98 of 101 tests. Explicit SQLite connection closure fixed two locked-file failures. An empty simulator URL in the cluster-mode test prevents dotenv reloading the local simulator setting. All 101 passed on rerun.
 
@@ -22,7 +22,7 @@ ESLint peer warnings appeared during install. Lint passed. Docker, kind and kube
 
 Local overrides are ignored by Git and must be recreated separately after a fresh clone. In frontend/.env.local set NEXT_PUBLIC_MOCK=1 for samples or 0 for API mode and NEXT_PUBLIC_API_URL=http://127.0.0.1:8000. Restart Next after switching.
 
-In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL to http://127.0.0.1:9900. Set KUBECONFIG to the absolute simulator/kubeconfig.yaml path and EXHIBIT_DB_PATH to a separate backend/demo.db. Configure two distinct local EXHIBIT_REVIEWERS tokens privately. GEMINI_API_KEY remains blank until live testing. Shell variables can override dotenv, so check /api/config before exercising simulator controls.
+In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL to http://127.0.0.1:9900. Set KUBECONFIG to the absolute simulator/kubeconfig.yaml path and EXHIBIT_DB_PATH to a separate backend/demo.db. Configure two distinct local EXHIBIT_REVIEWERS tokens privately. Keep GEMINI_API_KEY in the ignored local file for live testing. Shell variables can override dotenv, so check /api/config before exercising simulator controls.
 
 ## Local checkpoints
 
@@ -33,6 +33,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.0.2-environment | Windows setup instructions and verification notes |
 | exhibit-v0.0.3-ui-baseline | Sample screenshots and redesign checks |
 | exhibit-v0.0.4-backend | SQLite cleanup, test isolation, simulator check and API guide |
+| exhibit-v0.0.5-gemini | Verified default model and recorded full and degraded investigations |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 

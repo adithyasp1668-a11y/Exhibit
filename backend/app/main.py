@@ -254,7 +254,7 @@ def get_latest_evaluation() -> Dict[str, Any]:
             return json.loads(json_files[0].read_text())
     return {
         "run_id": "no-eval-run-yet",
-        "model": os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
+        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         "scenarios_count": 0,
         "runs_per_scenario": 0,
         "summary": {

@@ -68,7 +68,7 @@ def price_per_1m(model: str, today: Optional[date] = None) -> Tuple[float, float
 
 def configured_models() -> List[str]:
     """GEMINI_MODEL first, then GEMINI_FALLBACK_MODELS (comma separated), without duplicates."""
-    names = [os.getenv("GEMINI_MODEL", "gemini-flash-latest")]
+    names = [os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")]
     names += os.getenv("GEMINI_FALLBACK_MODELS", "").split(",")
     out: List[str] = []
     for name in (n.strip() for n in names):

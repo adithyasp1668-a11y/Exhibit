@@ -37,7 +37,7 @@ export PROMETHEUS_URL=$EXHIBIT_SIMULATOR_URL JAEGER_URL=$EXHIBIT_SIMULATOR_URL L
 export KUBECONFIG="$ROOT_DIR/simulator/kubeconfig.yaml" REMEDIATION_KUBECONFIG=
 export EXHIBIT_DB_PATH="$ROOT_DIR/backend/demo.db"
 export NEXT_PUBLIC_MOCK=0 NEXT_PUBLIC_API_URL=http://localhost:8000
-export GEMINI_FALLBACK_MODELS="${GEMINI_FALLBACK_MODELS:-gemini-flash-lite-latest,gemini-3.5-flash}"
+export GEMINI_FALLBACK_MODELS="${GEMINI_FALLBACK_MODELS:-gemini-3.5-flash}"
 export GEMINI_TIMEOUT_S="${GEMINI_TIMEOUT_S:-30}"
 
 echo "Checking Gemini..."
