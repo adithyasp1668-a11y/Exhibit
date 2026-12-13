@@ -68,7 +68,7 @@ async function run(browser,width) {
   await show("400 characters");
   await view.getByRole("searchbox").fill(adapter ? "50052" : "timeout");
   await show(adapter ? "50052" : "cart timeout");
-  await show("1 of 2 saved patterns");
+  await show("1 of " + items["LOG-2"].lines.length + " saved patterns");
   assert.equal(await view.locator(".max-h-80").getByText(adapter ? "50051" : "connection refused").count(),0); await check("logs");
   if(process.env.QA_SHOTS && [1440,390].includes(width)){
     await page.waitForTimeout(400);

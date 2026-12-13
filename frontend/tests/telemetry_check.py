@@ -65,6 +65,23 @@ def verify(url, tmp):
                     print("Grouped log counts matched", len(raw), "input rows")
             finally:
                 client.post("/sim/clear").raise_for_status()
+        try:
+            for name in ("loki","kubernetes","jaeger","prometheus"):
+                client.post("/sim/outage", json={"source":name,"down":True}).raise_for_status()
+            results = [
+                logs.get_logs("frontend",start,end,"ERROR","LOG-7"),
+                jaeger.get_traces("frontend",start,end,20,"TRACE-8"),
+                prometheus.get_metrics("frontend","p95_latency",start,end,"MET-9"),
+                k8s.get_k8s_events("default",start,end,"EVT-10"),
+                changes.get_recent_changes("default",start,end,"CHG-11"),
+            ]
+            for result in results:
+                assert result["status"] == "unavailable" and not result.get("exhibit"), result["status"]
+            print("Five unavailable adapters, no invented evidence")
+        finally:
+            for name in ("loki","kubernetes","jaeger","prometheus"):
+                client.post("/sim/outage", json={"source":name,"down":False}).raise_for_status()
+            assert not client.get("/sim/state").json()["down_sources"]
     if len(sys.argv) > 1:
         Path(sys.argv[1]).write_text(json.dumps(output), encoding="utf-8")
 

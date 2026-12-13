@@ -138,3 +138,7 @@ Repeat with Chrome installed, a production preview at 127.0.0.1:3000 and playwri
 2026-12-13 · Local API online, zero incidents. Configured sources pointed to the offline simulator. No real cluster verification. An isolated simulator on a temporary port produced synthetic S01 metrics and traces, S04 events and S10 changes and logs. These records span separate scenarios and must never be used as one diagnosis. The final run produced 25 samples, 12 spans, 8 events, 1 diff and 2 log groups. The saved redacted message and pod counts matched 22 input rows. Counts vary by run. No notification, Gemini call or database write.
 
 Run python frontend/tests/telemetry_check.py <output.json> from the repo with backend dependencies. Set QA_ADAPTERS to the absolute output path and run the Phase 5.1 browser test. Chrome passed at 320, 390, 768 and 1440 px using the adapter query window and summaries in a browser-only test case. Case claims and Copilot responses are still fixtures. The log viewer now explains grouping and possible truncation and trace rows show self time where available.
+
+## Phase 5.2b · exhibit-v0.5.2b-outages
+
+The configured simulator was offline. No local kubectl, kind, Docker command or default kubeconfig was available. Real cluster checks remain open. An isolated simulator reported unavailable for all five adapters during a simultaneous Prometheus, Jaeger, Loki and Kubernetes outage. No exhibits were returned. All simulated sources were restored. Log pattern counts vary with the query window, so the browser assertion now reads the saved count.
