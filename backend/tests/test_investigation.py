@@ -18,7 +18,7 @@ from app.cases import CaseService, build_proposed_action
 from app.gemini_client import GeminiClient, GeminiUnavailable
 from app.orchestrator import InvestigationOrchestrator, _publish, subscribe, unsubscribe, window_for
 from app.remediation import parse_command
-from app.schemas import AlertmanagerAlert, GeminiActionOut
+from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut
 from app.store import CaseStore
 from app.tools.changes import get_recent_changes
 from app.tools.jaeger import get_service_graph, get_traces
@@ -230,6 +230,42 @@ def test_unavailable_source_caps_confidence_and_is_listed(lab):
     assert inc.causes[0].confidence == 0.65
     assert any("jaeger" in u for u in inc.unknowns)
     assert inc.tool_log[0].status == "unavailable"
+
+
+def blames(service: str, cause_type: str, exhibits: List[str]) -> Any:
+    cause = {"rank": 1, "service": service, "cause_type": cause_type, "summary": "s", "confidence": 0.9, "claims": [{"text": "t", "exhibits": exhibits}]}
+    return says(text(json.dumps({"causes": [cause]})))
+
+
+def test_adversarial_check_catches_a_healthy_metric_on_the_blamed_service(lab):
+    """S01 slows productcatalogservice. Blaming adservice contradicts adservice's own normal latency."""
+    tools = (says(*[call("get_metrics", service=s, metric="latency") for s in ("adservice", "productcatalogservice")]), says(text("ok")))
+    wrong, _ = lab.run("S01", *tools, blames("adservice", "latency", ["MET-1"]))
+    assert wrong.adversarial_check.status == "warning"
+    assert "its own p95_latency metric looks normal (MET-1)" in wrong.adversarial_check.note
+
+    right, _ = lab.run("S01", *tools, blames("productcatalogservice", "latency", ["MET-4"]))
+    assert right.adversarial_check.status == "passed"
+
+
+def test_adversarial_check_warns_when_a_source_was_down(lab):
+    lab.sim.cluster.down_sources = ["jaeger"]
+    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"]))
+    assert inc.adversarial_check.status == "warning" and "get_service_graph" in inc.adversarial_check.note
+
+
+def test_old_case_files_with_a_verified_check_still_load():
+    assert AdversarialCheck(status="verified", note="old").status == "passed"
+
+
+def test_alert_text_is_redacted_in_every_prompt(lab):
+    inc = lab.cases.create_incident(AlertIn(alert_name="Slow", service="frontend", summary="Failing for jane@example.com, password=hunter2"))
+    fake = ScriptedGemini(says(call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"]))
+    InvestigationOrchestrator(lab.store, lambda: GeminiClient(models=["m"], client=fake, sleep=lambda _: None)).investigate(inc.id)
+    sent = str([r["contents"] for r in fake.requests])
+    assert "[REDACTED_EMAIL]" in sent
+    assert "jane@example.com" not in sent and "hunter2" not in sent
+    assert "jane@example.com" in lab.cases.get(inc.id).summary  # the engineer still sees the original
 
 
 def test_invalid_output_is_repaired_once_then_fails_with_the_raw_text_kept(lab):

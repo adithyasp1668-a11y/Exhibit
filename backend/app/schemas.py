@@ -147,8 +147,13 @@ class SimilarIncidentRef(BaseModel):
 
 
 class AdversarialCheck(BaseModel):
-    status: Literal["verified", "warning"]
+    status: Literal["passed", "warning"]
     note: str
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _old_name(cls, v: Any) -> Any:
+        return "passed" if v == "verified" else v  # case files saved before the rename
 
 
 class AskIn(BaseModel):

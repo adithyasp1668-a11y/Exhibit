@@ -1,7 +1,7 @@
 # Project Continuity Snapshot
 
-**Last Updated**: 2026-12-13T03:02:00+05:30
-**Last Task**: Implemented Runbooks, Operational Memory, Adversarial Check, Case Copilot (`/ask`), and Postmortem `.md` export; 92 pytest + lint + build passed.
+**Last Updated**: 2026-12-13T03:08:00+05:30
+**Last Task**: Made `SubmitAlertForm` accept any custom service/product (`datalist` + free text), made `ServiceBlastRadius` dynamic for custom services, and prioritized `Submit New Alert` in `Sidebar` + `Inbox`.
 
 ## Architecture & Subsystems
 - `frontend/` — Next.js 16.5.1 (App Router, React 19, Tailwind v4, Port 3000). Skeuomorphic zero-gradient UI, Plus Jakarta Sans + JetBrains Mono, `NEXT_PUBLIC_MOCK=1` demo mode.

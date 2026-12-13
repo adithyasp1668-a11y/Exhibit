@@ -37,6 +37,9 @@ METRICS: Dict[str, MetricSpec] = {
 }
 
 
+NO_ANOMALY = "no anomaly"  # in the summary of a metric that stayed normal; proof_linker looks for it
+
+
 def canonical_metric(metric: str) -> Optional[str]:
     """Map the names alerts and models use ("http_request_duration_p95_ms", "5xx") onto METRICS."""
     m = (metric or "").lower()
@@ -134,7 +137,7 @@ def get_metrics(
     head = f"{service} {name}: baseline {baseline}{spec.unit}, "
     if onset is None:
         low = min(values[len(values) // 3 :] or values)
-        tail = f"no anomaly (range {min(values)} to {peak}{spec.unit})"
+        tail = f"{NO_ANOMALY} (range {min(values)} to {peak}{spec.unit})"
         if name == "request_rate" and baseline > 0 and low < baseline * 0.5:
             tail = f"traffic DROPPED to {low}{spec.unit}, latest {values[-1]}{spec.unit}"
     else:

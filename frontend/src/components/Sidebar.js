@@ -133,23 +133,23 @@ export default function Sidebar() {
           Quick Actions
         </div>
         <div className="space-y-2">
-          <button
-            type="button"
-            disabled={demoBusy}
-            onClick={handleQuickDemo}
-            className="skeuo-btn skeuo-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
-          >
-            <span>▶</span>
-            <span>{demoBusy ? "Launching demo…" : "Run Live Demo"}</span>
-          </button>
           <Link
             href="/?new=1"
             onClick={() => setMobileOpen(false)}
-            className="skeuo-btn w-full px-3 py-2 rounded-lg text-xs font-medium justify-start"
+            className="skeuo-btn skeuo-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
           >
             <AlertIcon className="w-4 h-4 shrink-0" />
             <span>Submit New Alert</span>
           </Link>
+          <button
+            type="button"
+            disabled={demoBusy}
+            onClick={handleQuickDemo}
+            className="skeuo-btn w-full px-3 py-2 rounded-lg text-xs font-medium justify-start"
+          >
+            <span>▶</span>
+            <span>{demoBusy ? "Launching…" : "Simulate Incident"}</span>
+          </button>
         </div>
       </div>
 

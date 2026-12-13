@@ -123,7 +123,7 @@ def test_runbooks_adversarial_check_and_copilot(monkeypatch):
         tool_log=[],
         alert_service="frontend",
     )
-    assert ok.status == "verified"
+    assert ok.status == "passed"
 
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["EXHIBIT_DB_PATH"] = os.path.join(tmp, "copilot.db")
@@ -165,3 +165,17 @@ def test_runbooks_adversarial_check_and_copilot(monkeypatch):
         body = ask_res.json()
         assert body["answer"] == "Catalog slowed down."
         assert body["cited_exhibits"] == ["MET-1"]
+
+        # After a correction, the copilot is told the reviewer's cause, and what people typed is redacted.
+        prompts = []
+        monkeypatch.setattr(FakeClient, "generate", lambda self, prompt, *a: prompts.append(prompt) or FakeResp())
+        main_mod.cases.record_review(
+            "INC-ASK-1",
+            main_mod.ReviewIn(
+                decision="correct", reason="Wrong service", corrected_cause={"service": "redis-cart", "cause_type": "oom", "summary": "Redis was evicted"}
+            ),
+            "alice",
+        )
+        client.post("/api/incidents/INC-ASK-1/ask", json={"question": "Is password=hunter2 to blame?"})
+        assert "The actual cause was redis-cart (oom): Redis was evicted" in prompts[0]
+        assert "hunter2" not in prompts[0]

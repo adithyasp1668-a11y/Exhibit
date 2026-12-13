@@ -305,6 +305,7 @@ class InvestigationOrchestrator:
         incident.error = None
         incident.tool_log, incident.causes, incident.unknowns = [], [], []
         incident.proposed_action = None
+        incident.corrected_cause = None
         incident.adversarial_check = None
         rb = match_runbook(incident.alert_name, incident.metric)
         incident.runbook_used = f"{rb['id']}: {rb['title']}"
@@ -403,17 +404,20 @@ class InvestigationOrchestrator:
             ]
             mem_text = "\n\nPast confirmed incidents on this service/metric (operational memory):\n" + "\n".join(lines)
 
+        # Telemetry is redacted by the tools. Alert text and reviewer summaries come from people, so redact here too.
         return [
             _user(
-                f"Alert: {incident.alert_name}\n"
-                f"Service: {incident.service}\n"
-                f"Metric: {incident.metric} (threshold {incident.threshold}, observed {incident.observed_value})\n"
-                f"Summary: {incident.summary}\n"
-                f"Fired at: {incident.firing_time}\n"
-                f"Incident window: {evidence.start} to {evidence.end}, namespace {self.namespace}\n"
-                f"You may make at most {self.max_tool_calls} tool calls. Find the root cause.\n\n"
-                f"Matched SRE Playbook ({rb['id']} — {rb['title']}):\n{rb_text}"
-                f"{mem_text}"
+                redact_text(
+                    f"Alert: {incident.alert_name}\n"
+                    f"Service: {incident.service}\n"
+                    f"Metric: {incident.metric} (threshold {incident.threshold}, observed {incident.observed_value})\n"
+                    f"Summary: {incident.summary}\n"
+                    f"Fired at: {incident.firing_time}\n"
+                    f"Incident window: {evidence.start} to {evidence.end}, namespace {self.namespace}\n"
+                    f"You may make at most {self.max_tool_calls} tool calls. Find the root cause.\n\n"
+                    f"Matched SRE Playbook ({rb['id']} — {rb['title']}):\n{rb_text}"
+                    f"{mem_text}"
+                )
             )
         ]
 
@@ -463,7 +467,7 @@ class InvestigationOrchestrator:
             for t in incident.tool_log
             if t.kind == "tool"
         ]
-        prompt = (
+        prompt = redact_text(
             f"Write the root-cause diagnosis for alert {incident.alert_name} on {incident.service}, fired at {incident.firing_time}.\n\n"
             f"Evidence collected:\n{json.dumps(collected, indent=1)}\n\n"
             f"Investigator's notes:\n{notes or '(none)'}\n\n"

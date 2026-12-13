@@ -88,20 +88,22 @@ function SubmitAlertForm({ onCancel, onCreated }) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label htmlFor="f-service" className={label}>
-            Service
+            Service / Product Name
           </label>
-          <select
+          <input
             id="f-service"
+            list="known-services"
+            required
             value={form.service}
-            onChange={(e) => applyPreset(ALERT_PRESETS.find((p) => p.id === form.preset), e.target.value)}
+            onChange={(e) => set({ service: e.target.value })}
+            placeholder="e.g. my-api-gateway, checkoutservice"
             className={field}
-          >
+          />
+          <datalist id="known-services">
             {BOUTIQUE_SERVICES.map((svc) => (
-              <option key={svc} value={svc}>
-                {svc}
-              </option>
+              <option key={svc} value={svc} />
             ))}
-          </select>
+          </datalist>
         </div>
         <div>
           <label htmlFor="f-name" className={label}>
@@ -275,20 +277,20 @@ export default function InboxPage() {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            disabled={runningDemo}
-            onClick={handleRunLiveDemo}
+            onClick={() => setShowForm((v) => !v)}
+            aria-expanded={showForm}
             className="skeuo-btn skeuo-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
           >
-            {runningDemo ? "Launching demo…" : "▶ Run Live Demo"}
+            <AlertIcon className="w-4 h-4" />
+            {showForm ? "Close form" : "Submit Alert"}
           </button>
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
-            aria-expanded={showForm}
+            disabled={runningDemo}
+            onClick={handleRunLiveDemo}
             className="skeuo-btn px-3.5 py-2 rounded-lg text-xs font-semibold"
           >
-            <AlertIcon className="w-4 h-4" />
-            {showForm ? "Close form" : "Submit alert"}
+            {runningDemo ? "Launching…" : "▶ Simulate Incident"}
           </button>
           <button
             type="button"

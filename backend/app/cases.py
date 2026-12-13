@@ -7,6 +7,7 @@ directly and every endpoint gets them the same way:
   diagnosed / confirmed / rejected --review--> confirmed (accept, correct) | rejected
   action: pending --dry run--> dry_run_ready --approve--> approved
           pending | dry_run_ready --block--> blocked
+          no dry run or approval while its diagnosis stands rejected or corrected
 """
 
 from __future__ import annotations
@@ -171,6 +172,7 @@ class CaseService:
         # Clear the old run now, so a client that connects first is not shown its steps.
         inc.tool_log, inc.causes, inc.unknowns = [], [], []
         inc.proposed_action = None
+        inc.corrected_cause = None  # it corrected the old diagnosis; the review entry keeps it
         inc.metrics = None
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "investigation_started", {})
@@ -214,6 +216,16 @@ class CaseService:
             raise NotFound(f"Action {action_id} not found on {incident_id}")
         return inc, action
 
+    def _refuse_if_overruled(self, inc: Incident) -> None:
+        """An action fixes the cause Gemini named. If a reviewer said that cause is wrong, so is the action."""
+        if inc.status == "rejected":
+            verdict = "rejected"
+        elif inc.corrected_cause:
+            verdict = f"corrected to {inc.corrected_cause.service} ({inc.corrected_cause.cause_type})"
+        else:
+            return
+        raise Conflict(f"The diagnosis behind this action was {verdict}. Accept the diagnosis or rerun the investigation first")
+
     def _command(self, action: ProposedAction) -> RemediationCommand:
         if not action.command:
             raise Conflict("This action has no command to run")
@@ -230,6 +242,7 @@ class CaseService:
         inc, action = self._action(incident_id, action_id)
         if action.status not in ("pending", "dry_run_ready"):
             raise Conflict(f"Action is {action.status}; only a pending action can be dry run")
+        self._refuse_if_overruled(inc)
         cmd = self._command(action)
         try:
             output = self.runner.dry_run(cmd)
@@ -250,6 +263,7 @@ class CaseService:
         inc, action = self._action(incident_id, action_id)
         if action.status != "dry_run_ready":
             raise Conflict("Run a passing dry run before approving this action")
+        self._refuse_if_overruled(inc)
         if inc.submitted_by and inc.submitted_by == actor:
             raise Forbidden("You submitted this alert, so another reviewer must approve its action")
         cmd = self._command(action)

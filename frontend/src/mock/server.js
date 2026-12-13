@@ -230,6 +230,7 @@ export async function startInvestigation(id) {
   inc.unknowns = [];
   inc.metrics = null;
   inc.proposed_action = null;
+  delete inc.corrected_cause;
   save();
   runPlan(id);
   return view(inc);
@@ -285,11 +286,18 @@ function actionFor(id, actionId) {
   return { inc, action };
 }
 
+// Same rule as the backend: an action is only as good as the diagnosis it fixes.
+function refuseIfOverruled(inc) {
+  const verdict = inc.status === "rejected" ? "rejected" : inc.corrected_cause ? "corrected" : null;
+  if (verdict) throw new Error(`The diagnosis behind this action was ${verdict}. Accept the diagnosis or rerun the investigation first.`);
+}
+
 export async function dryRunAction(id, actionId) {
   await wait(600);
   const { inc, action } = actionFor(id, actionId);
   if (!action.command) throw new Error("This action has no command to dry run.");
   if (action.status === "approved" || action.status === "blocked") throw new Error(`Action is already ${action.status}.`);
+  refuseIfOverruled(inc);
   const at = nowIso();
   inc.proposed_action = { ...action, status: "dry_run_ready", dry_run_output: dryRunOutput(action.command), dry_run_by: REVIEWER };
   inc.action_log = [...(inc.action_log || []), { event: "dry_run", actor: REVIEWER, timestamp: at, note: "Server dry run passed" }];
@@ -301,6 +309,7 @@ export async function approveAction(id, actionId) {
   await wait(700);
   const { inc, action } = actionFor(id, actionId);
   if (action.status !== "dry_run_ready") throw new Error("Run the dry run before approving this action.");
+  refuseIfOverruled(inc);
   const at = nowIso();
   inc.proposed_action = { ...action, status: "approved", executed_at: at, approved_by: REVIEWER };
   inc.action_log = [...(inc.action_log || []), { event: "approved", actor: REVIEWER, timestamp: at, note: "Executed with the scoped remediation account" }];

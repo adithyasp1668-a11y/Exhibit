@@ -4,8 +4,22 @@ import { useState } from "react";
 import { getExhibit } from "@/api";
 import { CloseIcon } from "@/components/Icons";
 
+/** What the postmortem may call the root cause: the reviewer's verdict comes before Gemini's ranking. */
+function rootCause(incident) {
+  const top = incident?.causes?.[0];
+  if (!top) return "_Pending diagnosis._";
+  const ranked = `${top.service} (${top.cause_type}), ${Math.round(top.confidence * 100)}% confidence`;
+  const actual = incident.corrected_cause;
+  if (actual)
+    return `**${actual.service} (${actual.cause_type}), corrected by the reviewer**\n\n${actual.summary}\n\nExhibit's original diagnosis was ${ranked}: ${top.summary}`;
+  if (incident.status === "rejected") return `_Not established._ The reviewer rejected Exhibit's diagnosis of ${ranked}: ${top.summary}`;
+  const standing = incident.status === "confirmed" ? "confirmed by the reviewer" : "a hypothesis until a reviewer confirms it";
+  return `**${ranked}**, ${standing}\n\n${top.summary}`;
+}
+
 function buildPostmortemMarkdown(incident) {
   const top = incident?.causes?.[0];
+  const overruled = incident.corrected_cause || incident.status === "rejected";
   const lines = [
     `# Postmortem: ${incident.alert_name} (${incident.id})`,
     "",
@@ -16,11 +30,9 @@ function buildPostmortemMarkdown(incident) {
     incident.runbook_used ? `- **Runbook Applied:** ${incident.runbook_used}` : null,
     "",
     "## Root Cause",
-    top
-      ? `**#${top.rank} ${top.service} (${top.cause_type}) — ${Math.round(top.confidence * 100)}% confidence**\n\n${top.summary}`
-      : "_Pending diagnosis._",
+    rootCause(incident),
     "",
-    "## Evidence & Claims",
+    overruled ? "## Evidence & Claims (for Exhibit's original diagnosis)" : "## Evidence & Claims",
     ...(top?.claims || []).map(
       (c) =>
         `- **[${c.status === "supported" ? "SUPPORTED" : "HYPOTHESIS"}]** ${c.text}${

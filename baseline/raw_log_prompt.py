@@ -93,7 +93,7 @@ def run_baseline(incident: Incident, gemini_factory: Callable[[], GeminiClient] 
         start, end = window_for(incident.firing_time)
         lines = truncate(fetch_raw_logs(start, end), int(os.getenv("CONTEXT_BUDGET_TOKENS", "30000")))
         result.log_lines = len(lines)
-        prompt = (
+        prompt = redact_text(
             "An alert fired on a microservices application. Using the raw logs below, name the 3 most likely root causes, most likely first.\n\n"
             f"Alert: {incident.alert_name}\nService: {incident.service}\n"
             f"Metric: {incident.metric} (threshold {incident.threshold}, observed {incident.observed_value})\n"

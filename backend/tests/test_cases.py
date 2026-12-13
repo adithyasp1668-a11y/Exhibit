@@ -165,6 +165,46 @@ def test_action_needs_dry_run_before_approval(svc):
     assert [(e.event, e.actor) for e in log] == [("dry_run", "alice"), ("approved", "bob")]
 
 
+CORRECTION = {"service": "redis-cart", "cause_type": "oom", "summary": "Redis was evicted"}
+
+
+@pytest.mark.parametrize("verdict", [{"decision": "reject"}, {"decision": "correct", "corrected_cause": CORRECTION}])
+def test_action_of_an_overruled_diagnosis_cannot_run(svc, verdict):
+    inc = diagnosed(svc)
+    svc.dry_run(inc.id, "ACT-1", "alice")
+    svc.record_review(inc.id, ReviewIn(reason="Wrong service", **verdict), "alice")
+    for step in (svc.dry_run, svc.approve):
+        with pytest.raises(Conflict, match="diagnosis behind this action"):
+            step(inc.id, "ACT-1", "bob")
+    assert len(svc.executor.calls) == 1  # only the dry run from before the review
+
+    # The reviewer can change their mind, and can always block.
+    svc.record_review(inc.id, ReviewIn(decision="accept", reason="It was right after all"), "alice")
+    assert svc.approve(inc.id, "ACT-1", "bob").status == "approved"
+
+
+def test_action_of_an_overruled_diagnosis_can_still_be_blocked(svc):
+    inc = diagnosed(svc)
+    svc.record_review(inc.id, ReviewIn(decision="reject", reason="Wrong service"), "alice")
+    assert svc.block(inc.id, "ACT-1", "alice", "Wrong fix").status == "blocked"
+
+
+def test_memory_uses_the_corrected_cause(svc):
+    inc = diagnosed(svc)
+    svc.record_review(inc.id, ReviewIn(decision="correct", reason="Wrong service", corrected_cause=CORRECTION), "alice")
+    found = svc.store.find_similar_incidents("checkoutservice", "", exclude_id="other")
+    assert [(m.service, m.cause_type, m.summary) for m in found] == [("redis-cart", "oom", "Redis was evicted")]
+    assert svc.store.find_similar_incidents("redis-cart", "", exclude_id="other")
+    assert not svc.store.find_similar_incidents("paymentservice", "", exclude_id="other")  # the cause that was wrong
+
+
+def test_rerun_drops_the_old_correction_but_keeps_the_review(svc):
+    inc = diagnosed(svc)
+    svc.record_review(inc.id, ReviewIn(decision="correct", reason="Wrong service", corrected_cause=CORRECTION), "alice")
+    rerun = svc.start_investigation(inc.id)
+    assert rerun.corrected_cause is None and rerun.reviews[0].corrected_cause.service == "redis-cart"
+
+
 def test_submitter_cannot_approve_their_own_alert(svc):
     inc = diagnosed(svc, submitted_by="alice")
     svc.dry_run(inc.id, "ACT-1", "alice")

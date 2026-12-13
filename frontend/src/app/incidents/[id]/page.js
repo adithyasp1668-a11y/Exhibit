@@ -22,7 +22,7 @@ import InvestigationLog from "@/components/InvestigationLog";
 import ReviewBar from "@/components/ReviewBar";
 import ServiceBlastRadius from "@/components/ServiceBlastRadius";
 import Timeline from "@/components/Timeline";
-import { ErrorNotice, PanelHeading, SeverityBadge, StatusBadge } from "@/components/ui";
+import { ErrorNotice, Notice, PanelHeading, SeverityBadge, StatusBadge } from "@/components/ui";
 import { exhibitLetters, fmtDateTime } from "@/lib/format";
 
 function firstCitedExhibit(inc) {
@@ -303,14 +303,14 @@ export default function InvestigationPage() {
             {incident.adversarial_check && (
               <span
                 className={`skeuo-badge px-2 py-0.5 rounded text-[10px] font-mono border ${
-                  incident.adversarial_check.status === "verified"
+                  incident.adversarial_check.status === "passed"
                     ? "bg-[#122b20] border-[#10b981] text-[#6ee7b7]"
                     : "bg-[#2b2012] border-[#f59e0b] text-[#fde68a]"
                 }`}
                 title={incident.adversarial_check.note}
               >
-                {incident.adversarial_check.status === "verified"
-                  ? "Adversarial check: verified"
+                {incident.adversarial_check.status === "passed"
+                  ? "Adversarial check: no conflicts"
                   : "Adversarial check: warning"}
               </span>
             )}
@@ -340,6 +340,10 @@ export default function InvestigationPage() {
             </div>
           </dl>
         </div>
+
+        {incident.adversarial_check?.status === "warning" && (
+          <Notice>Reasons to doubt this diagnosis: {incident.adversarial_check.note}</Notice>
+        )}
 
         <MetricsStrip metrics={incident.metrics} />
       </header>
@@ -472,6 +476,9 @@ export default function InvestigationPage() {
             key={incident.proposed_action?.id}
             action={incident.proposed_action}
             actionLog={incident.action_log}
+            overruled={
+              incident.status === "rejected" ? "rejected" : incident.status === "confirmed" && incident.corrected_cause ? "corrected" : null
+            }
             onDryRun={withAction(dryRunAction)}
             onApprove={withAction(approveAction)}
             onBlock={withAction(blockAction)}

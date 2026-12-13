@@ -19,6 +19,7 @@ from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
 from .schemas import AlertIn, AlertmanagerWebhook, AskIn, AskOut, BlockIn, Incident, ProposedAction, ReviewIn
 from .simulator_api import router as simulator_router
 from .store import CaseStore
+from .tools.redact import redact_text
 
 load_dotenv()
 
@@ -206,11 +207,19 @@ def ask_about_incident(incident_id: str, payload: AskIn) -> AskOut:
         {"rank": c.rank, "service": c.service, "cause_type": c.cause_type, "confidence": c.confidence, "summary": c.summary}
         for c in inc.causes
     ]
-    prompt = (
+    verdict = "not reviewed yet"
+    if inc.reviews and inc.status in ("confirmed", "rejected"):
+        r = inc.reviews[0]
+        verdict = f"{r.decision} by a human reviewer: {r.reason}"
+        if r.corrected_cause:
+            actual = r.corrected_cause
+            verdict += f" The actual cause was {actual.service} ({actual.cause_type}): {actual.summary}"
+    prompt = redact_text(
         f"You are Exhibit's incident copilot. Answer the user's question concisely in plain English, "
         f"citing ONLY verified exhibit IDs from {known_ids or ['(none)']}.\n\n"
         f"Incident: {inc.id} ({inc.alert_name} on {inc.service}): {inc.summary}\n"
         f"Ranked causes: {json.dumps(causes_ctx)}\n"
+        f"Review of the top cause (this overrides the ranking): {verdict}\n"
         f"Evidence collected: {json.dumps(evidence_ctx)}\n"
         f"Unknowns: {json.dumps(inc.unknowns)}\n\n"
         f"Question: {payload.question}"

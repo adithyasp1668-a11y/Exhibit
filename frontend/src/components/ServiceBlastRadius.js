@@ -35,6 +35,31 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
   const rootCauseService = incident?.causes?.[0]?.service;
   const alertService = incident?.service;
 
+  const knownBoutiqueIds = new Set(TIERS.flatMap((t) => t.nodes.map((n) => n.id)));
+  const discoveredIds = Array.from(
+    new Set(
+      [
+        alertService,
+        ...(incident?.causes || []).map((c) => c.service),
+        ...(incident?.tool_log || []).map((t) => t.args?.service),
+      ].filter(Boolean)
+    )
+  );
+  const isCustomCluster = discoveredIds.some((id) => !knownBoutiqueIds.has(id));
+
+  const tiersToRender = isCustomCluster
+    ? [
+        {
+          name: "Investigated Services",
+          nodes: discoveredIds.map((id) => ({
+            id,
+            label: id,
+            role: id === alertService ? "Alerting service" : "Dependency",
+          })),
+        },
+      ]
+    : TIERS;
+
   // Map each service to exhibits gathered for it
   const serviceExhibits = {};
   (incident?.tool_log || []).forEach((entry) => {
@@ -85,7 +110,7 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
       </div>
 
       <div className="skeuo-well rounded-lg p-3 space-y-3">
-        {TIERS.map((tier) => (
+        {tiersToRender.map((tier) => (
           <div key={tier.name} className="space-y-1.5">
             <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748b]">
               {tier.name}

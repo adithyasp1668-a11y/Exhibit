@@ -128,6 +128,13 @@ export async function askIncident(id, question) {
   if (IS_MOCK_MODE) {
     const inc = await mock.getIncident(id);
     const top = inc?.causes?.[0];
+    const actual = inc?.corrected_cause;
+    if (actual) {
+      return {
+        answer: `The reviewer corrected this diagnosis. The actual cause was ${actual.service} (${actual.cause_type}): ${actual.summary}`,
+        cited_exhibits: [],
+      };
+    }
     const cited = (top?.claims || []).flatMap((c) => c.exhibits || []).slice(0, 2);
     return {
       answer: top

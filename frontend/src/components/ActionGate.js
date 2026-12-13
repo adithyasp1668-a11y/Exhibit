@@ -15,7 +15,8 @@ const STATUS = {
 
 const LOG_TEXT = { dry_run: "Dry run", approved: "Approved", blocked: "Blocked", failed: "Failed" };
 
-export default function ActionGate({ action, actionLog = [], onDryRun, onApprove, onBlock }) {
+// overruled: "rejected" or "corrected" if a reviewer said the diagnosis behind this action is wrong.
+export default function ActionGate({ action, actionLog = [], overruled = null, onDryRun, onApprove, onBlock }) {
   const [busy, setBusy] = useState(null); // "dry_run" | "approve" | "block"
   const [confirming, setConfirming] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -27,6 +28,7 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
   const hasCommand = Boolean(action.command);
   const status = STATUS[action.status] || { label: action.status, cls: STATUS.none.cls };
   const open = hasCommand && action.status !== "approved" && action.status !== "blocked";
+  const runnable = open && !overruled;
 
   const run = async (kind, fn) => {
     setBusy(kind);
@@ -111,11 +113,17 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
         </div>
       )}
 
-      {open && !confirming && !blocking && (
+      {open && overruled && (
+        <p className="skeuo-well rounded-lg p-3 text-xs text-[#fde68a] border border-[#a16207]">
+          The diagnosis behind this action was {overruled}, so it can&apos;t be run. Accept the diagnosis or rerun the investigation first.
+        </p>
+      )}
+
+      {open && (!confirming || overruled) && !blocking && (
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || !runnable}
             onClick={() => run("dry_run", () => onDryRun(action.id))}
             className={`skeuo-btn px-3.5 py-1.5 rounded-md text-xs font-semibold ${
               action.status === "pending" ? "skeuo-btn-primary" : ""
@@ -126,7 +134,7 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
 
           <button
             type="button"
-            disabled={Boolean(busy) || action.status !== "dry_run_ready"}
+            disabled={Boolean(busy) || !runnable || action.status !== "dry_run_ready"}
             onClick={() => setConfirming(true)}
             className="skeuo-btn skeuo-btn-emerald px-3.5 py-1.5 rounded-md text-xs font-semibold"
             title={action.status !== "dry_run_ready" ? "Run the dry run first" : undefined}
@@ -142,13 +150,13 @@ export default function ActionGate({ action, actionLog = [], onDryRun, onApprove
           >
             Block
           </button>
-          {action.status === "pending" && (
+          {runnable && action.status === "pending" && (
             <p className="w-full text-[11px] font-mono text-[#98a0ad]">Approve unlocks after a passing dry run.</p>
           )}
         </div>
       )}
 
-      {open && confirming && (
+      {runnable && confirming && (
         <div className="skeuo-well rounded-lg p-3 space-y-2.5 border border-[#10b981]/40" role="alertdialog" aria-labelledby="confirm-run">
           <p id="confirm-run" className="text-xs text-[#eceef2]">
             Run this command on the cluster with the scoped remediation account?

@@ -76,20 +76,20 @@ class CaseStore:
     def find_similar_incidents(
         self, service: str, metric: str, exclude_id: str, limit: int = 3
     ) -> List[SimilarIncidentRef]:
-        """Return past human-confirmed incidents matching the same service or metric."""
+        """Past human-confirmed incidents on the same service or metric, with the cause the reviewer settled on."""
         matches: List[SimilarIncidentRef] = []
         for inc in self.list_incidents():
             if inc.id == exclude_id or inc.status != "confirmed" or not inc.causes:
                 continue
-            top = inc.causes[0]
-            if inc.service == service or top.service == service or inc.metric == metric:
+            cause = inc.corrected_cause or inc.causes[0]
+            if inc.service == service or cause.service == service or inc.metric == metric:
                 confirmed_at = inc.reviews[0].timestamp if inc.reviews else inc.firing_time
                 matches.append(
                     SimilarIncidentRef(
                         id=inc.id,
-                        service=top.service,
-                        cause_type=top.cause_type,
-                        summary=top.summary,
+                        service=cause.service,
+                        cause_type=cause.cause_type,
+                        summary=cause.summary,
                         confirmed_at=confirmed_at,
                     )
                 )
