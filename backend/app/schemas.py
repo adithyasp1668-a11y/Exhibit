@@ -62,7 +62,19 @@ class CorrectedCause(BaseModel):
         return v
 
 
+class RecoveryCheck(BaseModel):
+    service: str
+    metric: str
+    unit: str
+    limit: float
+    checked_at: str
+    values: List[float]
+    request_rates: List[float]
+    below_limit: bool
+
+
 class ProposedAction(BaseModel):
+    recovery: Optional[RecoveryCheck] = None
     id: str
     description: str
     command: Optional[str] = None

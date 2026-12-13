@@ -17,19 +17,54 @@ export function checkAnswer(response, sources) {
   if (!answer || !cited.length || invalid) {
     return { answer: "", cited, warning: "Answer withheld. The response lacks matching citations from this investigation." };
   }
-  // A vocabulary check can flag a weak match. It cannot establish causation or detect negation.
+  const issue = supportIssue(answer, cited, sources);
+  if (issue) return { answer: "", cited, warning: "Answer withheld. " + issue };
+  return { answer, cited, warning: traceOverlap(cited, sources) };
+}
+
+export function traceOverlap(ids, sources) {
+  const seen = new Set();
+  for (const id of ids) {
+    if (!id.startsWith("TRACE-")) continue;
+    const trace = sources.get(id)?.summary?.match(/\bTrace ([\da-f]{8,}) took\b/i)?.[1]?.toLowerCase();
+    if (!trace) continue;
+    if (seen.has(trace)) return "Multiple exhibits report the same trace ID. Count that trace once.";
+    seen.add(trace);
+  }
+  return "";
+}
+
+export function supportIssue(answer, cited, sources) {
+  const summaries = cited.map(id => sources.get(id)?.summary || "");
+  if (/\b(?:proves?|conclusively|definitely|certainly|ruled out|unrelated|guarantees?)\b/i.test(answer))
+    return "The wording implies certainty. Review causality against the original records.";
+  const peak = /\bpeak\s+(\d+(?:\.\d+)?)\s*(ms|s|%|cores?)\b/i;
+  for (const summary of summaries) {
+    const match = summary.match(peak);
+    if (match && /\b(?:never|did not|didn't|failed to)\s+(?:reach(?:ed)?|hit|peak(?:ed)? at)\b/i.test(answer)
+
+        && measurements(answer).includes((match[1]+match[2]).toLowerCase()))
+      return "The denial conflicts with a recorded peak. Inspect the metric.";
+  }
   const words = answer.replace(reference, "").toLowerCase().match(/[a-z0-9_.]+/g) ?? [];
   const weak = cited.filter(id => {
     const step = sources.get(id);
     const terms = new Set([step.summary, step.args?.service, step.args?.metric].join(" ").toLowerCase().match(/[a-z0-9_]+/g));
-    return !words.some(word => word.length >= 4 && terms.has(word) && !["this","that","from","with","were","have","into"].includes(word));
+    return !words.some(word => (word.length >= 4 || word === "cpu") && terms.has(word) && !["this","that","from","with","were","have","into"].includes(word));
   });
-  const measurements = text => (text.match(/\b\d+(?:\.\d+)?\s*(?:ms\b|s\b|%|MiB\b|GiB\b)/gi) ?? [])
-    .map(value => value.replace(/\s/g, "").toLowerCase());
+  function measurements(text) { return (text.match(/\b\d+(?:\.\d+)?\s*(?:ms\b|s\b|%|MiB\b|GiB\b|cores?\b)/gi) ?? [])
+    .map(value => value.replace(/\s/g, "").toLowerCase()); }
+  for (const sentence of answer.split(/(?<=[.!?])\s+|\n/)) {
+    const inline = sentence.match(reference) ?? [];
+    if (!inline.length) continue;
+    const local = new Set(inline.flatMap(id => measurements(sources.get(id)?.summary ?? "")));
+    if (measurements(sentence).some(value => !local.has(value)))
+      return "A measurement is missing from the source cited in its sentence.";
+  }
   const recorded = new Set(measurements(cited.map(id => sources.get(id).summary).join(" ")));
   const missing = measurements(answer).filter(value => !recorded.has(value));
-  if (missing.length) return { answer, cited, warning: "Measurements absent from cited summaries · " + [...new Set(missing)].join(", ") };
-  return { answer, cited, warning: weak.length ? "No clear term match in " + weak.join(", ") + ". Inspect the source before relying on this answer." : "" };
+  if (missing.length) return "Measurements absent from cited summaries · " + [...new Set(missing)].join(", ");
+  return weak.length ? "No clear term match in " + weak.join(", ") + ". Inspect the source before relying on this statement." : "";
 }
 
 export function evidenceIssue(item, id) {

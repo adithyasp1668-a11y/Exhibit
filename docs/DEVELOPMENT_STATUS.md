@@ -1,5 +1,9 @@
 # Development status
 
+## Local handoff · 14 December 2026
+
+Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The current workspace opens the inbox, serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+
 ## 2026-12-13 recheck through phase 7
 
 Reviewed main at 9cd8796 against the original phase definitions. See the [acceptance record](REQUIREMENTS_MATRIX.md#phase-07-recheck). The roadmap checkboxes include historical work.

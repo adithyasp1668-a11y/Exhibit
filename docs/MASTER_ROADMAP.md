@@ -43,7 +43,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 6 · Local regression coverage for same-case starts, SQLite persistence, bounded tool summaries, fallback, output repair and stream recovery.
 - [x] 7 · Offline blind reveal and five challenge variants. All 12 standard simulator injection, cleanup and opening prompt checks passed.
 - [x] 8.1 · Show review, correction, dry run, approval, blocking, audit and export. Check simulated recovery independently in the test harness.
-- [ ] 8.2 · Persist independent recovery observations in the product when the backend supplies them.
+- [x] 8.2 · Persist simulated post-action latency or error readings with traffic checks and a reviewer audit. Alert clearance remains separate.
 - [x] 9.1 · Verify evaluation display and score saved S01 with the offline rule.
 - [ ] 9.2 · Repeated Gemini comparisons deferred by the no-paid-trials decision. No aggregate accuracy claim.
 - [x] 10 · Exercise outages, retry bounds, dropped streams, case isolation, redaction and reviewer controls locally.

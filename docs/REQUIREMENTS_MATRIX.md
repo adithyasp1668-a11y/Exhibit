@@ -1,5 +1,9 @@
 # Requirements and verification
 
+## Local handoff · 14 December 2026
+
+Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The current workspace opens the inbox, serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+
 ## Phase 0–7 recheck
 
 2026-12-13 · main 9cd8796 · [Per-phase evidence and commands](DEVELOPMENT_STATUS.md#2026-12-13-recheck-through-phase-7). Original scope remains incomplete. Phase 2 was removed, 3.3 measures incident workload, and phases 5–7 retain open checks. Phase 4 is implemented locally. The table below this recheck retains historical verification notes.

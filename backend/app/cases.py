@@ -286,6 +286,20 @@ class CaseService:
         self.store.append_audit(incident_id, "action_approved", {"actor": actor, "action": inc.proposed_action.model_dump()})
         return inc.proposed_action
 
+    def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        from .recovery import observe
+        inc, action = self._action(incident_id, action_id)
+        base = simulator_url()
+        if not base or inc.data_source != "simulated" or action.status != "approved" or not action.executed_at:
+            raise Conflict("An executed simulator action is required.")
+        try:
+            check = observe(base, inc, datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now()))
+        except ValueError as exc:
+            raise Conflict(str(exc)) from exc
+        if not self.store.save_recovery(inc, actor, check):
+            raise Conflict("The action changed. Reload before checking again.")
+        return action.model_copy(update={"recovery": check})
+
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
         inc, action = self._action(incident_id, action_id)
         if action.status in ("approved", "blocked"):

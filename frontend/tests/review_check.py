@@ -51,7 +51,7 @@ def check(tmp, sim):
     assert before > 0
     ids = []
     for _ in range(3):
-        inc = cases.create_incident(AlertIn(alert_name="Checkout error", service="checkoutservice"))
+        inc = cases.create_incident(AlertIn(alert_name="Checkout error", service="checkoutservice",metric="error_rate_pct",threshold="> 5% for 1m"))
         inc.status = "diagnosed"
         inc.causes = [Cause(rank=1,service="checkoutservice",cause_type="bad_config",confidence=.82,summary="Test proposal")]
         inc.proposed_action = ProposedAction(id="review-action",description="Test rollback",
@@ -76,6 +76,9 @@ def check(tmp, sim):
     reopened = CaseStore(cases.store.db_path)
     for key,decision in zip(ids,["reject","correct","accept"]):
         saved = reopened.get_incident(key)
+        if decision == "accept":
+            assert saved.proposed_action.recovery.below_limit
+            assert any(row["event"] == "recovery_checked" for row in reopened.list_audit(key))
         assert saved.reviews[0].decision == decision
         assert saved.proposed_action.status == ("approved" if decision=="accept" else "blocked")
         assert saved.reviews[0].reviewer == "tester"

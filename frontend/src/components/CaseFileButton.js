@@ -52,7 +52,9 @@ function buildPostmortemMarkdown(incident) {
     incident.proposed_action
       ? `- **Proposed Action:** ${incident.proposed_action.description} (status: \`${incident.proposed_action.status}\`)`
       : "- **Proposed Action:** None",
-    incident.proposed_action?.status === "approved" ? "- Recovery unverified. Check fresh telemetry." : null,
+    incident.proposed_action?.recovery
+      ? `- Simulator observation at ${incident.proposed_action.recovery.checked_at} · ${incident.proposed_action.recovery.service} · ${incident.proposed_action.recovery.metric} · ${incident.proposed_action.recovery.values.join(" → ")} ${incident.proposed_action.recovery.unit} · limit ${incident.proposed_action.recovery.limit}${incident.proposed_action.recovery.unit}. Alert clearance unverified.`
+      : incident.proposed_action?.status === "approved" ? "- Recovery unverified. Check fresh telemetry." : null,
     ...(incident.action_log || []).map(entry => `- ${entry.timestamp} · ${entry.event} by ${entry.actor}`),
     ...(incident.reviews || []).map(
       (r) => `- **Review (${r.decision})** by \`${r.reviewer}\` at ${r.timestamp}: ${r.reason}`

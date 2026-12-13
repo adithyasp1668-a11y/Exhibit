@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   approveAction,
+  checkRecovery,
   blockAction,
   dryRunAction,
   getExhibit,
@@ -38,7 +39,7 @@ function MetricsStrip({ metrics }) {
     { k: "Run time", v: `${metrics.time_to_diagnosis_s}s` },
     { k: "Tokens", v: metrics.tokens_total?.toLocaleString("en-US") },
     { k: "Est. cost", v: `$${Number(metrics.cost_usd).toFixed(4)}` },
-    { k: "Tool calls / retries", v: `${metrics.tool_calls} / ${metrics.retries}` },
+    { k: "Tools / retries", v: `${metrics.tool_calls} / ${metrics.retries}` },
     { k: "Attempts", v: metrics.attempts ? `${metrics.attempts} of ${metrics.max_attempts ?? 3}` : "1" },
     { k: "Model", v: metrics.model },
   ];
@@ -47,7 +48,7 @@ function MetricsStrip({ metrics }) {
       {items.map((m) => (
         <div key={m.k} className="ex-well rounded-md px-3 py-2 min-w-0">
           <dt className="text-label font-mono text-muted">{m.k}</dt>
-          <dd className="text-xs font-mono font-semibold text-foreground mt-0.5 truncate">{m.v}</dd>
+          <dd className="text-xs font-mono font-semibold text-foreground mt-0.5 [overflow-wrap:anywhere]">{m.v}</dd>
         </div>
       ))}
     </dl>
@@ -124,7 +125,7 @@ function CasePage({ id }) {
     setIncident(data);
     if (data.status === "investigating") setError(null);
     if (selected.current && exhibitLetters(data).has(selected.current)) return;
-    const first = claimEvidence(data.causes?.[0] ?? {}).first;
+    const first = claimEvidence(data.causes?.[0] ?? {}, evidenceSources(data.tool_log)).first;
     loadExhibit(first?.ids[0] ?? null, first);
   }, [loadExhibit]);
 
@@ -291,23 +292,6 @@ function CasePage({ id }) {
     <div className="ex-route space-y-6">
       {/* Alert header */}
       <header className="ex-panel rounded-xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="font-mono text-label uppercase tracking-wider text-muted">Case actions</span>
-          <div className="flex flex-wrap items-start gap-2">
-            {hasDiagnosis && <a href="#findings" className="ex-btn px-3 py-1.5 rounded-md text-xs">View findings</a>}
-            <a href="#activity" className="ex-btn px-3 py-1.5 rounded-md text-xs">View activity</a>
-            <CaseFileButton incident={incident} letters={letters} />
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleRun}
-              className="ex-btn ex-btn-primary px-3.5 py-1.5 rounded-md text-xs font-semibold"
-            >
-              {runLabel}
-            </button>
-          </div>
-        </div>
-
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={incident.status} />
@@ -341,7 +325,7 @@ function CasePage({ id }) {
             )}
             <span className="text-caption font-mono text-muted">fired {fmtDateTime(incident.firing_time)}</span>
           </div>
-          <h1 className="text-lg sm:text-2xl font-semibold text-foreground tracking-tight">{incident.summary}</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold text-foreground tracking-tight [overflow-wrap:anywhere]">{incident.summary}</h1>
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-muted">
             <div>
               <dt className="inline">alert </dt>
@@ -369,6 +353,31 @@ function CasePage({ id }) {
         {incident.adversarial_check?.status === "warning" && (
           <Notice>Leading cause review: {incident.adversarial_check.note}</Notice>
         )}
+
+        {hasDiagnosis && !busy && incident.status !== "failed" && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2.5 text-sm">
+            <span className="text-ice font-medium">{incident.corrected_cause ? "Reviewer correction" : incident.status === "rejected" ? "Rejected suggestion" : "Leading hypothesis"}</span>
+            <strong className="font-mono break-all">{(incident.corrected_cause || incident.causes[0]).service}</strong>
+            <span className="text-copy">{(incident.corrected_cause || incident.causes[0]).cause_type?.replaceAll("_", " ")}</span>
+            {!incident.corrected_cause && <span className="sm:ml-auto font-mono text-xs text-ice">{Math.round(incident.causes[0].confidence * 100)}% model confidence</span>}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <span className="hidden lg:inline font-mono text-label uppercase tracking-wider text-muted">Case actions</span>
+          <div className="flex flex-wrap items-start gap-2">
+            {hasDiagnosis && <a href="#findings" className="ex-btn ex-btn-primary px-3 py-1.5 rounded-md text-xs">View findings</a>}
+            <a href="#activity" className="ex-btn px-3 py-1.5 rounded-md text-xs">View activity</a>
+            <CaseFileButton incident={incident} letters={letters} />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleRun}
+              className={`ex-btn ${hasDiagnosis ? "" : "ex-btn-primary"} px-3.5 py-1.5 rounded-md text-xs font-semibold`}
+            >
+              {runLabel}
+            </button>
+          </div>
+        </div>
 
         <MetricsStrip metrics={incident.metrics} />
       </header>
@@ -431,7 +440,7 @@ function CasePage({ id }) {
 
 
           {hasDiagnosis && (
-            <section id="findings" tabIndex={-1} className="space-y-3 scroll-mt-4" aria-labelledby="causes-heading">
+            <section id="findings" tabIndex={-1} className="space-y-3 scroll-mt-24" aria-labelledby="causes-heading">
               <PanelHeading
                 title={<span id="causes-heading">Ranked causes</span>}
                 hint="Choose a cause to inspect its claims. A citation links to an exhibit. Check whether the evidence supports the claim."
@@ -503,6 +512,7 @@ function CasePage({ id }) {
             }
             onDryRun={withAction(dryRunAction)}
             onApprove={withAction(approveAction)}
+            onRecovery={withAction(checkRecovery)}
             onBlock={withAction(blockAction)}
           />
 

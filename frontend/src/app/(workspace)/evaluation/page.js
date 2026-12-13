@@ -1,5 +1,6 @@
 "use client";
 
+import ArchiveReplay from "./ArchiveReplay";
 import { LoadingPanel } from "@/components/Controls";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -67,13 +68,14 @@ export default function EvaluationPage() {
   if (!data?.scenarios_count) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-foreground tracking-tight">Evaluation</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">Evaluation</h1>
+        {!error && <ArchiveReplay />}
         {error ? (
           <ErrorNotice error={error} onRetry={load} />
         ) : (
           <div className="ex-panel rounded-xl p-6 space-y-4">
-            <h2 className="text-lg font-semibold">No benchmark results yet</h2>
-            <p className="text-sm text-copy">The benchmark scores both the service and the fault type. Individual investigations stay in the incident inbox.</p>
+            <h2 className="text-lg font-semibold">Current benchmark pending</h2>
+            <p className="text-sm text-copy">No paired raw-log trials are loaded. This benchmark uses a different baseline from the historical replay.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="ex-well p-4 rounded-lg"><h3 className="text-ice font-semibold">Exhibit</h3><p className="text-sm text-muted mt-1">Gemini inspects metrics, traces, logs, events and changes.</p></div>
               <div className="ex-well p-4 rounded-lg"><h3 className="font-semibold">Raw-log baseline</h3><p className="text-sm text-muted mt-1">Gemini receives logs and the alert. This comparison includes the benefit of additional telemetry.</p></div>

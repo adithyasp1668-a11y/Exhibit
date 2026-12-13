@@ -176,3 +176,11 @@
 @media (prefers-reduced-motion: reduce) {
   .transition-colors { transition: none; }
 }
+
+/* Keep alert controls usable on narrow touch screens. */
+@media (max-width: 639px) {
+  .ex-route .ex-btn, .ex-route select, .ex-route input[type="search"] { min-height: 2.625rem; }
+  .ex-route header .ex-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
+.queue-card[aria-pressed="true"] { box-shadow: inset 0 -3px var(--color-ice); }
+.queue-card:hover { border-color: var(--color-strong); }

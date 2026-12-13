@@ -126,6 +126,23 @@ class CaseStore:
                     (incident_id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()),
                 )
 
+    def save_recovery(self, incident, actor, check):
+        action = incident.proposed_action
+        payload = {"action_id": action.id, "actor": actor, "observation": check.model_dump()}
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident.id,)).fetchone()
+            if not row:
+                return False
+            current = Incident.model_validate_json(row["data"])
+            if current.proposed_action != action or current.status == "investigating":
+                return False
+            current.proposed_action.recovery = check
+            conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (current.model_dump_json(), current.id))
+            conn.execute("INSERT INTO audit_log (incident_id,event_type,payload,created_at) VALUES (?,?,?,?)",
+                         (current.id, "recovery_checked", json.dumps(payload), datetime.now(timezone.utc).isoformat()))
+        return True
+
     def update_incident(self, incident: Incident) -> Incident:
         with self._connect() as conn:
             conn.execute(

@@ -54,3 +54,16 @@ test("warning preserves recorded conflict independently of reviewer decisions", 
     assert.equal(result.needsReview, true);
   }
 });
+
+test("unavailable references are excluded and repeated trace IDs flagged", () => {
+  const summary = "Trace 00006ad3343e took 100ms";
+  const sources = new Map([["TRACE-1",{summary}],["TRACE-2",{summary}]]);
+  const result = claimEvidence({claims:[
+    {text:"Trace took 100ms",status:"supported",exhibits:["TRACE-1","TRACE-2"]},
+    {text:"Trace",status:"supported",exhibits:["TRACE-3"]},
+  ]},sources);
+  assert.equal(result.count,1);
+  assert.match(result.first.overlap,/same trace/);
+  assert.deepEqual(result.claims[1].ids,[]);
+  assert.match(result.claims[1].issue,/unavailable/);
+});

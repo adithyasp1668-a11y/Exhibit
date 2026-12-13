@@ -30,3 +30,9 @@ Phase 0.4 found 12 scenarios. S01 created a new FrontendHighLatency case. List a
 - The inbox demo opens the newest case instead of the ID from the injection response. Test concurrent alerts before switching to returned IDs.
 - The frontend API wrapper lacks the audit reader. Keep case decisions distinct from the action-only history.
 - Test active streaming and model-backed answers separately with Gemini. This check does not evaluate diagnosis accuracy.
+
+## Simulator recovery observations
+
+`POST /api/incidents/{incident_id}/actions/{action_id}/recovery` requires a reviewer and an executed simulator action. Wait at least 12 seconds. The API requests three points five seconds apart for the original alert service and checks for traffic at each point. It supports p95 latency in milliseconds and error rate in percent with an upper limit. The check only reads telemetry and records its result in SQLite with an audit event. No command is rerun.
+
+The latest successful observation is stored on `proposed_action.recovery`. Inspect `checked_at` before interpreting old readings. A failed check returns 409 and preserves the previous observation. All values must be strictly below the limit for `below_limit` to be true. The 10-second window does not establish alert clearance, sustained recovery or causation. Exported `recovery_verified` stays null. The live cluster path requires separate manual verification.

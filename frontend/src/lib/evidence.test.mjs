@@ -26,10 +26,9 @@ test("a real ID can cite unrelated content", () => {
   assert.equal(result.warning, "");
 });
 
-test("term overlap alone cannot detect reversed meaning", () => {
+test("a denied peak is withheld even with vocabulary overlap", () => {
   const result = ask("checkout latency never reached 950ms");
-  assert.equal(result.warning, "");
-  assert.equal(result.verified, undefined);
+  assert.equal(result.answer, ""); assert.match(result.warning, /peak/);
 });
 
 test("evidence records reject mismatches, missing payloads and malformed samples", () => {
@@ -53,4 +52,13 @@ test("query windows retain both dates across UTC midnight and preserve unknown z
   assert.equal(queryWindow("2026-12-12T23:59:00Z","2026-12-13T05:31:00+05:30"),
     "2026-12-12 23:59:00 → 2026-12-13 00:01:00 UTC");
   assert.equal(queryWindow("08:10","08:20"), "08:10 → 08:20");
+});
+
+test("withhold unsupported measurements, categorical conclusions and swapped citations", () => {
+  for (const text of ["checkout hit 800ms", "checkout definitely caused the outage", "Redis evicted keys"])
+    assert.equal(ask(text).answer, "");
+  const both = new Map([...sources, ["MET-2", {summary:"cart latency peak 500ms"}]]);
+  const result = checkAnswer({answer:"Cart hit 500ms MET-1. Checkout hit 950ms MET-2.", cited_exhibits:["MET-1","MET-2"]}, both);
+  assert.equal(result.answer, "");
+  assert.match(result.warning, /sentence/);
 });

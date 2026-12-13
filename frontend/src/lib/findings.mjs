@@ -1,9 +1,15 @@
-export function claimEvidence(cause) {
+import { supportIssue, traceOverlap } from "./evidence.mjs";
+export function claimEvidence(cause, sources) {
   const claims = (cause.claims ?? []).map((claim, index) => {
-    const ids = [...new Set((claim.exhibits ?? []).filter(id => typeof id === "string" && id.trim()))];
+    const refs = [...new Set((claim.exhibits ?? []).filter(id => typeof id === "string" && id.trim()))];
+    const ids = sources ? refs.filter(id => sources.has(id)) : refs;
+    const invalid = ids.length !== refs.length;
+    const issue = invalid ? "A cited record is unavailable in this investigation."
+      : sources && ids.length ? supportIssue(claim.text ?? "", ids, sources) : "";
     return {
+      issue, overlap: sources ? traceOverlap(ids, sources) : "",
       rank: cause.rank, number: index + 1, text: claim.text, ids,
-      cited: claim.status === "supported" && ids.length > 0,
+      cited: !invalid && claim.status === "supported" && ids.length > 0,
     };
   });
   const cited = claims.filter(row => row.cited);
@@ -36,6 +42,6 @@ export function uncertainty(incident, row) {
   return {
     gaps, tools, limited, title, note: alternative ? null : check?.note,
     needsReview: alternative || limited || gaps.length > 0 || check?.status !== "passed"
-      || !row.count || row.count < row.claims.length,
+      || row.claims.some(claim => claim.issue || claim.overlap) || !row.count || row.count < row.claims.length,
   };
 }
