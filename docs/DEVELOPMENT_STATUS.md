@@ -2,6 +2,14 @@
 
 ## Current local verification through phase 7
 
+### 2026-12-14 · CustomWorks prerequisites
+
+Follow-up found the API exited on its first five-minute reconciliation query because the fixture lacked orders. Added a permanently empty orders table and a database readiness query. Recreated the disposable database, invoked the actual reconciliation job directly (true), verified zero orders and repeated the catalogue check (HTTP 200). Both containers healthy after the check. No kind cluster exists in this Docker context.
+
+Installed Colima, Docker, Compose, kind, kubectl and Helm. Verified the [isolated catalogue](../integration/customworks/README.md) on colima-exhibit with Compose. Both services healthy. GET /api/products/public returned HTTP 200 with only cw-demo, Exhibit test mug, price 250 and stock 12. CustomWorks a38bf7a was read via archive. No cluster or telemetry integration was tested.
+
+Local ignored Gemini configuration changed from gemini-flash-latest (metadata 404) to gemini-3.5-flash-lite (metadata 200, SDK lists generateContent). Zero generation requests and $0 spent. Quota and inference remain unverified. Owner review selected. No saved claims available. The offline worksheet regression passed with python -m pytest -q eval/test_claim_review.py. No quality target was scored.
+
 Working tree based on 675db7b. Steps below cover local functionality. Repeated quality targets, reviewed semantic accuracy and real application telemetry remain open.
 
 ### 2026-12-13 · Phase 2 follow-up
@@ -238,3 +246,9 @@ Phase 9 follow-up per budget decision. Run python -m eval.offline_compare CASE.j
 ## exhibit-v0.12.0-demo
 
 Fresh tracked-file export on D drive with no local secrets or database. Clean npm ci with --ignore-scripts and production build passed with peer dependency warnings and parent QA lockfile root warning. A new Python virtual environment installed backend/requirements.txt and passed 103 tests. Working frontend passed 33 tests and strict lint. Nine axe-core WCAG 2.0/2.1 A and AA scans on inbox, case and evaluation at 390, 768 and 1440 px detected no violations or overflow after correcting citation names and command wrapping. Automated scans do not cover every interaction. Browser regressions passed for review eligibility, saved evidence, export, comparison and reconnection. See LOCAL_DEMO.md for setup. No paid benchmarks or real cluster changes.
+
+### 2026-12-14 · Local cluster and separate offline rehearsal
+
+kind v1.37.0 node Ready. Pinned catalogue served HTTP 200 and the API remained at zero restarts after seven minutes. All six monitoring containers Ready. Three scrape targets up. Exhibit returned six nonempty health metrics, Loki HTTP 200 logs, Jaeger probe → customworks spans, events and rollout query results. Verified reader list pods allowed, patch deployments and get secrets denied. 108 backend tests passed with model keys disabled. See integration/customworks/README.md.
+
+Chrome verified two dummy cases, Asha Demo sign-in and checkout navigation. S01 used 10 tools. A separate S10 rehearsal used seven tools and generated a pending simulated rollback. Zero model requests. See LOCAL_DEMO.md. No live model scores.

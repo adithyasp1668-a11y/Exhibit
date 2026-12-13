@@ -1,0 +1,45 @@
+name: exhibit-customworks
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: exhibit
+      POSTGRES_PASSWORD: ${CW_DB:?run prepare.py}
+      POSTGRES_DB: catalog
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./catalog.sql:/docker-entrypoint-initdb.d/catalog.sql:ro
+    networks: [lab]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U exhibit -d catalog && psql -U exhibit -d catalog -c 'SELECT payment, status, date FROM orders LIMIT 0' >/dev/null"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  api:
+    image: node:24-bookworm-slim
+    working_dir: /app
+    command: ["node", "server.js"]
+    user: node
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ${CW_SOURCE:?run prepare.py}:/app:ro
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgres://exhibit:${CW_DB}@database:5432/catalog
+      DATABASE_SSL: "false"
+      JWT_SECRET: ${CW_JWT:?run prepare.py}
+      PORT: "4000"
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [lab]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/products/public').then(r=>r.json()).then(x=>{if(x.products?.[0]?.id!=='cw-demo')process.exit(1)})"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+networks:
+  lab:
+    internal: true

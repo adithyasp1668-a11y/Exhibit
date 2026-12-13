@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exhibit · CustomWorks</title>
+<style>
+body{background:#030405;color:#fafafa;font:16px/1.5 system-ui;max-width:960px;margin:6vh auto;padding:0 5vw}
+a,small{color:#9faaff}p{color:#bac0cf}h1{letter-spacing:-.04em;margin:.2em 0}
+section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+article,details{padding:16px;background:#0e121a;border:1px solid #242936;border-radius:14px;overflow-wrap:anywhere}
+strong{display:block;font-size:24px}details{margin:10px 0}summary{cursor:pointer}
+</style>
+<small>EXHIBIT &nbsp; / &nbsp; LOCAL KUBERNETES</small>
+<h1>CustomWorks catalogue</h1>
+<p>Read-only · A local probe requests one test product every five seconds. No customer traffic or model calls.</p>
+<p><a href="/api/health/customworks">Prometheus readings</a> &nbsp; <a href="/api/evidence">Evidence JSON</a> &nbsp; <a href="http://127.0.0.1:13000">Grafana</a></p>
+<p id="status" role="status">Loading measurements…</p>
+<section></section><h2>Evidence</h2><div id="records"></div>
+<script>
+const statusLine=document.querySelector('#status'), grid=document.querySelector('section'), records=document.querySelector('#records');
+async function read(path){const r=await fetch(path);if(!r.ok)throw Error();return r.json()}
+async function update(){
+ try{
+  const [h,e]=await Promise.all([read('/api/health/customworks'),read('/api/evidence')]);
+  statusLine.textContent='Checked '+new Date(h.time).toLocaleTimeString();
+  grid.replaceChildren();
+  for(const [key,m] of Object.entries(h.metrics)){
+   const card=document.createElement('article'),value=document.createElement('strong');
+   card.textContent=key.replaceAll('_',' '); value.textContent=m.status==='ok'?m.value+m.unit:m.status;
+   card.append(value);grid.append(card);
+  }
+  for(const [key,v] of Object.entries(e)){
+   let row=records.querySelector('#'+key);
+   if(!row){row=document.createElement('details');row.id=key;row.append(document.createElement('summary'),document.createElement('p'));records.append(row)}
+   row.firstChild.textContent=key+' · '+v.status;row.lastChild.textContent=v.summary||'Unavailable';
+  }
+ }catch{statusLine.textContent='Connection lost. Waiting for telemetry.';grid.replaceChildren();records.replaceChildren()}
+ setTimeout(update,15000)
+}
+update()
+</script></html>

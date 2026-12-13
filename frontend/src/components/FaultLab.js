@@ -10,6 +10,9 @@ export default function FaultLab({onChange}) {
   const [open, toggle] = useState(false);
   if (config?.data_source !== "simulated") return null;
   return <section className="ex-panel rounded-xl p-4 text-sm">
+    {config.offline_demo && <p className="mb-3 text-muted">
+      <strong className="text-ice">Demo store</strong> · Fictional orders and services. Local rules generate findings and example confidence scores. Gemini is off.
+    </p>}
     <button className="text-ice font-semibold" aria-expanded={open} onClick={()=>toggle(!open)}>
       Fault Lab · Local simulator {open ? "−" : "+"}
     </button>

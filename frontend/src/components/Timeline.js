@@ -18,10 +18,10 @@ export default function Timeline({ incident, letters, context, selectedExhibitId
   return (
     <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-3 [overflow-wrap:anywhere]" aria-labelledby="timeline-heading">
       <PanelHeading title={<span id="timeline-heading">Incident timeline</span>}
-        hint="Earliest first. Gemini reconstructs events from telemetry. Open a citation to check its source." />
+        hint="Earliest first. Open a citation to check the underlying telemetry." />
       <p className="text-xs text-muted">
         {runs > 1 && <strong className="text-ice">{runs} recorded starts · </strong>}
-        Reruns replace Gemini events. System history stays visible.
+        Reruns replace reconstructed events. System history stays visible.
       </p>
       <div role="group" aria-label="Filter timeline" className="flex flex-wrap gap-2">
         {Object.entries(groups).map(([name, items]) => (

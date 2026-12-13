@@ -4,15 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertIcon, CloseIcon, EvaluationIcon, InboxIcon } from "@/components/Icons";
+import { CloseIcon, EvaluationIcon, InboxIcon } from "@/components/Icons";
+import { useInboxFilters } from "@/components/InboxProvider";
 import WorkspaceShortcuts from "./WorkspaceShortcuts";
 import ReviewerSignIn from "@/components/ReviewerSignIn";
 import { useBackend } from "@/lib/backend";
-
-const NAV_ITEMS = [
-  { href: "/incidents", label: "Incident Inbox", desc: "Alerts & case files", Icon: InboxIcon },
-  { href: "/evaluation", label: "Evaluation", desc: "Accuracy & cost", Icon: EvaluationIcon },
-];
 
 const CONNECTION = {
   simulated: { label: "Simulated cluster", led: "bg-warning", title: "Backend online · simulator configured" },
@@ -23,6 +19,7 @@ const CONNECTION = {
 
 export default function Sidebar({ children }) {
   const pathname = usePathname();
+  const [filters, update] = useInboxFilters();
   const backend = useBackend();
   const { status, config, reviewer } = backend;
   const [accessOpen, setAccessOpen] = useState(false);
@@ -34,7 +31,15 @@ export default function Sidebar({ children }) {
   const drawer = useRef(null);
   const closeMenu = () => drawer.current?.close();
   const incidentId = pathname.startsWith("/incidents/") ? pathname.split("/")[2] : null;
-  const current = NAV_ITEMS.find(item => item.href === pathname);
+  const isInboxRoot = pathname === "/incidents";
+  const currentLabel =
+    pathname === "/evaluation"
+      ? "Evaluation"
+      : filters.history
+        ? "Investigation History"
+        : filters.queue === "decisions"
+          ? "Pending Decisions"
+          : "Incident Inbox";
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
@@ -63,52 +68,88 @@ export default function Sidebar({ children }) {
         </button>
       </div>
 
-      {/* Section 1: Workspace Navigation */}
+      {/* Section 1: Investigation Views */}
       <div className="space-y-1.5">
         <div className="px-2 text-label font-mono uppercase tracking-wider text-subtle">
-          Workspace
+          Investigation
         </div>
-        <nav className="space-y-1.5" aria-label="Primary">
-          {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={closeMenu}
-                aria-current={pathname === item.href ? "page" : active ? "location" : undefined}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs transition-colors ${
-                  active
-                    ? "bg-accent/12 text-foreground border border-accent/30"
-                    : "text-muted hover:text-foreground hover:bg-raised border border-transparent"
-                }`}
-              >
-                <item.Icon className="w-4 h-4 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold leading-tight">{item.label}</div>
-                  <div className="text-label text-subtle truncate">{item.desc}</div>
-                </div>
-              </Link>
-            );
-          })}
+        <nav className="space-y-1" aria-label="Primary">
+          {[
+            {
+              key: "inbox",
+              label: "Incident Inbox",
+              active: (isInboxRoot && !filters.history && filters.queue !== "decisions") || Boolean(incidentId),
+              onSelect: () => update({ history: false, queue: "all" }),
+              Icon: InboxIcon,
+            },
+            {
+              key: "decisions",
+              label: "Pending Decisions",
+              active: isInboxRoot && !filters.history && filters.queue === "decisions",
+              onSelect: () => update({ history: false, queue: "decisions" }),
+              Icon: InboxIcon,
+            },
+            {
+              key: "history",
+              label: "Investigation History",
+              active: isInboxRoot && filters.history,
+              onSelect: () => update({ history: true, queue: "all" }),
+              Icon: EvaluationIcon,
+            },
+          ].map((item) => (
+            <Link
+              key={item.key}
+              href="/incidents"
+              onClick={() => {
+                item.onSelect();
+                closeMenu();
+              }}
+              aria-current={item.active ? "page" : undefined}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                item.active
+                  ? "bg-accent/14 text-ice border border-accent/30"
+                  : "text-muted hover:text-foreground hover:bg-raised border border-transparent"
+              }`}
+            >
+              <item.Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          ))}
         </nav>
       </div>
 
-      {/* Section 2: Quick Actions */}
+      {/* Section 2: Analytics & Benchmark */}
+      <div className="space-y-1.5">
+        <div className="px-2 text-label font-mono uppercase tracking-wider text-subtle">
+          Analytics
+        </div>
+        <Link
+          href="/evaluation"
+          onClick={closeMenu}
+          aria-current={pathname === "/evaluation" ? "page" : undefined}
+          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+            pathname === "/evaluation"
+              ? "bg-accent/14 text-ice border border-accent/30"
+              : "text-muted hover:text-foreground hover:bg-raised border border-transparent"
+          }`}
+        >
+          <EvaluationIcon className="w-4 h-4 shrink-0" />
+          <span className="truncate">Evaluation</span>
+        </Link>
+      </div>
+
+      {/* Section 3: Actions */}
       <div className="space-y-2">
         <div className="px-2 text-label font-mono uppercase tracking-wider text-subtle">
-          Quick Actions
+          Actions
         </div>
-        <div className="space-y-2">
-          <Link
-            href="/incidents?new=1"
-            onClick={closeMenu}
-            className="ex-btn ex-btn-primary w-full min-h-11 px-3 py-2 rounded-lg text-sm font-semibold justify-start"
-          >
-            <AlertIcon className="w-4 h-4 shrink-0" />
-            <span>Submit New Alert</span>
-          </Link>
-        </div>
+        <Link
+          href="/incidents?new=1"
+          onClick={closeMenu}
+          className="ex-btn ex-btn-primary w-full min-h-10 px-3 py-2 rounded-xl text-xs font-semibold"
+        >
+          Submit Alert
+        </Link>
       </div>
 
       {/* Section 3: System & Reviewer Access (pinned bottom) */}
@@ -173,7 +214,7 @@ export default function Sidebar({ children }) {
               {incidentId ? "Inbox" : "Exhibit"}
             </Link>
             <span className="text-subtle" aria-hidden="true">/</span>
-            <span aria-current="page" className="truncate font-medium">{incidentId || current?.label}</span>
+            <span aria-current="page" className="truncate font-medium">{incidentId || currentLabel}</span>
           </nav>
           <WorkspaceShortcuts />
           <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn min-h-11 shrink-0 rounded-lg px-2 text-xs">

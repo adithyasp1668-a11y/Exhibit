@@ -1,0 +1,99 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: metrics, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: exhibit-local-metrics}
+rules:
+  - {apiGroups: [""], resources: [nodes/metrics], verbs: [get]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: exhibit-local-metrics}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: exhibit-local-metrics}
+subjects: [{kind: ServiceAccount, name: metrics, namespace: monitoring}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: metrics, namespace: default}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: metrics, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: metrics}
+subjects: [{kind: ServiceAccount, name: metrics, namespace: monitoring}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: telemetry, namespace: monitoring}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: telemetry}}
+  template:
+    metadata: {labels: {app: telemetry}}
+    spec:
+      serviceAccountName: metrics
+      automountServiceAccountToken: false
+      volumes:
+        - {name: config, configMap: {name: monitoring}}
+        - name: account
+          projected:
+            sources:
+              - serviceAccountToken: {path: token}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          args: ["--config.file=/config/prometheus.yaml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=4h"]
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: account, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+          readinessProbe: {httpGet: {port: 9090, path: /-/ready}}
+        - name: state
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.16.0
+          args: ["--resources=pods", "--namespaces=default", "--telemetry-port=8082"]
+          volumeMounts:
+            - {name: account, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+        - name: jaeger
+          image: jaegertracing/all-in-one:1.62.0
+          env:
+            - {name: COLLECTOR_OTLP_HTTP_HOST_PORT, value: "127.0.0.1:14318"}
+            - {name: MEMORY_MAX_TRACES, value: "2000"}
+          readinessProbe: {tcpSocket: {port: 16686}}
+        - name: otel
+          image: otel/opentelemetry-collector-contrib:0.128.0
+          args: ["--config=/config/otel.yaml"]
+          volumeMounts: [{name: config, mountPath: /config}]
+          readinessProbe: {tcpSocket: {port: 4318}}
+        - name: loki
+          image: grafana/loki:3.5.5
+          args: ["-config.file=/etc/loki/local-config.yaml", "-reporting.enabled=false", "-server.grpc-listen-port=9195"]
+          readinessProbe: {httpGet: {port: 3100, path: /ready}}
+        - name: grafana
+          image: grafana/grafana:12.1.1
+          env:
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+            - {name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true"}
+            - {name: GF_AUTH_BASIC_ENABLED, value: "false"}
+            - {name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION, value: "true"}
+          volumeMounts:
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/lab.yaml, subPath: sources.yaml}
+          readinessProbe: {httpGet: {port: 3000, path: /api/health}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: telemetry, namespace: monitoring}
+spec:
+  selector: {app: telemetry}
+  ports:
+    - {name: traces, port: 4318}
+    - {name: logs, port: 3100}

@@ -77,7 +77,7 @@ export default function EvidenceStack() {
           </g>
         ))}
         {nodes.map(([x,y],i) => (
-          <g key={x} transform={`translate(${x} ${y})`} color={i===6 ? "#ff798c" : "#6caeff"}>
+          <g key={`${x}-${y}-${i}`} transform={`translate(${x} ${y})`} color={i===6 ? "#ff798c" : "#6caeff"}>
             <circle r="13" fill="currentColor" opacity=".14" />
             <circle r="7" fill="#09172c" stroke="currentColor" />
             <circle r="3" fill="currentColor" />
@@ -91,7 +91,7 @@ export default function EvidenceStack() {
       <Plate y={264} />
       <Plate y={182} top />
       {[[159,89],[485,89],[322,42],[322,482]].map(([x,y])=>(
-        <path key={y+x} transform={`translate(${x} ${y})`} d="M-4 0H4M0-4V4" stroke="#78a9f9" />
+        <path key={`${x}-${y}`} transform={`translate(${x} ${y})`} d="M-4 0H4M0-4V4" stroke="#78a9f9" />
       ))}
     </svg>
   );

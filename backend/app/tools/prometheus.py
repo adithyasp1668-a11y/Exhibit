@@ -27,8 +27,10 @@ METRICS: Dict[str, MetricSpec] = {
         "ms", 2.0, 50.0,
     ),
     "error_rate": MetricSpec(
-        "sum(rate(traces_span_metrics_calls_total{{" + _SPANS + ',status_code="STATUS_CODE_ERROR"}}[1m])) / '
-        "clamp_min(sum(rate(traces_span_metrics_calls_total{{" + _SPANS + "}}[1m])), 1e-6) * 100",
+        # spanmetrics creates the error series only after the first failure.
+        # A zero denominator must stay NaN (no traffic), never a healthy zero.
+        '(sum(rate(traces_span_metrics_calls_total{{' + _SPANS + ',status_code="STATUS_CODE_ERROR"}}[1m])) or vector(0)) / '
+        "sum(rate(traces_span_metrics_calls_total{{" + _SPANS + "}}[1m])) * 100",
         "%", 2.0, 2.0,
     ),
     "request_rate": MetricSpec("sum(rate(traces_span_metrics_calls_total{{" + _SPANS + "}}[1m]))", " rps", 2.0, 5.0),
@@ -103,7 +105,7 @@ def get_metrics(
         except ValueError:
             continue
         if math.isfinite(value):  # drop NaN (no traffic in that step)
-            points.append((float(ts), round(value, 2)))
+            points.append((float(ts), round(value, 6 if name == "cpu" else 2)))
 
     if not points:
         return {

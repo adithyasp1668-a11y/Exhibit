@@ -8,7 +8,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import FaultLab from "@/components/FaultLab";
 import Health from "@/components/Health";
 import { listIncidents } from "@/api";
-import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
 import SubmitAlertForm from "@/components/SubmitAlertForm";
 import InvestigationHistory from "@/components/InvestigationHistory";
@@ -35,7 +34,7 @@ function Inbox() {
   const clear = () => update({ ...defaults, history });
   const showForm = useSearchParams().get("new") === "1";
   const setShowForm = (open) => router.replace(open ? "/incidents?new=1" : "/incidents", { scroll: false });
-  const [showGuide, setShowGuide] = useState(false);
+  const [showOverview, setShowOverview] = useState(false);
   const [updated, setUpdated] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -87,77 +86,62 @@ function Inbox() {
     return [...totals].sort((a, b) => b[1] - a[1]);
   }, [scope]);
 
+  const viewKicker = history ? "History" : filter === "decisions" ? "Decisions" : "Inbox";
+  const viewTitle = history ? "Investigation history" : filter === "decisions" ? "Pending decisions" : "Incident inbox";
+  const viewSubtitle = history
+    ? "Chronological record of evidence, reviewer decisions, and gated actions."
+    : filter === "decisions"
+      ? "Cases awaiting diagnosis review or remediation approval."
+      : "Review incoming alerts, investigate their causes and inspect the evidence behind each finding.";
+
   return (
     <div className="ex-route space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="text-label font-mono uppercase tracking-widest text-ice">{viewKicker}</div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            Incident inbox
+            {viewTitle}
           </h1>
-          <p className="mt-2 flex items-center flex-wrap gap-2 text-xs text-muted">
-            <span className={error ? "text-critical" : "text-ice"}>
-              {error ? "Refresh failed" : loading ? "Connecting" : "Inbox connected"}
+          <p className="text-sm text-muted max-w-2xl">{viewSubtitle}</p>
+          <p className="pt-0.5 flex items-center flex-wrap gap-2 text-xs text-subtle">
+            <span className={error ? "text-critical" : "text-positive"}>
+              {error ? "Refresh failed" : loading ? "Connecting…" : "Connected"}
             </span>
-            {updated && <span>· {error ? "Last successful sync" : "Updated"} {fmtClock(updated)} UTC</span>}
-            <button className="text-ice hover:underline px-1 py-1" disabled={loading} onClick={load}>Refresh</button>
+            {updated && <span>· Updated {fmtClock(updated)} UTC</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowForm(!showForm)}
             aria-expanded={showForm}
-            className="ex-btn ex-btn-primary px-2 sm:px-4 min-h-11 rounded-lg text-xs font-semibold"
+            className="ex-btn ex-btn-primary px-3.5 sm:px-4 min-h-10 rounded-xl text-xs font-semibold"
           >
-            <AlertIcon className="w-4 h-4" />
             {showForm ? "Close form" : "Submit Alert"}
           </button>
           <button
             type="button"
-            onClick={() => setShowGuide((v) => !v)}
-            aria-label="How it works" aria-expanded={showGuide}
-            className="ex-btn px-2 sm:px-3 min-h-11 rounded-lg text-xs font-mono text-muted"
+            onClick={() => setShowOverview((v) => !v)}
+            aria-expanded={showOverview}
+            className="ex-btn px-3 min-h-10 rounded-xl text-xs text-copy"
           >
-            <span className="sm:hidden">?</span><span className="hidden sm:inline">{showGuide ? "Hide guide" : "? How it works"}</span>
+            {showOverview ? "Hide overview" : "Overview"}
+          </button>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            aria-label="Refresh incidents"
+            title="Refresh incidents"
+            className="ex-btn px-3 min-h-10 rounded-xl text-xs text-copy"
+          >
+            Refresh
           </button>
         </div>
       </div>
 
       <FaultLab onChange={load} />
-      {showGuide && (
-        <section aria-label="How Exhibit works" className="ex-panel rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-caption font-mono uppercase tracking-wider text-muted">
-              How it works
-            </span>
-            <span className="text-caption text-muted">
-              Simple 4-step workflow · Nothing changes without your approval
-            </span>
-          </div>
-          <div className="ex-well rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              { num: "1", color: "bg-[#1e294b] border-accent text-ice", step: "Alert arrives", desc: "A service slows down or starts failing." },
-              { num: "2", color: "bg-[#2b1d2e] border-[#a855f7] text-[#e9d5ff]", step: "AI checks clues", desc: "Gemini pulls only needed metrics, traces & logs." },
-              { num: "3", color: "bg-[#112a26] border-[#14b8a6] text-[#99f6e4]", step: "Inspect evidence", desc: "Check each claim against its cited exhibits." },
-              { num: "4", color: "bg-[#122b20] border-positive text-positive", step: "You stay in control", desc: "Review proof and dry-run any fix before approving." },
-            ].map((s) => (
-              <div key={s.num} className="flex items-start gap-2.5 p-1.5">
-                <span
-                  className={`w-6 h-6 rounded-full border shrink-0 flex items-center justify-center font-mono text-caption font-bold ${s.color}`}
-                >
-                  {s.num}
-                </span>
-                <div>
-                  <div className="text-xs font-semibold text-foreground">{s.step}</div>
-                  <div className="text-caption text-muted mt-0.5 leading-snug">{s.desc}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {updated && !loading && !invalidRange && (
+      {showOverview && updated && !loading && !invalidRange && (
         <section aria-label="Incident overview" className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
             {[
@@ -329,7 +313,7 @@ function Inbox() {
                     {topCause && (
                       <div className="ex-well rounded px-2.5 py-1.5 text-xs text-copy mt-2 inline-flex flex-wrap items-center gap-2">
                         <span className="font-mono text-label text-ice font-bold">
-                          AI estimate {Math.round(topCause.confidence * 100)}%
+                          {inc.metrics?.model?.startsWith("Offline demo") ? "Demo score" : "AI estimate"} {Math.round(topCause.confidence * 100)}%
                         </span>
                         <span className="font-mono text-foreground">{topCause.service}</span>
                         <span className="text-muted">{topCause.summary}</span>

@@ -12,3 +12,7 @@ __pycache__/
 infra/rbac/*.kubeconfig
 eval/.simulator-kubeconfig.yaml
 /.venv/
+/integration/customworks/.local/
+/eval/review-local/
+
+/demo/.local/

@@ -40,7 +40,7 @@ export default function CaseCopilot({ sources, incidentId, letters, selectedExhi
             Ask Exhibit Copilot
           </h3>
           <p className="text-xs text-muted">
-            Gemini reads case summaries. Check each answer against the linked records. Matching IDs alone cannot prove a claim.
+            Check each answer against the linked records. Matching IDs alone cannot prove a claim.
           </p>
         </div>
         <span className="ex-well px-2 py-0.5 rounded text-label font-mono text-ice">

@@ -92,3 +92,11 @@ Run backend tests with the backend Python environment from the repository root u
 ## Real application boundary
 
 CustomWorks was inspected read-only via its repository listing and backend dependency names. Express and PostgreSQL are present. The repository URL alone supplies no running staging measurements. To connect without app edits, use existing team-owned test telemetry with service labels matching the alert and the metric names in backend/app/tools/prometheus.py. Check the configured trace, log and metric endpoints against a known staging request before collecting results. Keep simulator mode off for that run. External verification remains open.
+
+## Offline rehearsal with fictional data on macOS
+
+From the Exhibit root, start `bash demo/api.sh` and `bash demo/web.sh` in separate terminals using the installed backend virtual environment and frontend dependencies. Open http://127.0.0.1:3101/incidents. Each API start creates a separate ignored SQLite database. The lab uses loopback ports 19900 and 18001. Stop each terminal with Ctrl+C.
+
+Select Simulated cluster and enter the public dummy reviewer token `demo-reviewer-0001` for Asha Demo. Keep this rehearsal on loopback. Inspect the saved catalogue slowdown or open the new checkout case and select Start investigation. Check the rollout and refused port before reviewing. Use Fault Lab to reveal or clear the active case. Only one exercise is active, so review the saved case without rerunning it against the checkout exercise.
+
+Local rules cover the seeded slowdown and checkout configuration examples. Other scenarios can be inconclusive. Confidence values are illustrative. Questions use keyword lookup. Neither scores nor timings are Gemini measurements. No CustomWorks services are required.

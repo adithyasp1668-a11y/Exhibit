@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: customworks}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: customworks}}
+  template:
+    metadata: {labels: {app: customworks}}
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - {name: lab, configMap: {name: catalog}}
+        - {name: data, emptyDir: {medium: Memory, sizeLimit: 256Mi}}
+      initContainers:
+        - name: database
+          restartPolicy: Always
+          image: postgres:17-alpine
+          args: ["-c", "listen_addresses=127.0.0.1"]
+          env:
+            - {name: POSTGRES_DB, value: catalog}
+            - {name: POSTGRES_USER, value: exhibit}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: catalog, key: password}}
+          volumeMounts:
+            - {name: lab, mountPath: /docker-entrypoint-initdb.d/catalog.sql, subPath: catalog.sql, readOnly: true}
+            - {name: data, mountPath: /var/lib/postgresql/data}
+          startupProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, exhibit, -d, catalog]}
+            periodSeconds: 2
+            failureThreshold: 30
+      containers:
+        - name: api
+          image: exhibit/customworks:a38bf7a
+          imagePullPolicy: Never
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, runAsUser: 1000}
+          volumeMounts:
+            - {name: lab, mountPath: /lab, readOnly: true}
+          env:
+            - {name: NODE_ENV, value: test}
+            - {name: PORT, value: "4000"}
+            - {name: NODE_OPTIONS, value: "--require=/lab/observe.cjs"}
+            - {name: DATABASE_SSL, value: "false"}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: catalog, key: url}}
+            - name: JWT_SECRET
+              valueFrom: {secretKeyRef: {name: catalog, key: jwt}}
+          readinessProbe:
+            tcpSocket: {port: 4000}
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata: {name: customworks}
+spec:
+  selector: {app: customworks}
+  ports: [{port: 4000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog-probe}
+spec:
+  selector: {matchLabels: {app: catalog-probe}}
+  template:
+    metadata: {labels: {app: catalog-probe}}
+    spec:
+      automountServiceAccountToken: false
+      volumes: [{name: lab, configMap: {name: catalog}}]
+      containers:
+        - name: probe
+          image: exhibit/customworks:a38bf7a
+          imagePullPolicy: Never
+          command: [node, /lab/observe.cjs]
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, runAsUser: 1000}
+          volumeMounts: [{name: lab, mountPath: /lab, readOnly: true}]

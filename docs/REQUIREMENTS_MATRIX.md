@@ -63,3 +63,14 @@ Local Fault Lab verified with 108 backend tests plus one offline comparison test
 | Working flow | 11 | Verify actual Gemini, cited evidence, human approval and degraded operation end to end. Presentation planning deferred. | Partial · live Gemini S01 case, isolated S10 approval and simulated outage tests were separate runs. |
 
 The historical sample benchmark was removed. No current paired benchmark results are bundled. The raw-log comparator lacks equivalent telemetry. Citation coverage does not establish semantic correctness.
+
+### CustomWorks prerequisites · 2026-12-14
+
+| Check | Evidence | Remaining scope |
+| --- | --- | --- |
+| Isolated application | [Compose smoke check](../integration/customworks/README.md) passed against a38bf7a with HTTP 200 and all five product fields verified. | Real backend with synthetic catalogue only. Exhibit ingestion and diagnosis pending. |
+| Scheduled work | Fixed the missing orders fixture. Direct reconciliation succeeded with zero orders, then catalogue returned HTTP 200. | Automatic scheduling over an extended run remains unverified. |
+| Gemini availability | SDK model metadata lists generateContent on gemini-3.5-flash-lite. | $0 metadata-only limit. Quota, latency, cost and accuracy untested. |
+| Review | eval/test_claim_review.py passed including empty, incomplete and missing evidence checks. | Owner review pending real claims. No independent score. |
+| Local cluster ingestion | Six Prometheus readings, Loki route logs, Jaeger parent and child, Kubernetes events and changes via Exhibit. Three targets up. Reader denied deployment edits and secret reads. | Read-only catalogue test. No live inference or automated incident delivery. |
+| Offline demo | Chrome verified both sample cases and reviewer sign-in. S01 diagnosed and S10 tested separately with pending approval and zero model requests. | Dummy data, rule-based results and illustrative scores only. |

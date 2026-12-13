@@ -1,126 +1,112 @@
-import Benchmark from "@/components/Benchmark";
-import ReviewLab from '@/components/ReviewLab';
 import Link from "next/link";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import EvidenceStack from "@/components/EvidenceStack";
 import ServiceNetwork from "@/components/ServiceNetwork";
-import InvestigationReplay from "@/components/InvestigationReplay";
-import { SEED_EXHIBITS, SEED_INCIDENTS } from "./landingSamples";
+import { SEED_EXHIBITS } from "./landingSamples";
 import styles from "./landing.module.css";
 
-function Arrow({ external = false }) {
+function Arrow() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={external ? "M5 19 19 5M6 5h13v13" : "M3 12h17m-7-7 7 7-7 7"} />
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14m-6-6 6 6-6 6" />
     </svg>
   );
 }
 
-function Navigation() {
-  return (
-    <header className={styles.header}>
-      <nav aria-label="Main" className={styles.nav}>
-        <Link href="/"><ExhibitBrand /></Link>
-        <div className={styles.links}>
-          <a href="#walkthrough">Walkthrough</a>
-          <a href='#review'>Review</a>
-          <a href="#benchmark">Benchmark</a>
-          <a href="https://github.com/arnavpaniya/Exhibit" target="_blank" rel="noopener noreferrer">
-            GitHub <Arrow external />
-          </a>
-        </div>
-        <Link href="/incidents" className={styles.launch}>Open app <Arrow external /></Link>
-      </nav>
-    </header>
-  );
-}
-
-function SampleCase() {
-  const incident = SEED_INCIDENTS.find(item => item.id === "INC-2026-041");
-  const trace = SEED_EXHIBITS["TRACE-2"];
-  const catalog = trace.spans.find(span => span.service === "productcatalogservice");
-  return (
-    <section id="sample" aria-labelledby="case-heading" className={styles.sample}>
-      <div className={styles.sampleTitle}>
-        <h2 id="case-heading">Sample case <span>{incident.id}</span></h2>
-      </div>
-      <div className={styles.readout}>
-        <div>
-          <p><i className={styles.red} />Frontend alert</p>
-          <strong>{parseInt(incident.observed_value, 10)} <small>ms</small></strong>
-          <span>p95 latency · 250 ms threshold</span>
-        </div>
-        <div>
-          <p><i />Trace evidence</p>
-          <strong>{catalog.duration_ms} <small>ms</small></strong>
-          <span>Time spent in GetProduct</span>
-        </div>
-        <div>
-          <p><i className={styles.violet} />Suspected cause</p>
-          <strong>Product catalog</strong>
-          <span>Network delay · Awaiting review</span>
-        </div>
-      </div>
-      <InvestigationReplay
-        incident={incident}
-        trace={trace}
-        metric={SEED_EXHIBITS["MET-3"]}
-        log={SEED_EXHIBITS["LOG-17"]}
-        event={SEED_EXHIBITS["EVT-1"]}
-      />
-    </section>
-  );
-}
+const FEATURES = [
+  {
+    title: "Gemini Tool-Calling Loop",
+    detail: "Queries Prometheus, Jaeger, Loki and Kubernetes on demand — never raw log dumps.",
+    tone: "blue",
+    icon: "M4 7h16M4 12h16M4 17h10",
+  },
+  {
+    title: "Citation-Backed Exhibits",
+    detail: "Every claim links to a saved log, metric or span, separating facts from hypotheses.",
+    tone: "rose",
+    icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
+  },
+  {
+    title: "Dry-Run Action Gate",
+    detail: "Runs server-side dry runs first; remediation requires explicit Approve or Block.",
+    tone: "teal",
+    icon: "M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z",
+  },
+  {
+    title: "Server-Side Keys & Budgets",
+    detail: "Keeps your Gemini API key server-side with bounded retries and token caps.",
+    tone: "emerald",
+    icon: "M8 11V7a4 4 0 118 0v4m-9 0h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2z",
+  },
+];
 
 export default function LandingPage() {
   return (
     <div id="top" className={styles.landing}>
       <a className={styles.skip} href="#content">Skip to content</a>
-      <Navigation />
+
+      <header className={styles.header}>
+        <nav aria-label="Main" className={styles.nav}>
+          <Link href="/"><ExhibitBrand /></Link>
+          <Link href="/incidents" className={styles.launch}>
+            Open workspace <Arrow />
+          </Link>
+        </nav>
+      </header>
+
       <main id="content" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="landing-title">
           <div className={styles.copy}>
             <p className={styles.kicker}>
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                 <path d="M10 0Q11 9 20 10Q11 11 10 20Q9 11 0 10Q9 9 10 0" />
               </svg>
               Incident investigation with Gemini
             </p>
-            <h1 id="landing-title">Find the cause.<br /><span>Show the evidence.</span></h1>
+            <h1 id="landing-title">
+              Find the cause.
+              <br />
+              <span>Show the evidence.</span>
+            </h1>
             <p className={styles.intro}>
-              Trace a cloud alert back to the service that likely caused it.
-              Inspect the logs, metrics and traces behind each finding before you approve a fix.
+              Trace a cloud alert back to the service that broke, inspect the exact logs, metrics
+              and spans behind each finding, and dry-run every fix before approval.
             </p>
-            <div className={styles.actions}>
-              <Link href="/incidents" className={styles.primary}>Open workspace <Arrow /></Link>
-              <Link href="#sample" className={styles.secondary}>
-                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                  <path d="M3 3h6l2 2h6v12H3zM6 9h8m-8 4h5" />
-                </svg>
-                View sample case
-              </Link>
-            </div>
+
+            <ul className={styles.features}>
+              {FEATURES.map((item) => (
+                <li key={item.title} className={styles.featureCard}>
+                  <span className={`${styles.featureIcon} ${styles[item.tone]}`} aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={item.icon} />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>{item.title}</h2>
+                    <p>{item.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
+
           <div className={styles.art}>
             <ServiceNetwork trace={SEED_EXHIBITS["TRACE-2"]}>
               <EvidenceStack />
             </ServiceNetwork>
           </div>
         </section>
-        <SampleCase />
-        <ReviewLab
-          incident={SEED_INCIDENTS.find(item => item.id === "INC-2026-040")}
-          change={SEED_EXHIBITS["CHG-4"]}
-          log={SEED_EXHIBITS["LOG-22"]}
-          metric={SEED_EXHIBITS["MET-9"]}
-        />
-        <Benchmark />
       </main>
-      <footer className={styles.end}>
-        <a href="#top">Back to top ↑</a>
-        <Link href="/incidents" className={styles.launch}>Open workspace <Arrow /></Link>
-      </footer>
     </div>
   );
 }
