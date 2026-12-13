@@ -13,6 +13,9 @@ const items = {
   "EVT-4": { type:"event", events:[{time, type:"Warning",reason:"BackOff",object:"cart",message:"Restarting"}] },
   "CHG-5": { type:"change", revision:2,actor:"test",timestamp:time,diff:[{key:"timeout",before:"50ms",after:"10ms"}] },
 };
+const adapter = process.env.QA_ADAPTERS;
+const records = adapter && JSON.parse(require("node:fs").readFileSync(adapter,"utf8"));
+if (records) for (const id of Object.keys(items)) items[id] = records[id];
 const ids = Object.keys(items);
 const incident = { id:"test-case", status:"diagnosed", service:"cart", summary:"Cart latency", alert_name:"Slow cart",
   severity:"critical", firing_time:time, metric:"latency", threshold:"100ms", observed_value:"950ms",
@@ -20,7 +23,7 @@ const incident = { id:"test-case", status:"diagnosed", service:"cart", summary:"
   causes:[{rank:1,service:"cart",cause_type:"latency",confidence:0.7,summary:"Investigate cart",
     claims:[{text:"Latency reached 950ms",status:"supported",exhibits:ids}]}],
   tool_log:ids.map((id,i)=>({step:i+1,tool:"get_"+items[id].type,kind:"tool",status:"ok",duration_ms:100,
-    args:{start:"2026-12-13T08:14:00Z",end:time},summary:"cart latency 950ms",exhibits:[id]})),
+    args:records?.window ?? {start:"2026-12-13T08:14:00Z",end:time},summary:records?.summaries[id] ?? "cart latency 950ms",exhibits:[id]})),
   reviews:[],unknowns:[],action_log:[],similar_incidents:[] };
 
 async function run(browser,width) {
@@ -33,7 +36,7 @@ async function run(browser,width) {
     const path=new URL(route.request().url()).pathname;
     const id=path.split("/").pop();
     let json=[];
-    if (path.endsWith("/config")) json={models:[],reviewers_configured:false,data_source:"cluster"};
+    if (path.endsWith("/config")) json={models:[],reviewers_configured:false,data_source:"simulated"};
     if (id==="test-case") json=incident;
     if (id==="incidents") json=[incident];
     if (items[id]) {
@@ -56,19 +59,24 @@ async function run(browser,width) {
   }
   await open(page.locator("#findings"),"MET-1");
   await view.getByRole("slider").press("Home");
-  await show("08:14 UTC"); await check("metric");
+  await show(items["MET-1"].series[0].time+" UTC"); await check("metric");
   await open(view,"LOG-2");
   await show("Cause #1 · Claim 1");
-  await show("08:14:00 → 08:15:00 UTC");
-  await view.getByRole("searchbox").fill("timeout"); await show("cart timeout");
-  assert.equal(await view.getByText("connection refused").count(),0); await check("logs");
+  await show(records ? records.window.start.slice(11,19) : "08:14:00 → 08:15:00 UTC");
+  if (records) await show(records.summaries["LOG-2"].slice(0,35));
+  await view.getByText("How logs are grouped").click();
+  await show("400 characters");
+  await view.getByRole("searchbox").fill(adapter ? "50052" : "timeout");
+  await show(adapter ? "50052" : "cart timeout");
+  await show("1 of 2 saved patterns");
+  assert.equal(await view.locator(".max-h-80").getByText(adapter ? "50051" : "connection refused").count(),0); await check("logs");
   if(process.env.QA_SHOTS && [1440,390].includes(width)){
     await page.waitForTimeout(400);
     await page.screenshot({path:process.env.QA_SHOTS+"/logs-"+width+".png"});
   }
-  await open(view,"TRACE-3"); await show("Start +25 ms"); await check("trace");
+  await open(view,"TRACE-3"); await show(adapter ? "Self " + items["TRACE-3"].spans[0].self_ms + " ms" : "Start +25 ms"); await check("trace");
   await open(view,"EVT-4"); await view.getByText("Retry EVT-4").click(); await show("BackOff"); await check("event");
-  await open(view,"CHG-5"); await show("After · 10ms"); await check("change");
+  await open(view,"CHG-5"); await show("After · " + items["CHG-5"].diff[0].after); await check("change");
   if(width<1024) {await page.keyboard.press("Escape");await view.waitFor({state:"hidden"});}
   const input=page.getByLabel("Ask about case evidence");
   await input.fill("Unsupported?"); await input.press("Enter"); await page.getByText(/Answer withheld/).waitFor();
@@ -76,7 +84,7 @@ async function run(browser,width) {
   await input.fill("What changed?");await input.press("Enter");await page.getByText("Cart latency reached 950ms",{exact:true}).waitFor();
   await page.locator('section[aria-labelledby="copilot-heading"]').getByRole("button",{name:/MET-1/}).click();
   await show("Copilot question");await check("copilot");
-  await open(view,"LOG-2");await show("cart timeout");
+  await open(view,"LOG-2");await show(adapter ? "50052" : "cart timeout");
   assert.equal(await view.getByText("Copilot question").count(),0);
   console.log(width,{overflow,errors});
   await page.close();

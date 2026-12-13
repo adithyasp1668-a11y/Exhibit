@@ -152,7 +152,7 @@ export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter,
                         {span.duration_ms}ms
                       </span>
                     </div>
-                    <p className="text-xs text-muted">Span {span.span_id} · {span.status} · Start +{span.start_ms} ms</p>
+                    <p className="text-xs text-muted">Span {span.span_id} · {span.status} · Start +{span.start_ms} ms{Number.isFinite(span.self_ms) && " · Self " + span.self_ms + " ms"}</p>
                     {position ? <div className="h-3 bg-[#181a1f] border border-[#2a2e38] rounded-sm relative overflow-hidden">
                       <div
                         className={`h-full ${isSlow ? "bg-[#dc2626]" : "bg-[#2563eb]"}`}
@@ -177,7 +177,13 @@ export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter,
                 <input type="search" value={search} onChange={e => setSearch(e.target.value)}
                   className="mt-2 mb-1 w-full rounded border border-line bg-well p-2 text-copy" placeholder="Message, pod or level" />
               </label>
-              <p className="text-xs text-muted">Grouped messages · Counts include repeated lines.</p>
+              <div className="text-xs text-muted space-y-1">
+                <p role="status">{exhibit.lines.filter(line => matchesLine(line, search)).length} of {exhibit.lines.length} saved patterns · Times in UTC</p>
+                <details>
+                  <summary className="cursor-pointer text-ice">How logs are grouped</summary>
+                  <p className="mt-1">The collector groups matching redacted messages by pod. Counts include repeats. Times show the first and last sightings. Up to 15 patterns are saved, with 400 characters per message.</p>
+                </details>
+              </div>
               {!exhibit.lines.some(line => matchesLine(line, search)) && <p role="status" className="text-xs text-warning">No matching patterns.</p>}
               {exhibit.lines.map((line, idx) => matchesLine(line, search) && (
                 <div
@@ -202,7 +208,8 @@ export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter,
                     </div>
                     <span className="text-muted shrink-0">×{line.count}</span>
                   </div>
-                  <p className="text-[#e2e8f0] break-all">{line.message}</p>
+                  <p className="text-[#e2e8f0] whitespace-pre-wrap break-words">{line.message}</p>
+                  {line.message?.length >= 400 && <p className="text-warning">Message may be truncated.</p>}
                 </div>
               ))}
             </div>
