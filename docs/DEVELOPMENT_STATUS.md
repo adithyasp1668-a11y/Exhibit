@@ -1,8 +1,26 @@
 # Development status
 
-2026-12-13 · Phase 0.1 complete. Next is 0.2, isolated Windows setup. No runtime checks performed yet in this phase.
+2026-12-13 · Phase 0.2 Windows setup. Next is 0.3, frontend build and sample-mode screen review.
 
-Node 24.14 and npm found. Python, py, Docker, kubectl and kind were absent from the sandbox PATH. Verify host availability. The tracked backend/.venv references macOS. Preserve it and use a separate Windows environment.
+The [CODE RED FAQ](https://www.codered26.xyz/) permits development of the selected track from Round 1 onward and excludes pre-existing projects. Retain team history to establish project origin.
+
+## Windows setup
+
+From the repository root in Windows PowerShell with Node 24.14.0, npm 11.9.0 and Python 3.14.2, use a fresh sibling environment. Leave the tracked macOS backend/.venv intact.
+
+~~~powershell
+python -m venv ../.exhibit-win
+../.exhibit-win/Scripts/python.exe -m pip install -r backend/requirements.txt
+../.exhibit-win/Scripts/python.exe -m pip check
+npm.cmd --prefix frontend ci --ignore-scripts --no-audit --no-fund
+npm.cmd --prefix frontend run lint
+~~~
+
+ESLint peer warnings appeared during install. Lint passed. Docker, kind and kubectl were absent from the host PATH and are unnecessary for sample mode and the Python simulator.
+
+Local overrides are ignored by Git and must be recreated separately after a fresh clone. In frontend/.env.local set NEXT_PUBLIC_MOCK=1 for samples or 0 for API mode and NEXT_PUBLIC_API_URL=http://127.0.0.1:8000. Restart Next after switching.
+
+In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL to http://127.0.0.1:9900. Set KUBECONFIG to the absolute simulator/kubeconfig.yaml path and EXHIBIT_DB_PATH to a separate backend/demo.db. Configure two distinct local EXHIBIT_REVIEWERS tokens privately. GEMINI_API_KEY remains blank until live testing. Shell variables can override dotenv, so check /api/config before exercising simulator controls.
 
 ## Local checkpoints
 
@@ -10,6 +28,7 @@ Node 24.14 and npm found. Python, py, Docker, kubectl and kind were absent from 
 |---|---|
 | exhibit-v0.0.0-baseline | Original main at 816733a |
 | exhibit-v0.0.1-planning | Phase 0.1 tracking documents |
+| exhibit-v0.0.2-environment | Windows setup instructions and verification notes |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
@@ -23,3 +42,5 @@ git -C ../Exhibit-recovery status -sb
 ~~~
 
 Use the desired tag in place of the baseline. Keep the original checkout until recovery is verified. For shared history, use a reviewed revert commit. Tags protect committed files only. Local databases, credentials and untracked data need separate backups before migrations. Local tags do not protect against disk loss.
+
+Verification on Windows passed for pip check and imports of google.genai, simulator.app and app.main with a separate check database. The API configuration returned simulated mode with reviewers configured. No live model requests were made.
