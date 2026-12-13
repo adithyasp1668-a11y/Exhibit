@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+
 export function MetricChart({ exhibit }) {
+  const [index, setIndex] = useState(null);
   const series = exhibit?.series || [];
   if (!series.length) {
     return (
@@ -32,13 +35,8 @@ export function MetricChart({ exhibit }) {
     .map((d, i) => `${xFor(i).toFixed(1)},${yFor(d.value).toFixed(1)}`)
     .join(" ");
 
-  const firstAnomalyIdx = series.findIndex((d) => d.anomaly);
-  const lastAnomalyIdx =
-    series.length - 1 - [...series].reverse().findIndex((d) => d.anomaly);
-
-  const hasAnomaly = firstAnomalyIdx !== -1;
-  const anomalyX1 = hasAnomaly ? xFor(firstAnomalyIdx) - 6 : 0;
-  const anomalyX2 = hasAnomaly ? xFor(lastAnomalyIdx) + 6 : 0;
+  const current = Math.min(index ?? values.indexOf(Math.max(...values)), series.length - 1);
+  const sample = series[current];
 
   const thresholdY =
     typeof exhibit.threshold === "number" ? yFor(exhibit.threshold) : null;
@@ -88,20 +86,7 @@ export function MetricChart({ exhibit }) {
           );
         })}
 
-        {/* Solid anomaly window highlight (no gradient) */}
-        {hasAnomaly && (
-          <rect
-            x={Math.max(padL, anomalyX1)}
-            y={padT}
-            width={Math.max(8, Math.min(width - padR, anomalyX2) - Math.max(padL, anomalyX1))}
-            height={plotH}
-            fill="#ef4444"
-            fillOpacity="0.14"
-            stroke="#ef4444"
-            strokeOpacity="0.35"
-            strokeWidth="1"
-          />
-        )}
+        <line x1={xFor(current)} x2={xFor(current)} y1={padT} y2={padT + plotH} stroke="#96caff" strokeDasharray="3 3" />
 
         {/* Threshold line */}
         {thresholdY !== null && thresholdY >= padT && thresholdY <= padT + plotH && (
@@ -145,14 +130,14 @@ export function MetricChart({ exhibit }) {
             <circle
               cx={xFor(i)}
               cy={yFor(d.value)}
-              r={d.anomaly ? 4 : 3}
+              r={i === current ? 6 : d.anomaly ? 4 : 3}
               fill={d.anomaly ? "#ef4444" : "#3b82f6"}
               stroke="#111317"
               strokeWidth="1.5"
             />
             {(i === 0 ||
               i === series.length - 1 ||
-              (i % 3 === 0 && series.length - 1 - i >= 2)) && (
+              (i % Math.max(3, Math.ceil(series.length / 6)) === 0 && series.length - 1 - i >= 2)) && (
               <text
                 x={xFor(i)}
                 y={height - 8}
@@ -167,6 +152,16 @@ export function MetricChart({ exhibit }) {
           </g>
         ))}
       </svg>
+      <input type="range" min={0} max={series.length - 1} value={current}
+        onChange={e => setIndex(Number(e.target.value))} aria-label="Inspect metric sample"
+        aria-valuetext={sample.time + " UTC, " + sample.value + exhibit.unit}
+        className="w-full accent-blue-400" />
+      <div className="flex flex-wrap justify-between gap-1 text-xs font-mono">
+        <span className={sample.anomaly ? "text-critical" : "text-ice"}>
+          #{current + 1} · {sample.time} UTC · {sample.value}{exhibit.unit}
+        </span>
+        <span className="text-warning">Threshold {exhibit.threshold ?? "unavailable"}{exhibit.threshold != null && exhibit.unit}</span>
+      </div>
     </div>
   );
 }

@@ -34,7 +34,8 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 4.4 · Confidence, uncertainty and alternative explanations.
 - [x] 4.5 · Interactive incident timeline.
 - [x] 4.6 · Retry handling and investigation recovery.
-- [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.
+- [x] 5 · Implement evidence inspection and Copilot citation checks in the frontend.
+- [ ] 5 · Verify live evidence, Copilot relevance and populated browser interactions.
 - [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.
 - [ ] 7 · Fault Lab with 12 scenarios, cleanup and blind reveal. Add unseen, misleading, healthy, conflicting and incomplete cases.
 - [ ] 8 · Review decisions, correction, dry run, approve or block, recovery metrics, audit endpoint and case export.

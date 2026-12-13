@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 4.6 complete. Next is Phase 5, evidence and Copilot. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 5 frontend implemented. Live evidence and Copilot acceptance pending. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -118,3 +118,11 @@ The incident timeline combines retained system entries with current Gemini event
 Reconnects use case reads and stream replay. A 45-second status check handles silent streams. Automatic recovery waits 1, 2 and 4 seconds before pausing for manual status checks. Only explicit starts and one-time new alert autorun issue start requests. Failed cases retain access to saved exhibits until a new run. Changing case unmounts the watcher and invalidates pending reads.
 
 2026-12-13 · 27 frontend tests passed, including five recovery tests using controlled streams and timers. Strict lint and production build passed. Local inbox HTTP 200 with zero cases. Live stream interruption and backend restart remain unverified. A server stuck in investigating requires backend recovery.
+
+## Phase 5 · exhibit-v0.5.0-evidence
+
+The viewer links records to tool steps and query windows. Inspect samples by index with the metric slider. Log search works on saved grouped patterns only. Span bars use recorded offsets. Missing records and mismatched IDs show a retry option.
+
+Copilot uses the existing summary-based API. The UI requires citations linked to successful tool steps. It flags weak term overlap and measurements missing from summaries. These checks can miss reversed meaning or flag valid conversions. Review the cited data manually. No backend changes.
+
+2026-12-13 · All 32 frontend tests, strict lint and production build passed. React static rendering with synthetic records checked metric, log, trace, event and change views. Local inbox HTTP 200 with zero incidents. Live Gemini answers, semantic quality and populated browser interaction remain unverified.

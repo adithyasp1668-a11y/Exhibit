@@ -21,6 +21,7 @@ import CaseFileButton from "@/components/CaseFileButton";
 import { claimEvidence } from "@/lib/findings.mjs";
 import RankedCauses from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
+import { evidenceSources, evidenceIssue } from "@/lib/evidence.mjs";
 import { watchCase } from "@/lib/recovery.mjs";
 import { mergeActivity } from "@/lib/activity.mjs";
 import InvestigationLog from "@/components/InvestigationLog";
@@ -79,6 +80,7 @@ function CasePage({ id }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const exhibitReq = useRef(0);
 
+  const sources = useMemo(() => evidenceSources(incident?.tool_log), [incident?.tool_log]);
   const letters = useMemo(() => exhibitLetters(incident), [incident]);
 
   const loadExhibit = useCallback(async (exId, claim = null) => {
@@ -96,6 +98,8 @@ function CasePage({ id }) {
     setExhibitLoading(true);
     try {
       const data = await getExhibit(exId);
+      const issue = evidenceIssue(data, exId);
+      if (issue) throw new Error(issue);
       if (req === exhibitReq.current) setExhibit(data);
     } catch (err) {
       if (req === exhibitReq.current) {
@@ -240,6 +244,9 @@ function CasePage({ id }) {
 
   const viewer = (
     <ExhibitViewer
+      key={selectedExhibitId}
+      source={sources.get(selectedExhibitId)}
+      onRetry={() => loadExhibit(selectedExhibitId, claimContext)}
       exhibit={exhibit}
       claim={claimContext}
       letter={letters.get(selectedExhibitId)}
@@ -458,11 +465,13 @@ function CasePage({ id }) {
           )}
 
           <CaseCopilot
+            key={incident.id + ":" + Array.from(sources.keys()).join(",") + ":" + incident.status}
+            sources={sources}
             incidentId={incident.id}
             letters={letters}
             selectedExhibitId={selectedExhibitId}
             onSelectExhibit={selectExhibit}
-            disabled={!hasDiagnosis}
+            disabled={!hasDiagnosis || busy || !sources.size}
           />
 
           <ReviewBar
