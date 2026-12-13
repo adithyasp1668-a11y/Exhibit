@@ -1,6 +1,6 @@
 # Exhibit
  
-**Every diagnosis comes with its evidence.**
+**Every diagnosis comes with its .**
  
 Exhibit is a Gemini-powered incident investigation tool for cloud-native systems. You give it one alert. It returns a ranked list of likely root causes, and every claim links to the exact log line, metric window, trace span or Kubernetes event that supports it. An engineer reviews the diagnosis and accepts, corrects or rejects it. Nothing in the system changes unless a person approves.
  
