@@ -228,7 +228,7 @@ export default function InvestigationPage() {
     return (
       <div className="space-y-3">
         <ErrorNotice error={error} onRetry={load} />
-        <Link href="/" className="ex-btn px-3 py-1.5 rounded text-xs">
+        <Link href="/incidents" className="ex-btn px-3 py-1.5 rounded text-xs">
           Back to inbox
         </Link>
       </div>
@@ -271,7 +271,7 @@ export default function InvestigationPage() {
       <header className="ex-panel rounded-xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2.5 text-xs font-mono">
-            <Link href="/" className="text-ice hover:underline">
+            <Link href="/incidents" className="text-ice hover:underline">
               Inbox
             </Link>
             <span className="text-[#525866]" aria-hidden="true">

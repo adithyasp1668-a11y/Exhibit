@@ -16,7 +16,12 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 1.2 · Shared colors, spacing, layout and typography scale.
 - [x] 1.3 · Responsive components and accessible states.
 - [x] 1.4 · Motion and reduced-motion rules.
-- [ ] 2 · Landing page with interactive service network, investigation preview, evidence, approval, sourced benchmarks and direct launch.
+- [x] 2.1 · Landing page navigation, hero, sample case and direct workspace access.
+- [ ] 2.2 · Interactive service network.
+- [ ] 2.3 · Animated sample investigation.
+- [ ] 2.4 · Evidence inspection and human approval sections.
+- [ ] 2.5 · Interactive benchmarks with sources and limitations.
+- [ ] 2.6 · Responsive refinement and final polish.
 - [ ] 3 · App shell, environment and reviewer identity, search, shortcuts, overview, health, filters, history and alert form.
 - [ ] 4 · Stream real tool activity, attempts, retries and timing. Connect dynamic topology, ranked findings, uncertainty and timeline.
 - [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.

@@ -1,6 +1,10 @@
 # Development status
 
-2026-12-13 · Phase 1.4 [motion](DESIGN_SYSTEM.md) complete. Next is Phase 2, landing page. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 2.1 landing page hero and navigation complete. Next is Phase 2.2, interactive service network. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+
+The landing page at / uses a static illustration and a labeled case from sample data. The inbox moved to /incidents. Original case URLs and /evaluation remain valid. /?new=1 redirects to /incidents?new=1. Direct sample-case links are limited to mock builds.
+
+Production sample build and lint passed. Checked headline and viewport widths at 320, 390, 768, 820, 992 and 1440 px. Verified navigation to the inbox, new alert, sample case, benchmark and home. See [desktop](brand/landing.jpg) and [phone](brand/landing-phone.jpg).
 
 Windows backend suite initially passed 98 of 101 tests. Explicit SQLite connection closure fixed two locked-file failures. An empty simulator URL in the cluster-mode test prevents dotenv reloading the local simulator setting. All 101 passed on rerun.
 
@@ -38,6 +42,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.1.2-visual-system | Shared theme, responsive spacing, status colors and desktop previews |
 | exhibit-v0.1.3-controls | Shared controls, evidence drawer and keyboard-friendly postmortem |
 | exhibit-v0.1.4-motion | Page and overlay entrances, confidence bars and reduced-motion rules |
+| exhibit-v0.2.1-landing | Landing hero, shared branding and workspace routes |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 

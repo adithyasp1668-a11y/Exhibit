@@ -1,7 +1,5 @@
-import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import Sidebar from "@/components/Sidebar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,13 +28,8 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col lg:flex-row bg-background text-foreground font-sans">
-        <Suspense fallback={<aside className="hidden lg:block w-64 shrink-0 bg-surface border-r border-line" />}>
-          <Sidebar />
-        </Suspense>
-        <main className="flex-1 min-w-0 w-full ex-workspace">
-          {children}
-        </main>
+      <body className="min-h-full bg-background text-foreground font-sans">
+        {children}
       </body>
     </html>
   );

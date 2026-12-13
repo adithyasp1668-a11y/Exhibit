@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import ExhibitBrand from "@/components/ExhibitBrand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { IS_MOCK_MODE, injectFault, listIncidents, submitAlert } from "@/api";
@@ -10,7 +10,7 @@ import ReviewerSignIn from "@/components/ReviewerSignIn";
 import { useBackend } from "@/lib/backend";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Incident Inbox", desc: "Alerts & case files", Icon: InboxIcon },
+  { href: "/incidents", label: "Incident Inbox", desc: "Alerts & case files", Icon: InboxIcon },
   { href: "/evaluation", label: "Evaluation", desc: "Accuracy & cost", Icon: EvaluationIcon },
 ];
 
@@ -21,16 +21,6 @@ const CONNECTION = {
   offline: { label: "Backend offline", led: "bg-critical", title: "Exhibit backend is not answering" },
   loading: { label: "Connecting…", led: "bg-subtle", title: "Looking for Exhibit backend" },
 };
-
-function ExhibitBrand({ compact = false }) {
-  const size = compact ? 24 : 32;
-  return (
-    <span className={`exhibit-brand${compact ? " exhibit-brand-compact" : ""}`}>
-      <Image src="/exhibit.svg" alt="" width={size} height={size} unoptimized />
-      Exhibit
-    </span>
-  );
-}
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -65,7 +55,7 @@ export default function Sidebar() {
       });
       router.push(`/incidents/${created.id}?autorun=1`);
     } catch {
-      router.push("/");
+      router.push("/incidents");
     } finally {
       setDemoBusy(false);
     }
@@ -96,10 +86,7 @@ export default function Sidebar() {
         </div>
         <nav className="space-y-1.5" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/" || pathname.startsWith("/incidents")
-                : pathname.startsWith(item.href);
+            const active = pathname === item.href || pathname.startsWith(item.href + "/");
             return (
               <Link
                 key={item.href}
@@ -130,7 +117,7 @@ export default function Sidebar() {
         </div>
         <div className="space-y-2">
           <Link
-            href="/?new=1"
+            href="/incidents?new=1"
             onClick={() => setMobileOpen(false)}
             className="ex-btn ex-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
           >

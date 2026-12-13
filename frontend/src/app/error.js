@@ -16,7 +16,7 @@ export default function Error({ error, retry }) {
         <button type="button" onClick={() => retry()} className="ex-btn ex-btn-primary px-4 py-2 rounded-md text-xs font-semibold">
           Try again
         </button>
-        <Link href="/" className="ex-btn px-4 py-2 rounded-md text-xs">
+        <Link href="/incidents" className="ex-btn px-4 py-2 rounded-md text-xs">
           Go to the inbox
         </Link>
       </div>
