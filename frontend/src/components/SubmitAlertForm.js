@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IS_MOCK_MODE, submitAlert } from "@/api";
+import { submitAlert } from "@/api";
 import { ALERT_PRESETS, BOUTIQUE_SERVICES } from "@/lib/constants";
 import { generatedName, validateAlert } from "@/lib/alerts.mjs";
 import { Button, Field, Overlay } from "./Controls";
@@ -67,7 +67,7 @@ export default function SubmitAlertForm({ onCancel, onCreated }) {
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           <header className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-ice font-mono text-xs uppercase tracking-wider">{IS_MOCK_MODE ? "Sample data" : "Manual alert"}</p>
+              <p className="text-ice font-mono text-xs uppercase tracking-wider">Manual alert</p>
               <h2 className="text-xl font-semibold mt-1">Create incident</h2>
             </div>
             <Button aria-label="Close form" className="min-h-11" onClick={onCancel}>✕</Button>
@@ -100,7 +100,7 @@ export default function SubmitAlertForm({ onCancel, onCreated }) {
           <label className="flex gap-3 items-start ex-well rounded-xl p-3 cursor-pointer">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-blue-500" checked={run} onChange={e => setRun(e.target.checked)} />
             <span>Start investigation immediately
-              <span className="block text-xs text-muted">{IS_MOCK_MODE ? "Uses the browser simulator." : "This may use Gemini tokens."} Remediation requires a separate decision.</span>
+              <span className="block text-xs text-muted">This may use Gemini tokens. Remediation requires a separate decision.</span>
             </span>
           </label>
           {error && <p role="alert" className="text-critical">{error}</p>}

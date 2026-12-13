@@ -2,8 +2,8 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "exhibit-demo",
-      "runtimeExecutable": "./demo.sh",
+      "name": "exhibit-dev",
+      "runtimeExecutable": "./a.sh",
       "runtimeArgs": [],
       "port": 3000
     },

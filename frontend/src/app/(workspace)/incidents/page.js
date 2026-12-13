@@ -5,11 +5,9 @@ import { EmptyState, Field, LoadingPanel } from "@/components/Controls";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { IS_MOCK_MODE, injectFault, listIncidents, resetMockData, submitAlert } from "@/api";
-import FaultLab from "@/components/FaultLab";
+import { listIncidents } from "@/api";
 import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
-import { useBackend } from "@/lib/backend";
 import SubmitAlertForm from "@/components/SubmitAlertForm";
 import InvestigationHistory from "@/components/InvestigationHistory";
 import { defaults, useInboxFilters } from "@/components/InboxProvider";
@@ -24,11 +22,9 @@ export default function InboxPage() {
 
 function Inbox() {
   const router = useRouter();
-  const { config } = useBackend();
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [demoError, setDemoError] = useState(null);
   const [filters, update] = useInboxFilters();
   const { queue: filter, query, from, to, service, severity, history } = filters;
   const invalidRange = from && to && from > to;
@@ -38,7 +34,6 @@ function Inbox() {
   const showForm = useSearchParams().get("new") === "1";
   const setShowForm = (open) => router.replace(open ? "/incidents?new=1" : "/incidents", { scroll: false });
   const [showGuide, setShowGuide] = useState(false);
-  const [runningDemo, setRunningDemo] = useState(false);
   const [updated, setUpdated] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -63,7 +58,6 @@ function Inbox() {
   // Keep the list current while an investigation runs, and pick up alerts from Alertmanager.
   const anyRunning = incidents.some((i) => i.status === "investigating");
   useEffect(() => {
-    if (!anyRunning && IS_MOCK_MODE) return undefined;
     const t = setInterval(() => !document.hidden && load(), anyRunning ? 2500 : 5000);
     return () => clearInterval(t);
   }, [anyRunning, load]);
@@ -90,46 +84,6 @@ function Inbox() {
     }
     return [...totals].sort((a, b) => b[1] - a[1]);
   }, [scope]);
-  const canSimulate = IS_MOCK_MODE || config?.data_source === "simulated";
-
-  const handleReset = async () => {
-    clear();
-    resetMockData();
-    setLoading(true);
-    await load();
-  };
-
-  const handleRunLiveDemo = async () => {
-    if (!canSimulate) return;
-    setRunningDemo(true);
-    setDemoError(null);
-    try {
-      if (config?.data_source === "simulated") {
-        await injectFault("S01");
-        const fresh = await listIncidents();
-        setIncidents(fresh);
-        if (fresh[0]) {
-          router.push(`/incidents/${fresh[0].id}?autorun=1`);
-          return;
-        }
-      }
-      const created = await submitAlert({
-        alert_name: "FrontendHighLatency",
-        service: "frontend",
-        metric: "http_request_duration_p95_ms",
-        threshold: "> 250ms for 2m",
-        observed_value: "892ms",
-        severity: "critical",
-        summary: "Storefront pages loading slowly (demo incident)",
-        firing_time: new Date().toISOString(),
-      });
-      router.push(`/incidents/${created.id}?autorun=1`);
-    } catch (err) {
-      setDemoError(err);
-    } finally {
-      setRunningDemo(false);
-    }
-  };
 
   return (
     <div className="ex-route space-y-6">
@@ -140,7 +94,7 @@ function Inbox() {
           </h1>
           <p className="mt-2 flex items-center flex-wrap gap-2 text-xs text-muted">
             <span className={error ? "text-critical" : "text-ice"}>
-              {error ? "Refresh failed" : IS_MOCK_MODE ? "Sample data" : loading ? "Connecting" : "Inbox connected"}
+              {error ? "Refresh failed" : loading ? "Connecting" : "Inbox connected"}
             </span>
             {updated && <span>· {error ? "Last successful sync" : "Updated"} {fmtClock(updated)} UTC</span>}
             <button className="text-ice hover:underline px-1 py-1" disabled={loading} onClick={load}>Refresh</button>
@@ -156,14 +110,6 @@ function Inbox() {
             <AlertIcon className="w-4 h-4" />
             {showForm ? "Close form" : "Submit Alert"}
           </button>
-          {canSimulate && <button
-            type="button"
-            disabled={runningDemo}
-            onClick={handleRunLiveDemo}
-            className="ex-btn px-2 sm:px-3.5 min-h-11 rounded-lg text-xs font-semibold"
-          >
-            {runningDemo ? "Launching…" : <span>▶ Simulate<span className="hidden sm:inline"> Incident</span></span>}
-          </button>}
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
@@ -175,7 +121,6 @@ function Inbox() {
         </div>
       </div>
 
-      <ErrorNotice error={demoError} onRetry={handleRunLiveDemo} />
       {showGuide && (
         <section aria-label="How Exhibit works" className="ex-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
@@ -247,12 +192,6 @@ function Inbox() {
         </section>
       )}
 
-      {config?.data_source === "simulated" && (
-        <details className="ex-panel rounded-xl px-4">
-          <summary className="cursor-pointer py-3 text-sm text-ice">Simulator controls and telemetry sources</summary>
-          <FaultLab onAlert={load} />
-        </details>
-      )}
       {showForm && (
         <SubmitAlertForm
           onCancel={() => setShowForm(false)}
@@ -324,11 +263,6 @@ function Inbox() {
             placeholder="Search cases, causes or reviewers"
             className="flex-1 min-w-0 w-full"
           />
-          {IS_MOCK_MODE && (
-            <button type="button" onClick={handleReset} className="ex-btn px-2 sm:px-3 min-h-10 rounded-md text-xs shrink-0" aria-label="Reset sample data" title="Restore the sample case files">
-              <span>Reset<span className="hidden sm:inline"> sample data</span></span>
-            </button>
-          )}
         </div>
       </div>
 

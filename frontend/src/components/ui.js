@@ -1,7 +1,5 @@
 "use client";
 
-import { IS_MOCK_MODE } from "@/api";
-
 export const STATUS_STYLE = {
   new: { led: "bg-accent", badge: "bg-accent/10 border-accent/30 text-ice", label: "New" },
   investigating: { led: "bg-warning motion-safe:animate-pulse", badge: "bg-warning/10 border-warning/30 text-warning", label: "Investigating" },
@@ -58,10 +56,6 @@ export function ErrorNotice({ error, onRetry, className = "" }) {
       )}
     </div>
   );
-}
-
-export function SampleDataNotice({ children }) {
-  return IS_MOCK_MODE ? <Notice>{children}</Notice> : null;
 }
 
 export function Notice({ children }) {

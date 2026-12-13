@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { IS_MOCK_MODE, whoAmI } from "@/api";
+import { whoAmI } from "@/api";
 import { getReviewerToken, setReviewer } from "@/lib/reviewer";
 import { Overlay } from "./Controls";
 
@@ -11,7 +11,7 @@ export default function ReviewerSignIn({ backend, connection, onDismiss }) {
   const [error, setError] = useState("");
   const form = useRef(null);
   const available = status === "online" && config?.reviewers_configured;
-  const signedIn = !IS_MOCK_MODE && !!getReviewerToken();
+  const signedIn = !!getReviewerToken();
 
   async function signIn(event) {
     event.preventDefault();
@@ -30,7 +30,7 @@ export default function ReviewerSignIn({ backend, connection, onDismiss }) {
     }
   }
 
-  const access = IS_MOCK_MODE ? "Demo reviewer" :
+  const access =
     status !== "online" ? "Access unconfirmed" :
     !available ? "Reviewer access disabled" :
     unverified ? "Session unverified" :
@@ -47,21 +47,19 @@ export default function ReviewerSignIn({ backend, connection, onDismiss }) {
           <h3 className="flex items-center gap-2 font-medium text-foreground">
             <span className={`ex-led ${connection.led}`} />{connection.label}
           </h3>
-          <p>{IS_MOCK_MODE ? "This workspace uses built-in incidents. Reviews and actions are simulated in this browser." :
-            status === "online" ? connection.title + ". This checks the configuration endpoint only. Telemetry and model availability are separate." :
+          <p>{status === "online" ? connection.title + ". This checks the configuration endpoint only. Telemetry and model availability are separate." :
             "Waiting for the configuration endpoint. Exhibit checks again every 10 seconds."}</p>
         </section>
         <section className="space-y-2" role="status">
           <p className="font-mono text-xs uppercase tracking-wider text-ice">Reviewer</p>
           <h3 className="text-lg font-semibold text-foreground">{access}</h3>
-          <p>{IS_MOCK_MODE ? "Try reviewing a diagnosis, previewing a dry run or approving and blocking a sample action. No token is needed." :
-            reviewer ? "You can review diagnoses and request dry runs, approvals or blocks when the case allows. Decisions are recorded under your name." :
+          <p>{reviewer ? "You can review diagnoses and request dry runs, approvals or blocks when the case allows. Decisions are recorded under your name." :
             "Diagnosis reviews, dry runs, approvals and blocks require a verified reviewer."}</p>
-          {!IS_MOCK_MODE && status === "online" && !available && <p>The backend has no reviewers configured.</p>}
+          {status === "online" && !available && <p>The backend has no reviewers configured.</p>}
         </section>
         {signedIn ? (
           <button className="ex-btn min-h-11 px-4 rounded-lg" onClick={() => setReviewer(null)}>Sign out</button>
-        ) : !IS_MOCK_MODE && available && (
+        ) : available && (
           <form ref={form} onSubmit={signIn} className="space-y-3 border-t border-line pt-4">
             <label className="block">Reviewer token
               <input name="token" type="password" autoComplete="off" className="ex-well mt-2 w-full rounded-lg p-3 text-base" />
