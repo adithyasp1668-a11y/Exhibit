@@ -1,5 +1,29 @@
 # Development status
 
+## 2026-12-13 recheck through phase 7
+
+Reviewed main at 9cd8796 against the original phase definitions. See the [acceptance record](REQUIREMENTS_MATRIX.md#phase-07-recheck). The roadmap checkboxes include historical work.
+
+| Step | Current evidence and remaining scope |
+|---|---|
+| 0 | Historical Windows setup, screenshots and [Gemini observations](LIVE_CHECK.md) are documented. Local backend and simulator checks repeated below. |
+| 1 | Brand assets, layout, shared controls and reduced motion rules remain in frontend/src. Prior browser checks are historical. |
+| 2 | Absent in this checkout. Commit ae2510b removed the landing components including the network, replay, review and benchmark. [Home](../frontend/src/app/page.js) redirects to the inbox. Direct access remains. |
+| 3 | Workspace, reviewer status, filters, history, alert form and shortcuts remain. The [inbox](../frontend/src/app/(workspace)/incidents/page.js) counts incident workload. Live service health in 3.3 is unverified. |
+| 4 | [Incident detail](../frontend/src/app/(workspace)/incidents/[id]/page.js) connects activity, topology, findings, uncertainty, timeline and stream recovery. Local tests cover logic. No new live browser run. |
+| 5 | Viewer and citation checks present. [Evidence tests](../frontend/src/lib/evidence.test.mjs) explicitly accept a reversed claim without warning. [Proof linking](../backend/app/proof_linker.py) checks ID membership. Reviewed factual support remains open. |
+| 6 | Partial. Distinct cases persist. [Start](../backend/app/cases.py#L166) reads then writes separately. Simultaneous starts on the same case are unverified. [Context accounting](../backend/app/orchestrator.py#L251) checks before fetching and adds the result at line 276, allowing overshoot. |
+| 7 | Partial. All [12 scenarios](../faults/scenarios) inject and clear in process. Eight include unrelated changes. FaultLab.js was removed in ae2510b. Blind reveal and dedicated held-out, healthy, conflicting and incomplete variants remain open. Simulator cleanup checks active flags only. |
+
+Checks from the repository root on this revision
+
+- `backend/.venv/bin/python -m pytest -q backend/tests --tb=short` passed 103 with six warnings after allowing the local simulator to bind a port.
+- `node --test frontend/src/lib/*.test.mjs` passed 33. `npm --prefix frontend run lint` passed.
+- `backend/.venv/bin/python frontend/tests/case_isolation.py` passed 12 distinct concurrent cases and sequential duplicate rejection.
+- `backend/.venv/bin/python frontend/tests/scenario_check.py` passed S01–S12, reset and invalid ID handling.
+
+No new Gemini calls, cluster operations, browser checks or paired trials. No new roadmap checkboxes marked.
+
 2026-12-13 · Local demo available. See [current setup and limits](LOCAL_DEMO.md). The entries below include historical features removed from the current branch. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).

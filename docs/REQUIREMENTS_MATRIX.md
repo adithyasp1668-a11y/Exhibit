@@ -1,5 +1,18 @@
 # Requirements and verification
 
+## Phase 0–7 recheck
+
+2026-12-13 · main 9cd8796 · [Per-phase evidence and commands](DEVELOPMENT_STATUS.md#2026-12-13-recheck-through-phase-7). Original scope remains incomplete. Phase 2 was removed, 3.3 measures incident workload, and phases 5–7 retain open checks. Phase 4 is implemented locally. The table below this recheck retains historical verification notes.
+
+| Team target | Evidence and verdict |
+|---|---|
+| Top-1 ≥90%, top-3 ≥95% | Unmeasured across repeated standard cases. [S01](LIVE_CHECK.md) had a correct first choice with full data and a miss without Jaeger. |
+| Citation coverage ≥95%, human-reviewed semantic support ≥90% | Neither aggregate is established. Seven opened exhibits on one case do not measure the share of supported claims. The negation example in [evidence tests](../frontend/src/lib/evidence.test.mjs) needs review. |
+| Median ≤10 s, mean ≤10,000 tokens, mean estimated cost ≤$0.01 | [Phase 5.3](DEVELOPMENT_STATUS.md#phase-53--exhibit-v053-copilot) recorded 12.2 s, 9,399 tokens and $0.005532 for one simulated S01 with real Gemini. No qualifying aggregate. |
+| Zero unauthorized changes, zero invalid displayed references, all failure checks pass | Local suites passed. Cluster permissions, complete display coverage and the full failure matrix remain unverified. |
+
+## Requirement history
+
 [Official PS 02](https://www.codered26.xyz/tracks/track-1/problems/ps-2) · Record the run, commit and evidence link when verifying. Checks include team-selected extensions. Suggested coverage is illustrative.
 
 | Area | Phases | Acceptance evidence | Status |
