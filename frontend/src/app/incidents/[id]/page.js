@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingPanel, Overlay } from "@/components/Controls";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -67,7 +69,7 @@ export default function InvestigationPage() {
   const [exhibitError, setExhibitError] = useState(null);
 
   const stopStreamRef = useRef(null);
-  const viewerRef = useRef(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const exhibitReq = useRef(0);
 
   const letters = useMemo(() => exhibitLetters(incident), [incident]);
@@ -76,8 +78,10 @@ export default function InvestigationPage() {
     const req = ++exhibitReq.current;
     setSelectedExhibitId(exId);
     setExhibitError(null);
+    setExhibit(null);
     if (!exId) {
-      setExhibit(null);
+      setExhibitLoading(false);
+      setDrawerOpen(false);
       return;
     }
     setExhibitLoading(true);
@@ -97,11 +101,7 @@ export default function InvestigationPage() {
   const selectExhibit = useCallback(
     (exId) => {
       loadExhibit(exId);
-      // On narrow screens the viewer sits below the content: bring it into view.
-      if (exId && viewerRef.current && !window.matchMedia("(min-width: 1024px)").matches) {
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        viewerRef.current.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-      }
+      if (exId && !window.matchMedia("(min-width: 1024px)").matches) setDrawerOpen(true);
     },
     [loadExhibit]
   );
@@ -220,9 +220,7 @@ export default function InvestigationPage() {
 
   if (loading && !incident) {
     return (
-      <div className="ex-panel rounded-xl p-8 text-center text-xs font-mono text-muted" aria-busy="true">
-        Loading case file {id}…
-      </div>
+      <LoadingPanel>Loading case file {id}…</LoadingPanel>
     );
   }
 
@@ -242,6 +240,19 @@ export default function InvestigationPage() {
   const busy = streaming || starting || incident.status === "investigating";
   const hasDiagnosis = incident.causes?.length > 0;
   const runLabel = busy ? "Investigating…" : hasDiagnosis ? "Rerun investigation" : "Start investigation";
+
+  const viewer = (
+    <ExhibitViewer
+      exhibit={exhibit}
+      letter={letters.get(selectedExhibitId)}
+      loading={exhibitLoading}
+      error={exhibitError}
+      onClose={selectedExhibitId ? () => loadExhibit(null) : undefined}
+      letters={letters}
+      selectedId={selectedExhibitId}
+      onSelect={selectExhibit}
+    />
+  );
 
   const log = (
     <InvestigationLog
@@ -494,18 +505,15 @@ export default function InvestigationPage() {
           />
         </div>
 
-        <aside ref={viewerRef} className="lg:col-span-5 lg:sticky lg:top-20 scroll-mt-20" aria-label="Exhibit viewer">
-          <ExhibitViewer
-            exhibit={exhibit}
-            letter={letters.get(selectedExhibitId)}
-            loading={exhibitLoading}
-            error={exhibitError}
-            onClose={selectedExhibitId ? () => loadExhibit(null) : undefined}
-            letters={letters}
-            selectedId={selectedExhibitId}
-            onSelect={selectExhibit}
-          />
-        </aside>
+        {drawerOpen ? (
+          <Overlay drawer label="Case evidence" onDismiss={() => loadExhibit(null)}>
+            {viewer}
+          </Overlay>
+        ) : (
+          <aside className="hidden lg:block lg:col-span-5 lg:sticky lg:top-20" aria-label="Exhibit viewer">
+            {viewer}
+          </aside>
+        )}
       </div>
     </div>
   );

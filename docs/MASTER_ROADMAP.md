@@ -14,7 +14,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 
 - [x] 1.1 · Brand identity, wordmark, favicon and typefaces.
 - [x] 1.2 · Shared colors, spacing, layout and typography scale.
-- [ ] 1.3 · Responsive components and accessible states.
+- [x] 1.3 · Responsive components and accessible states.
 - [ ] 1.4 · Motion and reduced-motion rules.
 - [ ] 2 · Landing page with interactive service network, investigation preview, evidence, approval, sourced benchmarks and direct launch.
 - [ ] 3 · App shell, environment and reviewer identity, search, shortcuts, overview, health, filters, history and alert form.

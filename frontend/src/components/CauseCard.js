@@ -1,5 +1,7 @@
 "use client";
 
+import { Confidence } from "@/components/Controls";
+
 import ExhibitTag from "@/components/ExhibitTag";
 import { HypothesisIcon, SupportedIcon } from "@/components/Icons";
 
@@ -13,9 +15,6 @@ const CAUSE_LABEL = {
 };
 
 export default function CauseCard({ cause, letters, selectedExhibitId, onSelectExhibit, corrected }) {
-  const confidencePct = Math.round((cause.confidence || 0) * 100);
-  const barColor =
-    confidencePct >= 75 ? "bg-positive" : confidencePct >= 45 ? "bg-warning" : "bg-subtle";
   const claims = cause.claims || [];
   // The backend proof linker verifies citations; the UI never shows an uncited claim as supported.
   const isSupported = (claim) => claim.status === "supported" && claim.exhibits?.length > 0;
@@ -51,21 +50,7 @@ export default function CauseCard({ cause, letters, selectedExhibitId, onSelectE
           </div>
         </div>
 
-        <div className="min-w-[120px] text-right">
-          <div className="text-caption font-mono text-muted mb-1">
-            Confidence <strong className="text-foreground">{confidencePct}%</strong>
-          </div>
-          <div
-            className="ex-well h-2.5 w-28 ml-auto rounded-sm p-[2px]"
-            role="meter"
-            aria-valuenow={confidencePct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Confidence"
-          >
-            <div className={`h-full rounded-[1px] ${barColor}`} style={{ width: `${confidencePct}%` }} />
-          </div>
-        </div>
+        <Confidence value={cause.confidence} />
       </div>
 
       <div className="space-y-2 pt-1 border-t border-line">

@@ -28,3 +28,11 @@ Use the Tailwind theme in [globals.css](../frontend/src/app/globals.css) for sha
 Sample production checks at widths 390, 992 and 1440 px covered the inbox, expanded alert form, INC-2026-041 and evaluation. No page-level horizontal overflow observed. Desktop references show the [inbox](brand/inbox-system.jpg) and [evaluation](brand/evaluation-system.jpg).
 
 Specialized chart and evidence colors still include local values. Component accessibility checks remain for 1.3. Address inbox density, diagnosis placement and percentage scales in phases 3, 4 and 9 respectively.
+
+## Phase 1.3 controls
+
+[Controls.js](../frontend/src/components/Controls.js) provides Button, Field (input or native select), Panel, EmptyState, LoadingPanel, Feedback, Overlay, Hint and Confidence. Use explicit labels for fields. Buttons default to non-submitting. Reserve alert announcements for errors. Existing status and severity badges remain in ui.js. Confidence uses blue to keep model estimates distinct from human confirmation.
+
+Mount Overlay only when open, with an accessible label and visible close button. Narrow screens open evidence on explicit selection. Desktop keeps an inline viewer. See [phone evidence](brand/mobile-evidence.jpg) and [report](brand/report-phone.jpg).
+
+Production build and lint passed. At 390 × 844, checked mobile alert form opening and cancellation, empty search recovery, confidence help, MET-3 to TRACE-2 switching and Escape focus return for evidence and report. At 1440 × 900, verified inline evidence. No live submission, clipboard write, assistive technology audit or forced error testing in this pass.

@@ -1,6 +1,7 @@
 "use client";
 
 import { MetricChart } from "@/components/charts";
+import { Feedback, LoadingPanel } from "@/components/Controls";
 import ExhibitTag from "@/components/ExhibitTag";
 import {
   ChangeIcon,
@@ -99,15 +100,11 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
       </div>
 
       {loading && (
-        <div className="ex-well rounded-lg p-6 text-xs font-mono text-muted">
-          Fetching exhibit…
-        </div>
+        <LoadingPanel>Fetching exhibit…</LoadingPanel>
       )}
 
       {error && (
-        <div className="ex-well rounded-lg p-4 text-xs font-mono text-[#f87171] border border-[#7f1d1d]">
-          {error}
-        </div>
+        <Feedback error>{error}</Feedback>
       )}
 
       {!loading && !error && exhibit && (

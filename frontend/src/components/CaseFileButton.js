@@ -1,5 +1,7 @@
 "use client";
 
+import { Button, Feedback, Overlay } from "@/components/Controls";
+
 import { useState } from "react";
 import { getExhibit } from "@/api";
 import { CloseIcon } from "@/components/Icons";
@@ -61,7 +63,7 @@ export default function CaseFileButton({ incident, letters }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [showPostmortem, setShowPostmortem] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
 
   const downloadJson = async () => {
     setBusy(true);
@@ -105,10 +107,9 @@ export default function CaseFileButton({ incident, letters }) {
   const copyMarkdown = async () => {
     try {
       await navigator.clipboard.writeText(md);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setCopyStatus("Markdown copied.");
     } catch {
-      // ignore clipboard errors
+      setCopyStatus("Clipboard unavailable. Select the report text to copy it.");
     }
   };
 
@@ -119,7 +120,7 @@ export default function CaseFileButton({ incident, letters }) {
       <span className="inline-flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => setShowPostmortem(true)}
+          aria-haspopup="dialog" onClick={() => { setCopyStatus(""); setShowPostmortem(true); }}
           disabled={disabled}
           className="ex-btn px-3 py-1.5 rounded-md text-xs font-semibold"
           title={disabled ? "Available once there is a diagnosis" : "Preview and export Markdown postmortem"}
@@ -139,11 +140,8 @@ export default function CaseFileButton({ incident, letters }) {
       </span>
 
       {showPostmortem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
-          <div
-            role="dialog"
-            aria-label="Postmortem report"
-            className="ex-panel rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col p-5 space-y-4"
+        <Overlay label="Postmortem report" onDismiss={() => setShowPostmortem(false)}>
+          <div className="ex-panel rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -168,16 +166,13 @@ export default function CaseFileButton({ incident, letters }) {
               {md}
             </pre>
 
-            <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={copyMarkdown} className="ex-btn px-3.5 py-1.5 rounded-md text-xs font-semibold">
-                {copied ? "Copied!" : "Copy Markdown"}
-              </button>
-              <button type="button" onClick={downloadMarkdown} className="ex-btn ex-btn-primary px-3.5 py-1.5 rounded-md text-xs font-semibold">
-                Download .md
-              </button>
+            <Feedback>{copyStatus}</Feedback>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button onClick={copyMarkdown}>Copy Markdown</Button>
+              <Button tone="primary" onClick={downloadMarkdown}>Download .md</Button>
             </div>
           </div>
-        </div>
+        </Overlay>
       )}
     </>
   );

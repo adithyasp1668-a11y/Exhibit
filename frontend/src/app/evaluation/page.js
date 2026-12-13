@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingPanel } from "@/components/Controls";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLatestEvaluation } from "@/api";
 import { ComparisonBar } from "@/components/charts";
@@ -58,9 +60,7 @@ export default function EvaluationPage() {
 
   if (loading && !data) {
     return (
-      <div className="ex-panel rounded-xl p-8 text-center text-xs font-mono text-muted" aria-busy="true">
-        Loading evaluation results…
-      </div>
+      <LoadingPanel>Loading evaluation results…</LoadingPanel>
     );
   }
 

@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 1.2 [visual foundations](DESIGN_SYSTEM.md) complete. Lint, production build and sample layout checks passed. Next is Phase 1.3, reusable components and accessible states. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 1.3 [shared controls](DESIGN_SYSTEM.md) complete. Next is Phase 1.4, motion and reduced motion. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 Windows backend suite initially passed 98 of 101 tests. Explicit SQLite connection closure fixed two locked-file failures. An empty simulator URL in the cluster-mode test prevents dotenv reloading the local simulator setting. All 101 passed on rerun.
 
@@ -36,6 +36,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.0.5-gemini | Verified default model and recorded full and degraded investigations |
 | exhibit-v0.1.1-brand | Exhibit symbol, wordmark, browser icons, Geist typography and responsive header |
 | exhibit-v0.1.2-visual-system | Shared theme, responsive spacing, status colors and desktop previews |
+| exhibit-v0.1.3-controls | Shared controls, evidence drawer and keyboard-friendly postmortem |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 

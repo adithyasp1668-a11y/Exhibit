@@ -1,5 +1,7 @@
 "use client";
 
+import { Button, EmptyState, Field, LoadingPanel } from "@/components/Controls";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -54,7 +56,6 @@ function SubmitAlertForm({ onCancel, onCreated }) {
     }
   };
 
-  const field = "ex-well w-full px-3 py-2 rounded text-xs text-foreground font-mono";
   const label = "block text-caption font-mono text-muted mb-1";
 
   return (
@@ -90,14 +91,14 @@ function SubmitAlertForm({ onCancel, onCreated }) {
           <label htmlFor="f-service" className={label}>
             Service / Product Name
           </label>
-          <input
+          <Field
             id="f-service"
             list="known-services"
             required
             value={form.service}
             onChange={(e) => set({ service: e.target.value })}
             placeholder="e.g. my-api-gateway, checkoutservice"
-            className={field}
+            className="font-mono"
           />
           <datalist id="known-services">
             {BOUTIQUE_SERVICES.map((svc) => (
@@ -109,46 +110,46 @@ function SubmitAlertForm({ onCancel, onCreated }) {
           <label htmlFor="f-name" className={label}>
             Alert name
           </label>
-          <input id="f-name" required value={form.alert_name} onChange={(e) => set({ alert_name: e.target.value })} className={field} />
+          <Field id="f-name" required value={form.alert_name} onChange={(e) => set({ alert_name: e.target.value })} className="font-mono" />
         </div>
         <div>
           <label htmlFor="f-severity" className={label}>
             Severity
           </label>
-          <select id="f-severity" value={form.severity} onChange={(e) => set({ severity: e.target.value })} className={field}>
+          <Field as="select" id="f-severity" value={form.severity} onChange={(e) => set({ severity: e.target.value })} className="font-mono">
             <option value="critical">critical</option>
             <option value="high">high</option>
             <option value="warning">warning</option>
-          </select>
+          </Field>
         </div>
         <div>
           <label htmlFor="f-metric" className={label}>
             Metric
           </label>
-          <input id="f-metric" required value={form.metric} onChange={(e) => set({ metric: e.target.value })} className={field} />
+          <Field id="f-metric" required value={form.metric} onChange={(e) => set({ metric: e.target.value })} className="font-mono" />
         </div>
         <div>
           <label htmlFor="f-threshold" className={label}>
             Threshold
           </label>
-          <input id="f-threshold" required value={form.threshold} onChange={(e) => set({ threshold: e.target.value })} className={field} />
+          <Field id="f-threshold" required value={form.threshold} onChange={(e) => set({ threshold: e.target.value })} className="font-mono" />
         </div>
         <div>
           <label htmlFor="f-observed" className={label}>
             Observed value
           </label>
-          <input id="f-observed" value={form.observed_value} onChange={(e) => set({ observed_value: e.target.value })} className={field} />
+          <Field id="f-observed" value={form.observed_value} onChange={(e) => set({ observed_value: e.target.value })} className="font-mono" />
         </div>
         <div className="sm:col-span-3">
           <label htmlFor="f-summary" className={label}>
             Summary (optional)
           </label>
-          <input
+          <Field
             id="f-summary"
             value={form.summary}
             onChange={(e) => set({ summary: e.target.value })}
             placeholder="What the alert looks like from the outside, e.g. Product pages load slowly"
-            className={`${field} font-sans`}
+            className="font-sans"
           />
         </div>
       </div>
@@ -156,12 +157,10 @@ function SubmitAlertForm({ onCancel, onCreated }) {
       <ErrorNotice error={error} />
 
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="ex-btn px-3.5 py-1.5 rounded-md text-xs">
-          Cancel
-        </button>
-        <button type="submit" disabled={submitting} className="ex-btn ex-btn-emerald px-4 py-1.5 rounded-md text-xs font-semibold">
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" tone="confirm" busy={submitting}>
           {submitting ? "Creating incident…" : "Create incident"}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -391,13 +390,13 @@ export default function InboxPage() {
           <label htmlFor="inbox-search" className="sr-only">
             Search incidents
           </label>
-          <input
+          <Field
             id="inbox-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by service, alert or ID"
-            className="ex-well w-full lg:w-64 px-3 py-1.5 rounded-md text-xs text-foreground"
+            className="lg:w-64"
           />
           {IS_MOCK_MODE && (
             <button type="button" onClick={handleReset} className="ex-btn px-3 py-1.5 rounded-md text-xs shrink-0" title="Restore the sample case files">
@@ -410,19 +409,12 @@ export default function InboxPage() {
       <ErrorNotice error={error} onRetry={load} />
 
       {loading ? (
-        <div className="ex-panel rounded-xl p-8 text-center text-xs font-mono text-muted" aria-busy="true">
-          Loading incidents…
-        </div>
+        <LoadingPanel>Loading incidents…</LoadingPanel>
       ) : error && !incidents.length ? null : filtered.length === 0 ? (
-        <div className="ex-panel rounded-xl p-8 text-center space-y-3">
-          <p className="text-sm text-foreground">
-            {incidents.length ? "No incidents match this view." : "No incidents yet."}
-          </p>
-          <p className="text-xs text-muted">
-            {incidents.length
-              ? "Clear the search or pick another status."
-              : "Alerts from Alertmanager appear here. You can also submit one yourself."}
-          </p>
+        <EmptyState
+          title={incidents.length ? "No incidents match this view." : "No incidents yet."}
+          hint={incidents.length ? "Clear the search or pick another status." : "Submit an alert or wait for Alertmanager."}
+        >
           {incidents.length ? (
             <button
               type="button"
@@ -439,7 +431,7 @@ export default function InboxPage() {
               Submit alert
             </button>
           )}
-        </div>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {filtered.map((inc) => {
