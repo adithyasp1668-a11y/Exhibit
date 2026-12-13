@@ -1,6 +1,8 @@
 # Development status
 
-2026-12-13 · Phase 2.2 interactive network complete. Next is Phase 2.3, animated sample investigation. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 2.3 sample investigation complete. Next is Phase 2.4, evidence inspection and human approval. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+
+At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
 The [desktop network](brand/network.jpg) and [mobile network](brand/network-phone.jpg) display four spans from seeded TRACE-2. The schematic replay slows short calls for readability. Durations are sample values. Hover or focus to inspect, select to pin, or stop playback to retain the active service. Checked production build, lint, mouse, keyboard, stop, full playback and narrow layouts. No live cluster or model requests.
 
@@ -46,6 +48,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.1.4-motion | Page and overlay entrances, confidence bars and reduced-motion rules |
 | exhibit-v0.2.1-landing | Landing hero, shared branding and workspace routes |
 | exhibit-v0.2.2-network | Interactive sample spans and trace replay |
+| exhibit-v0.2.3-walkthrough | Six-stage investigation walkthrough and review handoff |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 

@@ -1,0 +1,110 @@
+.replay {
+  border-top: 1px solid var(--color-line);
+  padding: clamp(1rem, 2.6vw, 2rem);
+  color: var(--color-muted);
+  font-size: .875rem;
+  scroll-margin-top: 1rem;
+}
+.replay header, .replay footer, .row, .rank > div:first-child, .plot figcaption, .plot div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .8rem;
+}
+.replay h3, .replay h4, .replay strong { color: var(--color-foreground); font-weight: 580; }
+.replay h3 { font-size: clamp(1.2rem, 2vw, 1.6rem); }
+.replay header p { margin-top: .2rem; font-size: .8rem; }
+.replay button { cursor: pointer; min-height: 44px; }
+.replay button:disabled { opacity: .45; cursor: default; }
+.play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  background: #153260;
+  border: 1px solid #315993;
+  color: #cee5ff;
+  border-radius: .6rem;
+  min-width: 6.5rem;
+}
+.play:hover { background: #194079; }
+.steps {
+  margin-block: 1.6rem 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: .5rem;
+}
+.steps button {
+  border-top: 2px solid var(--color-edge);
+  text-align: left;
+  padding-inline: .6rem;
+  font-weight: 520;
+}
+.steps span, .replay code, .plot div {
+  font: 500 .76rem/1.5 var(--font-geist-mono), monospace;
+}
+.steps span { margin-right: .5em; }
+.steps button[data-past=true] { border-color: #345b98; }
+.steps button:hover, .steps button[aria-current] {
+  color: #e5f3ff;
+  border-color: var(--color-ice);
+  background: linear-gradient(#397dff24, transparent);
+}
+.steps button[aria-current] span, .replay code, .replay footer button:enabled { color: #86bcff; }
+.scene {
+  display: grid;
+  grid-template-columns: .9fr 1.1fr;
+  align-items: center;
+  gap: clamp(1rem, 5vw, 5rem);
+  min-height: 17rem;
+}
+.scene h4 { font-size: clamp(1.4rem, 2.4vw, 2rem); letter-spacing: -.04em; line-height: 1.12; margin: .8rem 0; }
+.scene p { line-height: 1.65; }
+.scene > div { min-width: 0; }
+.evidence {
+  border: 1px solid var(--color-line);
+  background: var(--color-background);
+  border-radius: 14px;
+  padding: clamp(1rem, 2vw, 1.6rem);
+  display: grid;
+  align-content: center;
+  min-height: 16rem;
+  gap: .8rem;
+  overflow-wrap: anywhere;
+}
+.alert { color: var(--color-critical); font-family: var(--font-geist-mono), monospace; }
+.scene .value { font-size: 3rem; font-weight: 550; color: white; line-height: 1.25; letter-spacing: -.05em; }
+.plot svg { width: 100%; height: 6rem; margin-block: .6rem; }
+.plot figcaption, .row { flex-wrap: wrap; gap: .25rem; }
+.record p { margin-top: .2rem; color: var(--color-copy); }
+.rank { font-size: .81rem; color: var(--color-copy); }
+.rank strong { flex: none; white-space: nowrap; }
+.rank > div:last-child { margin-top: .4rem; height: 4px; background: var(--color-line); }
+.rank span { display: block; height: 100%; background: var(--color-ice); }
+.verdict { color: var(--color-foreground); font-size: 1.2rem; }
+.evidence a { justify-self: start; }
+.replay footer { margin-top: 1.25rem; padding-top: .7rem; border-top: 1px solid var(--color-line); }
+.replay footer button { min-width: 5rem; }
+.replay footer span { font-size: .78rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .scene { animation: reveal 250ms ease-out; }
+  .plot svg { animation: draw 700ms ease-out; }
+}
+@keyframes reveal { from { opacity: .25; transform: translateY(5px); } }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@media (max-width: 850px) {
+  .steps { grid-template-columns: repeat(3, 1fr); }
+  .scene { grid-template-columns: 1fr; }
+  .scene > div:first-child { min-height: 10rem; }
+  .scene h4 { margin-block: .5rem; }
+}
+@media (max-width: 540px) {
+  .replay { font-size: .8rem; }
+  .steps { margin-block: 1rem; gap: .3rem; }
+  .steps button { font-size: .74rem; padding-inline: .15rem; }
+  .steps span { display: block; font-size: .64rem; }
+  .play { min-width: 5.4rem; }
+  .replay footer button { min-width: 0; }
+  .replay footer { gap: .25rem; }
+  .evidence { min-height: 17rem; }
+}

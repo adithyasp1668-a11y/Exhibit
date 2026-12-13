@@ -2,7 +2,8 @@ import Link from "next/link";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import EvidenceStack from "@/components/EvidenceStack";
 import ServiceNetwork from "@/components/ServiceNetwork";
-import { SEED_EXHIBITS } from "@/mock/seed";
+import InvestigationReplay from "@/components/InvestigationReplay";
+import { SEED_EXHIBITS, SEED_INCIDENTS } from "@/mock/seed";
 import styles from "./landing.module.css";
 
 function Arrow({ external = false }) {
@@ -20,7 +21,7 @@ function Navigation() {
       <nav aria-label="Main" className={styles.nav}>
         <Link href="/"><ExhibitBrand /></Link>
         <div className={styles.links}>
-          <a href="#sample">Sample case</a>
+          <a href="#walkthrough">Walkthrough</a>
           <Link href="/evaluation">Benchmark</Link>
           <a href="https://github.com/arnavpaniya/Exhibit" target="_blank" rel="noopener noreferrer">
             GitHub <Arrow external />
@@ -33,21 +34,24 @@ function Navigation() {
 }
 
 function SampleCase({ mock }) {
+  const incident = SEED_INCIDENTS.find(item => item.id === "INC-2026-041");
+  const trace = SEED_EXHIBITS["TRACE-2"];
+  const catalog = trace.spans.find(span => span.service === "productcatalogservice");
   return (
     <section id="sample" aria-labelledby="case-heading" className={styles.sample}>
       <div className={styles.sampleTitle}>
-        <h2 id="case-heading">Sample case <span>INC-2026-041</span></h2>
-        {mock && <Link href="/incidents/INC-2026-041">Inspect case <Arrow /></Link>}
+        <h2 id="case-heading">Sample case <span>{incident.id}</span></h2>
+        {mock && <Link href={`/incidents/${incident.id}`}>Inspect case <Arrow /></Link>}
       </div>
       <div className={styles.readout}>
         <div>
           <p><i className={styles.red} />Frontend alert</p>
-          <strong>892 <small>ms</small></strong>
+          <strong>{parseInt(incident.observed_value, 10)} <small>ms</small></strong>
           <span>p95 latency · 250 ms threshold</span>
         </div>
         <div>
           <p><i />Trace evidence</p>
-          <strong>844 <small>ms</small></strong>
+          <strong>{catalog.duration_ms} <small>ms</small></strong>
           <span>Time spent in GetProduct</span>
         </div>
         <div>
@@ -56,6 +60,14 @@ function SampleCase({ mock }) {
           <span>Network delay · Awaiting review</span>
         </div>
       </div>
+      <InvestigationReplay
+        incident={incident}
+        trace={trace}
+        metric={SEED_EXHIBITS["MET-3"]}
+        log={SEED_EXHIBITS["LOG-17"]}
+        event={SEED_EXHIBITS["EVT-1"]}
+        mock={mock}
+      />
     </section>
   );
 }
