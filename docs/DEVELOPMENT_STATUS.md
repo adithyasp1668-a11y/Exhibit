@@ -156,3 +156,7 @@ Real API case INC-20261213-BDFEBB, simulated telemetry, no browser interception.
 ## exhibit-v0.6.0-isolation
 
 44 investigation tests passed, including tool limits, malformed output repair, fallback, source confidence caps, interrupted runs and partial evidence. frontend/tests/case_isolation.py ran 12 distinct case starts with four threads and checked unique exhibit IDs, services, audit records and sequential duplicate rejection across SQLite reopen. This does not establish atomic simultaneous starts for one case. The service reads and writes separately. Token accounting checks the budget before adding each result and can exceed it by the last result. Backend owner follow-up remains open.
+
+## exhibit-v0.7.0-scenarios
+
+frontend/tests/scenario_check.py passed S01–S12 against the simulator in process. Each injected service matched its definition and active flags cleared. Labels, annotations and firing timestamps excluded the scenario ID and answer fields. Simulator fingerprints still contain scenario IDs and must stay out of prompts. Clearing ends faults, retaining history. This test does not demonstrate independent recovery, cluster cleanup or blind model accuracy. No removed simulator UI restored.
