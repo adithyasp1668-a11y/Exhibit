@@ -267,7 +267,7 @@ function Inbox() {
       <div className="space-y-3">
         <div className="flex items-center flex-wrap gap-2">
           {["Inbox", "History"].map((name, i) => (
-            <button key={name} aria-pressed={history === Boolean(i)} onClick={() => update({ history: Boolean(i) })}
+            <button key={name} id={i ? "history-view" : "inbox-view"} aria-pressed={history === Boolean(i)} onClick={() => update({ history: Boolean(i) })}
               className="ex-btn min-h-10 px-3 text-sm rounded-lg aria-pressed:bg-accent/15 aria-pressed:text-ice aria-pressed:border-accent">{name}</button>
           ))}
           <button className="ex-btn min-h-10 rounded-lg px-3 text-sm" aria-expanded={expanded}
@@ -312,6 +312,12 @@ function Inbox() {
           </label>
           <Field
             id="inbox-search"
+            onKeyDown={event => {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                document.getElementById(history ? "history-view" : "inbox-view")?.focus();
+              }
+            }}
             type="search"
             value={query}
             onChange={(e) => update({ query: e.target.value })}
@@ -358,7 +364,7 @@ function Inbox() {
             const topCause = inc.causes?.[0];
             return (
               <li key={inc.id}>
-                <Link
+                <Link data-case-link
                   href={`/incidents/${inc.id}`}
                   className="ex-panel rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-strong transition-colors group"
                 >

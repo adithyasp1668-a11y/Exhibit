@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 3.5 alert creation and validation complete. Next is Phase 3.6, keyboard shortcuts and interaction polish. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 3 complete. Phase 4 begins with live investigation activity and timing. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -57,6 +57,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.3.3-dashboard | Priority queues, inbox freshness and alert service counts |
 | exhibit-v0.3.4-history | Filtered inbox and retained investigation events |
 | exhibit-v0.3.5-alerts | Validated manual alerts and opt-in investigation |
+| exhibit-v0.3.6-shortcuts | Workspace keyboard navigation and shortcut guide |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
@@ -88,3 +89,5 @@ Phase 3.3 passed production build, lint and node --test frontend/src/lib/queues.
 Phase 3.4 passed build, lint and four queue tests. Sample browser checks covered combined search, severity, alert service, inclusive UTC dates, invalid ranges, history, case return, clear and phone width. Filters survive workspace navigation until reload. History counts retained timeline, review and action records separately, so a decision can appear in multiple records. Reruns can replace older findings.
 
 Phase 3.5 passed build, lint and seven alert and queue tests. Sample browser checks covered invalid services, generated and custom names, create-only and mobile opt-in investigation startup. No live submission or remediation was tested.
+
+Phase 3.6 passed build, lint and nine frontend tests. Sample browser checks covered all eight shortcuts, typing, Escape, disabled shortcuts, dialog isolation and the mobile header. Open the keyboard icon or press ? for the guide. Single-key shortcuts can be disabled in this browser.

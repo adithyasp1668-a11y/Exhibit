@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { IS_MOCK_MODE, injectFault, listIncidents, submitAlert } from "@/api";
 import { AlertIcon, CloseIcon, EvaluationIcon, InboxIcon } from "@/components/Icons";
+import WorkspaceShortcuts from "./WorkspaceShortcuts";
 import ReviewerSignIn from "@/components/ReviewerSignIn";
 import { useBackend } from "@/lib/backend";
 
@@ -196,7 +197,7 @@ export default function Sidebar({ children }) {
       </dialog>
       {accessOpen && <ReviewerSignIn backend={backend} connection={connection} onDismiss={() => setAccessOpen(false)} />}
       <div className="flex-1 min-w-0">
-        <header className="flex items-center gap-3 border-b border-line bg-surface/70 px-4 sm:px-6 min-h-15">
+        <header className="flex items-center gap-1.5 sm:gap-3 border-b border-line bg-surface/70 px-2 sm:px-6 min-h-15">
           <button type="button" aria-controls="desktop-navigation" aria-expanded={!collapsed}
             aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
             title={collapsed ? "Show sidebar" : "Hide sidebar"}
@@ -220,7 +221,8 @@ export default function Sidebar({ children }) {
             <span className="text-subtle" aria-hidden="true">/</span>
             <span aria-current="page" className="truncate font-medium">{incidentId || current?.label}</span>
           </nav>
-          <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn ml-auto min-h-11 shrink-0 rounded-lg px-2 text-xs">
+          <WorkspaceShortcuts />
+          <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn min-h-11 shrink-0 rounded-lg px-2 text-xs">
             <span className={`ex-led ${connection.led}`} aria-hidden="true" />
             <span className="hidden sm:inline">{connection.label}</span>
             <span className="sm:hidden">{IS_MOCK_MODE ? "Sample" : connection.label}</span>

@@ -15,7 +15,7 @@ export default function InvestigationHistory({ incidents }) {
       {cases.map(({ inc, events, latest }) => (
         <article key={inc.id} className="ex-panel rounded-xl p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <Link href={`/incidents/${inc.id}`} className="font-mono text-ice hover:underline">{inc.id} ↗</Link>
+            <Link data-case-link href={`/incidents/${inc.id}`} className="font-mono text-ice hover:underline">{inc.id} ↗</Link>
             <StatusBadge status={inc.status} />
             <time dateTime={latest} className="ml-auto text-muted">{fmtDateTime(latest)}</time>
           </div>
