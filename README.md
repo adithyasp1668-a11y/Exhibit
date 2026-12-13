@@ -2,7 +2,7 @@
  
 [Local demo setup and verification](docs/LOCAL_DEMO.md) · [Measured results and limitations](docs/LIVE_CHECK.md)
 
-**Investigate an alert, inspect the evidence and review the proposed response.**
+**Inspect the evidence behind each diagnosis and review the proposed response.**
  
 Exhibit is a Gemini-powered incident investigation tool for cloud-native systems. You give it one alert. It returns a ranked list of likely root causes, with references to saved telemetry. Uncited claims remain hypotheses. Reviewers can inspect grouped logs, metric samples, spans, Kubernetes events and changes. A citation identifies a record without establishing causation. An engineer reviews the diagnosis and accepts, corrects or rejects it. Remediation requires explicit approval.
  
