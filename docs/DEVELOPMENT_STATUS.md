@@ -208,3 +208,7 @@ Phase 9 follow-up per budget decision. Run python -m eval.offline_compare CASE.j
 ## exhibit-v0.12.0-demo
 
 Fresh tracked-file export on D drive with no local secrets or database. Clean npm ci with --ignore-scripts and production build passed with peer dependency warnings and parent QA lockfile root warning. A new Python virtual environment installed backend/requirements.txt and passed 103 tests. Working frontend passed 33 tests and strict lint. Nine axe-core WCAG 2.0/2.1 A and AA scans on inbox, case and evaluation at 390, 768 and 1440 px detected no violations or overflow after correcting citation names and command wrapping. Automated scans do not cover every interaction. Browser regressions passed for review eligibility, saved evidence, export, comparison and reconnection. See LOCAL_DEMO.md for setup. No paid benchmarks or real cluster changes.
+
+## exhibit-v0.6.1-atomic-start
+
+Eight competing connections previously all started one incident. The new test requires one admitted start, seven conflicts and one start audit row. The test and 55 case tests passed. The write lock ends before Gemini runs.

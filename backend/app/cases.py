@@ -164,18 +164,19 @@ class CaseService:
         return len(stuck)
 
     def start_investigation(self, incident_id: str) -> Incident:
-        inc = self.get(incident_id)
-        if inc.status == "investigating":
-            raise Conflict("This incident is already being investigated")
-        inc.status = "investigating"
-        inc.error = None
-        # Clear the old run now, so a client that connects first is not shown its steps.
-        inc.tool_log, inc.causes, inc.unknowns = [], [], []
-        inc.proposed_action = None
-        inc.corrected_cause = None  # it corrected the old diagnosis; the review entry keeps it
-        inc.metrics = None
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "investigation_started", {})
+        with self.store.investigation_start(incident_id) as inc:
+            if inc is None:
+                raise NotFound(f"Incident {incident_id} not found")
+            if inc.status == "investigating":
+                raise Conflict("This incident is already being investigated")
+            inc.status = "investigating"
+            inc.error = None
+            inc.tool_log, inc.causes, inc.unknowns = [], [], []
+            inc.proposed_action = None
+            inc.corrected_cause = None
+            inc.adversarial_check = None
+            inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
+            inc.metrics = None
         return inc
 
     # -- human review -----------------------------------------------------

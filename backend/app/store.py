@@ -111,6 +111,21 @@ class CaseStore:
             return None
         return Incident.model_validate_json(row["data"])
 
+    @contextmanager
+    def investigation_start(self, incident_id: str) -> Iterator[Optional[Incident]]:
+        """Serialize eligibility, state reset and audit across SQLite connections."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+            incident = Incident.model_validate_json(row["data"]) if row else None
+            yield incident
+            if incident is not None:
+                conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (incident.model_dump_json(), incident_id))
+                conn.execute(
+                    "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
+                    (incident_id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()),
+                )
+
     def update_incident(self, incident: Incident) -> Incident:
         with self._connect() as conn:
             conn.execute(
