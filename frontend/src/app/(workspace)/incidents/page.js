@@ -11,7 +11,8 @@ import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
 import { useBackend } from "@/lib/backend";
 import { ALERT_PRESETS, BOUTIQUE_SERVICES } from "@/lib/constants";
-import { fmtDateTime, timeAgo } from "@/lib/format";
+import { matchesQueue, needsAttention, pendingAction, priority } from "@/lib/queues.mjs";
+import { fmtClock, fmtDateTime, timeAgo } from "@/lib/format";
 
 const STATUS_FILTERS = ["all", "new", "investigating", "diagnosed", "confirmed", "rejected", "failed"];
 
@@ -176,17 +177,20 @@ function Inbox() {
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [demoError, setDemoError] = useState(null);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const showForm = useSearchParams().get("new") === "1";
   const setShowForm = (open) => router.replace(open ? "/incidents?new=1" : "/incidents", { scroll: false });
-  const [showGuide, setShowGuide] = useState(true);
+  const [showGuide, setShowGuide] = useState(false);
   const [runningDemo, setRunningDemo] = useState(false);
+  const [updated, setUpdated] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     try {
       setIncidents(await listIncidents());
+      setUpdated(Date.now());
       setError(null);
     } catch (err) {
       setError(err);
@@ -211,7 +215,9 @@ function Inbox() {
 
   const counts = useMemo(() => {
     const c = { all: incidents.length };
-    STATUS_FILTERS.slice(1).forEach((s) => (c[s] = incidents.filter((i) => i.status === s).length));
+    [...STATUS_FILTERS.slice(1), "critical", "decisions"].forEach(key => {
+      c[key] = incidents.filter(incident => matchesQueue(incident, key)).length;
+    });
     return c;
   }, [incidents]);
 
@@ -219,23 +225,35 @@ function Inbox() {
     const q = query.trim().toLowerCase();
     return incidents.filter(
       (inc) =>
-        (filter === "all" || inc.status === filter) &&
+        matchesQueue(inc, filter) &&
         (!q ||
           [inc.id, inc.alert_name, inc.service, inc.summary, inc.causes?.[0]?.service]
             .filter(Boolean)
             .some((v) => v.toLowerCase().includes(q)))
-    );
+    ).sort((a, b) => priority(a) - priority(b));
   }, [incidents, filter, query]);
 
+  const services = useMemo(() => {
+    const totals = new Map();
+    for (const inc of incidents.filter(needsAttention)) {
+      totals.set(inc.service, (totals.get(inc.service) || 0) + 1);
+    }
+    return [...totals].sort((a, b) => b[1] - a[1]);
+  }, [incidents]);
+  const canSimulate = IS_MOCK_MODE || config?.data_source === "simulated";
+
   const handleReset = async () => {
+    setFilter("all");
+    setQuery("");
     resetMockData();
     setLoading(true);
     await load();
   };
 
   const handleRunLiveDemo = async () => {
+    if (!canSimulate) return;
     setRunningDemo(true);
-    setError(null);
+    setDemoError(null);
     try {
       if (config?.data_source === "simulated") {
         await injectFault("S01");
@@ -258,7 +276,7 @@ function Inbox() {
       });
       router.push(`/incidents/${created.id}?autorun=1`);
     } catch (err) {
-      setError(err);
+      setDemoError(err);
     } finally {
       setRunningDemo(false);
     }
@@ -266,44 +284,49 @@ function Inbox() {
 
   return (
     <div className="ex-route space-y-6">
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            Find what broke{" "}
-            <span className="text-ice">with proof, not guesses.</span>
+            Incident inbox
           </h1>
-          <p className="text-xs sm:text-sm text-muted mt-1 max-w-2xl">
-            Every alert becomes a case file. Open one to inspect the ranked root causes, checkable telemetry exhibits, and human-approved fixes.
+          <p className="mt-2 flex items-center flex-wrap gap-2 text-xs text-muted">
+            <span className={error ? "text-critical" : "text-ice"}>
+              {error ? "Refresh failed" : IS_MOCK_MODE ? "Sample data" : loading ? "Connecting" : "Inbox connected"}
+            </span>
+            {updated && <span>· {error ? "Last successful sync" : "Updated"} {fmtClock(updated)} UTC</span>}
+            <button className="text-ice hover:underline px-1 py-1" disabled={loading} onClick={load}>Refresh</button>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowForm(!showForm)}
             aria-expanded={showForm}
-            className="ex-btn ex-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
+            className="ex-btn ex-btn-primary px-2 sm:px-4 min-h-11 rounded-lg text-xs font-semibold"
           >
             <AlertIcon className="w-4 h-4" />
             {showForm ? "Close form" : "Submit Alert"}
           </button>
-          <button
+          {canSimulate && <button
             type="button"
             disabled={runningDemo}
             onClick={handleRunLiveDemo}
-            className="ex-btn px-3.5 py-2 rounded-lg text-xs font-semibold"
+            className="ex-btn px-2 sm:px-3.5 min-h-11 rounded-lg text-xs font-semibold"
           >
-            {runningDemo ? "Launching…" : "▶ Simulate Incident"}
-          </button>
+            {runningDemo ? "Launching…" : <span>▶ Simulate<span className="hidden sm:inline"> Incident</span></span>}
+          </button>}
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="ex-btn px-3 py-2 rounded-lg text-xs font-mono text-muted"
+            aria-label="How it works" aria-expanded={showGuide}
+            className="ex-btn px-2 sm:px-3 min-h-11 rounded-lg text-xs font-mono text-muted"
           >
-            {showGuide ? "Hide guide" : "? How it works"}
+            <span className="sm:hidden">?</span><span className="hidden sm:inline">{showGuide ? "Hide guide" : "? How it works"}</span>
           </button>
         </div>
       </div>
 
+      <ErrorNotice error={demoError} onRetry={handleRunLiveDemo} />
       {showGuide && (
         <section aria-label="How Exhibit works" className="ex-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
@@ -318,7 +341,7 @@ function Inbox() {
             {[
               { num: "1", color: "bg-[#1e294b] border-accent text-ice", step: "Alert arrives", desc: "A service slows down or starts failing." },
               { num: "2", color: "bg-[#2b1d2e] border-[#a855f7] text-[#e9d5ff]", step: "AI checks clues", desc: "Gemini pulls only needed metrics, traces & logs." },
-              { num: "3", color: "bg-[#112a26] border-[#14b8a6] text-[#99f6e4]", step: "Proof verified", desc: "Claims cite real exhibits; guesses stay Hypothesis." },
+              { num: "3", color: "bg-[#112a26] border-[#14b8a6] text-[#99f6e4]", step: "Inspect evidence", desc: "Check each claim against its cited exhibits." },
               { num: "4", color: "bg-[#122b20] border-positive text-positive", step: "You stay in control", desc: "Review proof and dry-run any fix before approving." },
             ].map((s) => (
               <div key={s.num} className="flex items-start gap-2.5 p-1.5">
@@ -337,33 +360,50 @@ function Inbox() {
         </section>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: "Open", hint: "Needs investigation", val: counts.new + counts.investigating, led: "bg-warning", filter: "new" },
-          { label: "Awaiting review", hint: "AI finished — your turn", val: counts.diagnosed, led: "bg-review", filter: "diagnosed" },
-          { label: "Confirmed", hint: "Verified by human", val: counts.confirmed, led: "bg-positive", filter: "confirmed" },
-          { label: "Rejected", hint: "Marked incorrect", val: counts.rejected, led: "bg-critical", filter: "rejected" },
-        ].map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={() => setFilter(item.filter)}
-            className="ex-panel rounded-xl p-3.5 text-left hover:border-strong transition-colors"
-          >
-            <span className="flex items-center justify-between mb-1">
-              <span className="text-caption font-mono text-copy">{item.label}</span>
-              <span className={`ex-led ${item.led}`} aria-hidden="true" />
-            </span>
-            <span className="block text-label text-muted mb-1.5">{item.hint}</span>
-            <span className="ex-well block rounded px-2.5 py-1.5 font-mono text-lg font-bold text-foreground">
-              {loading ? "–" : item.val}
-            </span>
-          </button>
-        ))}
-      </div>
+      {updated && !loading && (
+        <section aria-label="Incident overview" className="space-y-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+            {[
+              ["critical", "Critical", "Needs attention", "text-critical"],
+              ["new", "New", "Not started", "text-ice"],
+              ["investigating", "Investigating", "In progress", "text-warning"],
+              ["decisions", "Decisions", "Review or action", "text-review"],
+            ].map(([key, label, hint, color]) => (
+              <button key={key} aria-pressed={filter === key}
+                onClick={() => { setQuery(""); setFilter(filter === key ? "all" : key); }}
+                className="ex-panel min-w-0 rounded-xl p-3 sm:p-4 text-left transition-colors hover:border-strong aria-pressed:border-accent aria-pressed:bg-accent/10">
+                <span className="flex items-center justify-between gap-1 text-xs sm:text-sm font-medium">
+                  {label}<span aria-hidden="true" className={color}>↗</span>
+                </span>
+                <span className={`block my-1 text-3xl font-semibold tabular-nums ${color}`}>{counts[key]}</span>
+                <span className="block text-xs text-muted">{hint}</span>
+              </button>
+            ))}
+          </div>
+          <details className="ex-well px-4 rounded-xl text-xs text-muted">
+            <summary className="cursor-pointer py-3 text-copy">
+              {services.length} {services.length === 1 ? "service" : "services"} with cases needing attention
+              <span className="ml-2 text-muted">· {counts.failed} failed investigations</span>
+            </summary>
+            <p>Counts use the alert service for new, running or failed investigations and pending decisions. They do not measure uptime. Critical cases can also appear in other queues.</p>
+            <ul className="grid sm:grid-cols-2 gap-x-6 py-3">
+              {services.map(([name, count]) => (
+                <li key={name} className="flex items-center justify-between gap-3 border-t border-line py-2">
+                  <span className="font-mono text-copy [overflow-wrap:anywhere]">{name}</span>
+                  <span className="text-ice">{count}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
 
-      {config?.data_source === "simulated" && <FaultLab onAlert={load} />}
-
+      {config?.data_source === "simulated" && (
+        <details className="ex-panel rounded-xl px-4">
+          <summary className="cursor-pointer py-3 text-sm text-ice">Simulator controls and telemetry sources</summary>
+          <FaultLab onAlert={load} />
+        </details>
+      )}
       {showForm && (
         <SubmitAlertForm
           onCancel={() => setShowForm(false)}
@@ -374,22 +414,18 @@ function Inbox() {
         />
       )}
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status">
-          {STATUS_FILTERS.map((st) => (
-            <button
-              key={st}
-              type="button"
-              aria-pressed={filter === st}
-              onClick={() => setFilter(st)}
-              className={`ex-btn px-3 py-1.5 rounded-md text-xs ${filter === st ? "ex-btn-primary" : ""}`}
-            >
-              {st === "all" ? "All" : STATUS_STYLE[st].label}
-              <span className="font-mono text-label opacity-75">{counts[st] ?? 0}</span>
-            </button>
+      <ErrorNotice error={error} onRetry={load} />
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Incident queue" value={filter} onChange={event => setFilter(event.target.value)}
+          className="ex-well min-h-10 max-w-full rounded-lg px-3 text-sm text-foreground">
+          {[...STATUS_FILTERS, "critical", "decisions"].map(key => (
+            <option key={key} value={key}>
+              {STATUS_STYLE[key]?.label || { all: "All incidents", critical: "Critical queue", decisions: "Pending decisions" }[key]}
+              {updated ? " (" + counts[key] + ")" : ""}
+            </option>
           ))}
-        </div>
-        <div className="flex items-center gap-2">
+        </select>
+        <div className="flex flex-1 flex-wrap items-center gap-2 min-w-[min(100%,16rem)]">
           <label htmlFor="inbox-search" className="sr-only">
             Search incidents
           </label>
@@ -398,18 +434,16 @@ function Inbox() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by service, alert or ID"
-            className="lg:w-64"
+            placeholder="Service, alert or ID"
+            className="flex-1 min-w-0 w-full"
           />
           {IS_MOCK_MODE && (
-            <button type="button" onClick={handleReset} className="ex-btn px-3 py-1.5 rounded-md text-xs shrink-0" title="Restore the sample case files">
-              Reset sample data
+            <button type="button" onClick={handleReset} className="ex-btn px-2 sm:px-3 min-h-10 rounded-md text-xs shrink-0" aria-label="Reset sample data" title="Restore the sample case files">
+              <span>Reset<span className="hidden sm:inline"> sample data</span></span>
             </button>
           )}
         </div>
       </div>
-
-      <ErrorNotice error={error} onRetry={load} />
 
       {loading ? (
         <LoadingPanel>Loading incidents…</LoadingPanel>
@@ -436,7 +470,7 @@ function Inbox() {
           )}
         </EmptyState>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-3 [overflow-wrap:anywhere]">
           {filtered.map((inc) => {
             const topCause = inc.causes?.[0];
             return (
@@ -467,8 +501,8 @@ function Inbox() {
 
                     {topCause && (
                       <div className="ex-well rounded px-2.5 py-1.5 text-xs text-copy mt-2 inline-flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-label text-positive font-bold">
-                          Top cause {Math.round(topCause.confidence * 100)}%
+                        <span className="font-mono text-label text-ice font-bold">
+                          AI estimate {Math.round(topCause.confidence * 100)}%
                         </span>
                         <span className="font-mono text-foreground">{topCause.service}</span>
                         <span className="text-muted">{topCause.summary}</span>
@@ -485,7 +519,7 @@ function Inbox() {
                   </div>
 
                   <span className="ex-btn ex-btn-primary px-4 py-2 rounded-md text-xs font-semibold shrink-0 self-start md:self-center">
-                    {inc.status === "new" ? "Investigate" : inc.status === "diagnosed" ? "Review" : "Open case file"}
+                    {inc.status === "new" ? "Investigate" : inc.status === "diagnosed" ? "Review" : pendingAction(inc) ? "Review action" : "Open case file"}
                   </span>
                 </Link>
               </li>
