@@ -54,7 +54,7 @@ export function listIncidents() {
 }
 
 export function getIncident(id) {
-  return request(`/api/incidents/${encodeURIComponent(id)}`);
+  return request(`/api/incidents/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(12000) });
 }
 
 export function submitAlert(payload) {
@@ -62,7 +62,7 @@ export function submitAlert(payload) {
 }
 
 export function startInvestigation(id) {
-  return post(`/api/incidents/${encodeURIComponent(id)}/investigate`);
+  return request(`/api/incidents/${encodeURIComponent(id)}/investigate`, { method: "POST", signal: AbortSignal.timeout(15000) });
 }
 
 /**
@@ -124,4 +124,11 @@ export function getConfig() {
 /** Check a reviewer token with the backend. Resolves to { reviewer }. */
 export function whoAmI(token) {
   return request("/api/me", { signal: AbortSignal.timeout(4500), headers: { Authorization: `Bearer ${token}` } });
+}
+
+export async function getAuditSummary(id) {
+  const rows = await request(`/api/incidents/${encodeURIComponent(id)}/audit`, { signal: AbortSignal.timeout(10000) });
+  return rows.map(({ id, event, timestamp, payload }) => ({
+    id, event, timestamp, actor: payload?.actor ?? payload?.reviewer ?? payload?.review?.reviewer ?? null,
+  }));
 }

@@ -3,7 +3,7 @@
 import { Button, Feedback, Overlay } from "@/components/Controls";
 
 import { useState } from "react";
-import { getExhibit } from "@/api";
+import { getAuditSummary, getExhibit } from "@/api";
 import { CloseIcon } from "@/components/Icons";
 
 /** What the postmortem may call the root cause: the reviewer's verdict comes before Gemini's ranking. */
@@ -31,6 +31,7 @@ function buildPostmortemMarkdown(incident) {
     `- **Fired At:** ${incident.firing_time}`,
     incident.runbook_used ? `- **Runbook Applied:** ${incident.runbook_used}` : null,
     "",
+    `- **Telemetry:** ${incident.data_source || "unspecified"}`,
     "## Root Cause",
     rootCause(incident),
     "",
@@ -51,6 +52,8 @@ function buildPostmortemMarkdown(incident) {
     incident.proposed_action
       ? `- **Proposed Action:** ${incident.proposed_action.description} (status: \`${incident.proposed_action.status}\`)`
       : "- **Proposed Action:** None",
+    incident.proposed_action?.status === "approved" ? "- Recovery unverified. Check fresh telemetry." : null,
+    ...(incident.action_log || []).map(entry => `- ${entry.timestamp} · ${entry.event} by ${entry.actor}`),
     ...(incident.reviews || []).map(
       (r) => `- **Review (${r.decision})** by \`${r.reviewer}\` at ${r.timestamp}: ${r.reason}`
     ),
@@ -77,7 +80,10 @@ export default function CaseFileButton({ incident, letters }) {
             .catch(() => ({ id, letter: letters.get(id), missing: true }))
         )
       );
-      const caseFile = { exported_at: new Date().toISOString(), ...incident, exhibits };
+      const audit = await getAuditSummary(incident.id).catch(() => null);
+      const caseFile = { exported_at: new Date().toISOString(), ...incident, exhibits,
+        audit_summary: audit, audit_available: audit !== null,
+        recovery_verified: incident.proposed_action?.status === "approved" ? null : undefined };
       const blob = new Blob([JSON.stringify(caseFile, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

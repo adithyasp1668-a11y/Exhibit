@@ -101,8 +101,8 @@ export function Confidence({ value }) {
   return (
     <div className="text-caption text-muted font-mono">
       <div className="flex items-center gap-1">
-        Confidence <strong className="text-foreground">{percent}%</strong>
-        <Hint label="About model confidence">The model estimates how likely this cause is. Missing telemetry caps the score at 65%. Review the evidence before confirming.</Hint>
+        Model score <strong className="text-foreground">{percent}%</strong>
+        <Hint label="About model confidence">This score expresses model confidence. It is not a calibrated probability. Reviewer decisions are shown separately.</Hint>
       </div>
       <div role="meter" aria-label="Model confidence" aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={percent} className="h-1.5 rounded-full bg-edge overflow-hidden">

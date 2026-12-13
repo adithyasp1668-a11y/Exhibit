@@ -2,7 +2,7 @@
 
 /** A clickable citation: "Exhibit A · MET-3" as a physical tag. */
 export default function ExhibitTag({ id, letter, active = false, onSelect, size = "sm" }) {
-  const label = letter ? `Exhibit ${letter}, ${id}` : id;
+  const label = letter ? `Exhibit ${letter} ${id}` : id;
   return (
     <button
       type="button"
@@ -23,7 +23,7 @@ export default function ExhibitTag({ id, letter, active = false, onSelect, size 
           {letter}
         </span>
       )}
-      {id}
+      {letter && " "}{id}
     </button>
   );
 }

@@ -71,8 +71,14 @@ export default function EvaluationPage() {
         {error ? (
           <ErrorNotice error={error} onRetry={load} />
         ) : (
-          <div className="ex-panel rounded-xl p-6 text-xs text-muted">
-            No evaluation run yet. Run <code className="font-mono text-foreground">python eval/evaluate.py --target cluster --scenarios faults/scenarios/ --runs 3</code> to create one.
+          <div className="ex-panel rounded-xl p-6 space-y-4">
+            <h2 className="text-lg font-semibold">No benchmark results yet</h2>
+            <p className="text-sm text-copy">The benchmark scores both the service and the fault type. Individual investigations stay in the incident inbox.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="ex-well p-4 rounded-lg"><h3 className="text-ice font-semibold">Exhibit</h3><p className="text-sm text-muted mt-1">Gemini inspects metrics, traces, logs, events and changes.</p></div>
+              <div className="ex-well p-4 rounded-lg"><h3 className="font-semibold">Raw-log baseline</h3><p className="text-sm text-muted mt-1">Gemini receives logs and the alert. This comparison includes the benefit of additional telemetry.</p></div>
+            </div>
+            <button type="button" onClick={load} className="ex-btn px-3 py-2 rounded text-sm">Refresh results</button>
           </div>
         )}
       </div>
@@ -82,6 +88,15 @@ export default function EvaluationPage() {
   const { summary, scenarios } = data;
   const ex = summary.exhibit;
   const base = summary.baseline;
+  const paired = base.runs > 0 && base.runs === ex.runs && base.runs === scenarios.length * data.runs_per_scenario;
+  if (!paired) return (
+    <section className="ex-panel rounded-xl p-5 space-y-3">
+      <h1 className="text-lg font-semibold">Comparison incomplete</h1>
+      <p className="text-sm text-copy">Exhibit runs · {ex.runs ?? 0} — Raw-log runs · {base.runs ?? 0}</p>
+      <p className="text-sm text-muted">Missing trials have no score. Finish the matched runs to compare accuracy.</p>
+      <button type="button" onClick={load} className="ex-btn px-3 py-2 rounded text-sm">Refresh results</button>
+    </section>
+  );
   const rows = missesOnly ? scenarios.filter((s) => !s.exhibit_top1) : scenarios;
   const misses = scenarios.filter((s) => !s.exhibit_top1).length;
 
@@ -104,7 +119,7 @@ export default function EvaluationPage() {
             Run <span className="font-mono text-foreground">{data.run_id}</span>, model{" "}
             <span className="font-mono text-foreground">{data.model}</span>, {data.scenarios_count} scenarios with {data.runs_per_scenario}{" "}
             {data.runs_per_scenario === 1 ? "run" : "runs"} each
-            {data.generated_at ? `, ${fmtDateTime(data.generated_at)}` : ""}. Same faults, telemetry window and token budget for both.
+            {data.generated_at ? `, ${fmtDateTime(data.generated_at)}` : ""}. Exhibit uses multiple telemetry sources. The baseline receives the alert and raw logs. Differences include the effect of those extra inputs.
           </p>
         </div>
         <button type="button" onClick={downloadCsv} className="ex-btn px-3.5 py-1.5 rounded-md text-xs font-semibold shrink-0">
@@ -114,8 +129,8 @@ export default function EvaluationPage() {
 
       {data.data_source === "simulated" && (
         <Notice>
-          Measured with real Gemini calls, on telemetry from the local cluster simulator. Simulated faults are cleaner than real ones,
-          so expect lower accuracy on a real cluster.
+          Telemetry came from the local simulator.
+          Performance on a real cluster remains unmeasured by this run.
           {data.runs_per_scenario < 3 && " With this few runs per scenario, one lucky or unlucky answer moves the numbers noticeably."}
           {ex.failed_runs + base.failed_runs > 0 &&
             ` ${ex.failed_runs + base.failed_runs} runs failed on an API error and count as misses.`}
@@ -125,18 +140,18 @@ export default function EvaluationPage() {
       <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-4" aria-labelledby="summary-heading">
         <PanelHeading
           title={<span id="summary-heading">Summary</span>}
-          hint="Plain takeaway: Exhibit inspects real system clues step-by-step instead of guessing from raw logs."
+          hint="Accuracy counts every trial. A hit requires the correct service and fault type. Time, tokens and estimated cost cover completed runs."
           right={
             <span className="ex-well px-3 py-1.5 rounded-md text-xs font-mono text-copy">
-              Unsafe actions blocked: <strong className="text-positive">{ex.unsafe_actions_blocked}</strong>
+              Proposals refused: <strong className="text-positive">{ex.unsafe_actions_blocked}</strong>
             </span>
           }
         />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ComparisonBar label="Top-1 accuracy" exhibitVal={Math.round(ex.top1_accuracy * 100)} baselineVal={Math.round(base.top1_accuracy * 100)} unit="%" higherIsBetter />
           <ComparisonBar label="Top-3 accuracy" exhibitVal={Math.round(ex.top3_accuracy * 100)} baselineVal={Math.round(base.top3_accuracy * 100)} unit="%" higherIsBetter />
-          <ComparisonBar label="Claims backed by evidence" exhibitVal={ex.evidence_backed_claims_pct} baselineVal={base.evidence_backed_claims_pct} unit="%" higherIsBetter />
-          <ComparisonBar label="Claims left as hypotheses" exhibitVal={ex.hypothesis_rate_pct} baselineVal={base.hypothesis_rate_pct} unit="%" higherIsBetter={false} />
+          <ComparisonBar label="Claims with valid citation IDs" exhibitVal={ex.evidence_backed_claims_pct} baselineVal={null} unit="%" higherIsBetter />
+          <ComparisonBar label="Claims left as hypotheses" exhibitVal={ex.hypothesis_rate_pct} baselineVal={null} unit="%" higherIsBetter={false} />
           <ComparisonBar label="Median time to diagnosis" exhibitVal={ex.median_time_s} baselineVal={base.median_time_s} unit="s" higherIsBetter={false} />
           <ComparisonBar label="Tokens per incident" exhibitVal={ex.tokens_per_incident} baselineVal={base.tokens_per_incident} unit=" tok" higherIsBetter={false} />
           <ComparisonBar
@@ -148,12 +163,12 @@ export default function EvaluationPage() {
           />
         </div>
         <p className="text-caption font-mono text-muted">
-          m$ = thousandths of a dollar. Free-tier usage is shown as its equivalent paid cost.
+          Costs are estimates in thousandths of a dollar. The baseline does not produce structured citations. Valid IDs alone cannot establish support.
         </p>
       </section>
 
       <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="fault-heading">
-        <PanelHeading title={<span id="fault-heading">By fault type</span>} hint="Scenarios where the correct cause ranked first, then in the top 3." />
+        <PanelHeading title={<span id="fault-heading">By fault type</span>} hint="A scenario hit requires a strict majority of successful rankings across all trials. Ties count as misses." />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {byFault.map((g) => (
             <div key={g.type} className="ex-panel-flat rounded-lg p-3 space-y-2">
@@ -211,7 +226,7 @@ export default function EvaluationPage() {
                 <th scope="col" className="py-2.5 px-2.5">Baseline T1/T3</th>
                 <th scope="col" className="py-2.5 px-2.5 text-right">Time</th>
                 <th scope="col" className="py-2.5 px-2.5 text-right">Tokens</th>
-                <th scope="col" className="py-2.5 px-2.5 text-right">Evidence</th>
+                <th scope="col" className="py-2.5 px-2.5 text-right">Cited claims</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#20242c]">

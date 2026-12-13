@@ -19,7 +19,7 @@ export const metadata = {
     template: "%s · Exhibit",
   },
   description:
-    "Gemini-powered root-cause localization for cloud-native systems. Every diagnosis comes with its evidence.",
+    "Gemini-powered root-cause localization for cloud-native systems. Review cited telemetry and unresolved hypotheses.",
 };
 
 export default function RootLayout({ children }) {

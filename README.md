@@ -1,8 +1,10 @@
 # Exhibit
  
-**Every diagnosis comes with its evidence .**
+[Local demo setup and verification](docs/LOCAL_DEMO.md) · [Measured results and limitations](docs/LIVE_CHECK.md)
+
+**Inspect the evidence behind each diagnosis and review the proposed response.**
  
-Exhibit is a Gemini-powered incident investigation tool for cloud-native systems. You give it one alert. It returns a ranked list of likely root causes, and every claim links to the exact log line, metric window, trace span or Kubernetes event that supports it. An engineer reviews the diagnosis and accepts, corrects or rejects it. Nothing in the system changes unless a person approves.
+Exhibit is a Gemini-powered incident investigation tool for cloud-native systems. You give it one alert. It returns a ranked list of likely root causes, with references to saved telemetry. Uncited claims remain hypotheses. Reviewers can inspect grouped logs, metric samples, spans, Kubernetes events and changes. A citation identifies a record without establishing causation. An engineer reviews the diagnosis and accepts, corrects or rejects it. Remediation requires explicit approval.
  
 > Built by **Team Telepath** (BMS Institute of Technology and Management) for **CODERED'26, NTT DATA Track B, PS 02: AI Incident Investigation for Cloud-Native Systems** (Niveus Solutions / NTT DATA Google Cloud Business Unit).
  
@@ -52,7 +54,7 @@ Generic "chat with your logs" tools make this worse in one important way: they g
 ```
 One alert in  ──►  Exhibit collects only the telemetry it needs
                ──►  Gemini ranks the top 3 likely causes, each with a confidence
-               ──►  Every claim cites an exhibit (log / metric / trace / event / change)
+               ──►  Claims show cited exhibits or remain hypotheses
                ──►  Unsupported claims are labelled as hypotheses, never as facts
                ──►  Engineer accepts, corrects or rejects
                ──►  Any proposed fix runs as a dry run first, then needs explicit approval
@@ -64,9 +66,9 @@ One alert in  ──►  Exhibit collects only the telemetry it needs
 |---|---|
 | A working, bounded investigation | Root-cause localization on Online Boutique (microservices) running on a local kind cluster, with faults injected reproducibly via Chaos Mesh and our own scripts |
 | Gemini inside the product | Gemini drives the investigation through function calling, ranks causes and writes structured output. It is not used only as a coding assistant |
-| Evidence that can be checked | Every claim references exhibit IDs. The proof linker verifies that each cited exhibit exists, and claims without evidence are marked as hypotheses |
+| Evidence that can be checked | The proof linker checks exhibit IDs. Claims without valid references are marked as hypotheses. Reviewers assess whether the cited records support the claim. |
 | Human control over changes | Users submit alerts, inspect evidence, and confirm, correct or reject diagnoses. Proposed actions are dry-run first and need explicit approval. Users can block any action |
-| Repeatable, comparable evaluation | `evaluate.py` runs every documented scenario against Exhibit and a named baseline under identical conditions, and reports every result including misses |
+| Repeatable, comparable evaluation | `evaluate.py` runs every documented scenario against Exhibit and a named baseline using the same scenarios but different telemetry inputs. The raw-log baseline cannot inspect the other sources. |
 | Chosen direction | **Root-cause localization** (direction 01), with change-awareness (recent rollouts and config changes) used as evidence |
  
 ## Key features
@@ -149,8 +151,8 @@ comes in       data needed:       top 3 causes with    checks every        accep
 | Investigation planning (what to fetch next) | Function calling | `GEMINI_MODEL` (a current Gemini Flash model) |
 | Root-cause ranking and claims | Structured output (JSON response schema) | `GEMINI_MODEL` |
 | Incident timeline and case-file summary | Text generation, grounded in exhibits | `GEMINI_MODEL` |
-| Proposed remediation (dry run only) | Structured output | `GEMINI_MODEL` |
-| Baseline | One plain prompt with raw logs, no tools | Same model, for a fair comparison |
+| Proposed remediation (execution requires a passing dry run and approval) | Structured output | `GEMINI_MODEL` |
+| Baseline | One plain prompt with raw logs, no tools | Same requested model, narrower inputs |
  
 > The model is configurable through `GEMINI_MODEL` in `.env`. Before development and before the final sprint, check the current model names, availability and free-tier rate limits in the [Gemini API docs](https://ai.google.dev/gemini-api/docs), as the PS requires. Record the exact model used for each reported result.
  
@@ -409,7 +411,7 @@ Target: **at least 12 scenarios across 4 fault types**, each run several times. 
  
 ### Baseline
  
-**One plain Gemini prompt with raw logs.** For each scenario, the baseline receives the alert and the raw logs from all services in the same time window, truncated to the same token budget, and is asked for the top 3 likely causes.
+**One plain Gemini prompt with raw logs.** For each scenario, the baseline receives the alert and the raw logs from all services in the same time window, truncated to an approximate input budget, and is asked for the top 3 likely causes.
  
 **Its specific limitation:** it cannot fetch metrics, traces or events, it cites no checkable evidence, and it cannot tell a guess from a fact. Both systems use the same model, faults, telemetry window and evaluation conditions.
  
@@ -445,15 +447,20 @@ For each scenario and run, the evaluator:
  
 ## Results
  
-> Placeholder. Fill this in from `eval/results/` after the final run. Report **every** scenario, including misses and failed runs.
- 
-| System | Top-1 | Top-3 | Median time | Tokens / incident | Cost / incident | Evidence-backed claims |
-|---|---|---|---|---|---|---|
-| Baseline (raw-log prompt) | TBD | TBD | TBD | TBD | TBD | n/a |
-| Exhibit | TBD | TBD | TBD | TBD | TBD | TBD |
- 
-Per-scenario results: `eval/results/<run-id>/results.csv`
- 
+### Single-case rehearsal · 13 December 2026
+
+A real Gemini investigation used synthetic Online Boutique telemetry for S01. Both Exhibit and the [offline metric rule](eval/offline_compare.py) ranked productcatalogservice latency first. The rule reuses the tool results that Exhibit selected. This single tie cannot establish relative performance. No repeated raw-log benchmark is bundled.
+
+| Measure | Observed result |
+|---|---|
+| Model | gemini-3.5-flash-lite |
+| Investigation duration | 12.2 seconds |
+| Requests and tokens | 4 requests, 9,399 tokens |
+| Estimated investigation cost | USD 0.005532 excluding Copilot |
+| Exhibits | 7 records opened in Chrome on desktop and mobile |
+
+An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the wrong service first. In the later Copilot check, a log-level change was dismissed more confidently than its evidence allowed. See [verification notes](docs/DEVELOPMENT_STATUS.md) for limits and [local instructions](docs/LOCAL_DEMO.md) for reproduction.
+
 ## API reference
  
 | Method | Endpoint | Description |

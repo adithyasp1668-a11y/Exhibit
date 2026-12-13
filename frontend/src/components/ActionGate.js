@@ -16,7 +16,7 @@ const STATUS = {
 const LOG_TEXT = { dry_run: "Dry run", approved: "Approved", blocked: "Blocked", failed: "Failed" };
 
 // overruled: "rejected" or "corrected" if a reviewer said the diagnosis behind this action is wrong.
-export default function ActionGate({ action, actionLog = [], overruled = null, onDryRun, onApprove, onBlock }) {
+export default function ActionGate({ action, simulated, disabled, actionLog = [], overruled = null, onDryRun, onApprove, onBlock }) {
   const [busy, setBusy] = useState(null); // "dry_run" | "approve" | "block"
   const [confirming, setConfirming] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -28,7 +28,7 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
   const hasCommand = Boolean(action.command);
   const status = STATUS[action.status] || { label: action.status, cls: STATUS.none.cls };
   const open = hasCommand && action.status !== "approved" && action.status !== "blocked";
-  const runnable = open && !overruled;
+  const runnable = open && !overruled && !disabled;
 
   const run = async (kind, fn) => {
     setBusy(kind);
@@ -72,7 +72,7 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
       <div className="ex-panel-flat rounded-lg p-3 space-y-2">
         <p className="text-xs text-foreground">{action.description}</p>
         {hasCommand && (
-          <pre className="ex-well rounded p-2.5 font-mono text-xs text-ice overflow-x-auto whitespace-pre">
+          <pre className="ex-well rounded p-2.5 font-mono text-xs text-ice whitespace-pre-wrap break-all">
             $ {action.command}
           </pre>
         )}
@@ -84,10 +84,15 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
         </p>
       )}
 
+      {action.status === "approved" && (
+        <p className="ex-well p-3 rounded-lg text-xs text-warning">
+          Recovery unverified. Check fresh service metrics and alert status before closing the incident.
+        </p>
+      )}
       {action.dry_run_output && (
         <div className="space-y-1">
-          <div className="text-caption font-mono text-muted">Dry run output</div>
-          <pre className="ex-well rounded-lg p-3 font-mono text-caption text-positive whitespace-pre-wrap break-all">
+          <div className="text-caption font-mono text-muted">{action.status === "pending" ? "Dry run failed" : "Dry run output"}</div>
+          <pre className="ex-well rounded-lg p-3 font-mono text-caption text-copy whitespace-pre-wrap break-all">
             {action.dry_run_output}
           </pre>
         </div>
@@ -144,7 +149,7 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
 
           <button
             type="button"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || disabled}
             onClick={() => setBlocking(true)}
             className="ex-btn ex-btn-danger px-3.5 py-1.5 rounded-md text-xs font-semibold sm:ml-auto"
           >
@@ -159,14 +164,14 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
       {runnable && confirming && (
         <div className="ex-well rounded-lg p-3 space-y-2.5 border border-positive/40" role="alertdialog" aria-labelledby="confirm-run">
           <p id="confirm-run" className="text-xs text-foreground">
-            Run this command on the cluster with the scoped remediation account?
+            {simulated ? "Run this action on the simulated cluster?" : "Run this command on the configured cluster?"}
           </p>
           <pre className="font-mono text-caption text-ice whitespace-pre-wrap break-all">$ {action.command}</pre>
           <div className="flex gap-2">
             <button
               type="button"
               autoFocus
-              disabled={Boolean(busy)}
+              disabled={Boolean(busy) || disabled}
               onClick={async () => {
                 if (await run("approve", () => onApprove(action.id))) setConfirming(false);
               }}
@@ -195,7 +200,7 @@ export default function ActionGate({ action, actionLog = [], overruled = null, o
             className="ex-well w-full px-3 py-2 rounded-md text-xs text-foreground"
           />
           <div className="flex gap-2">
-            <button type="submit" disabled={Boolean(busy)} className="ex-btn ex-btn-danger px-3.5 py-1.5 rounded-md text-xs font-semibold">
+            <button type="submit" disabled={Boolean(busy) || disabled} className="ex-btn ex-btn-danger px-3.5 py-1.5 rounded-md text-xs font-semibold">
               {busy === "block" ? "Blocking…" : "Block action"}
             </button>
             <button

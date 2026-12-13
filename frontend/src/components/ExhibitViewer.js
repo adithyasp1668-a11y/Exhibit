@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { queryWindow, spanPosition } from "@/lib/evidence.mjs";
 import { MetricChart } from "@/components/charts";
 import { Feedback, LoadingPanel } from "@/components/Controls";
 import ExhibitTag from "@/components/ExhibitTag";
@@ -34,7 +36,8 @@ function ExhibitIndex({ letters, selectedId, onSelect }) {
   );
 }
 
-export default function ExhibitViewer({ exhibit, claim, letter, loading, error, onClose, letters, selectedId, onSelect }) {
+export default function ExhibitViewer({ source, onRetry, exhibit, claim, letter, loading, error, onClose, letters, selectedId, onSelect }) {
+  const [search, setSearch] = useState("");
   if (!exhibit && !loading && !error) {
     return (
       <div className="ex-panel rounded-xl p-5 [overflow-wrap:anywhere]">
@@ -99,9 +102,18 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
         )}
       </div>
 
+      <div className="mb-3 text-xs text-muted space-y-1">
+        {source ? (
+          <>
+            <p className="font-mono text-ice">Step {source.step} · {source.tool}</p>
+            {source.args?.start && source.args?.end && <p>Query window · {queryWindow(source.args.start, source.args.end)}</p>}
+            <p>{source.summary}</p>
+          </>
+        ) : <p className="text-warning">No matching tool step recorded for {selectedId}.</p>}
+      </div>
       {claim && (
         <div className="mb-3 rounded-lg border-l-2 border-ice bg-accent/10 p-3 [overflow-wrap:anywhere]">
-          <p className="text-xs font-mono text-ice">Cause #{claim.rank} · Claim {claim.number}</p>
+          <p className="text-xs font-mono text-ice">{claim.label ? claim.label : <>Cause #{claim.rank} · Claim {claim.number}</>}</p>
           <p className="mt-1 text-sm text-copy">{claim.text}</p>
         </div>
       )}
@@ -110,7 +122,10 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
       )}
 
       {error && (
-        <Feedback error>{error}</Feedback>
+        <div className="space-y-2">
+          <Feedback error>{error}</Feedback>
+          <button type="button" className="ex-btn rounded-md text-xs px-3 py-2" onClick={onRetry}>Retry {selectedId}</button>
+        </div>
       )}
 
       {!loading && !error && exhibit && (
@@ -124,9 +139,7 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
                 <span>Total: {exhibit.total_duration_ms}ms</span>
               </div>
               {exhibit.spans.map((span) => {
-                const total = exhibit.total_duration_ms;
-                const leftPct = total > 0 ? Math.min(100, Math.max(0, 100 * span.start_ms / total)) : 0;
-                const widthPct = total > 0 ? Math.min(100 - leftPct, Math.max(0, 100 * span.duration_ms / total)) : 0;
+                const position = spanPosition(span, exhibit.total_duration_ms);
                 const isSlow = span.status === "slow" || span.status === "error";
                 return (
                   <div key={span.span_id} className="space-y-1">
@@ -139,12 +152,14 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
                         {span.duration_ms}ms
                       </span>
                     </div>
-                    <div className="h-3 bg-[#181a1f] border border-[#2a2e38] rounded-sm relative overflow-hidden">
+                    <p className="text-xs text-muted">Span {span.span_id} · {span.status} · Start +{span.start_ms} ms{Number.isFinite(span.self_ms) && " · Self " + span.self_ms + " ms"}</p>
+                    {position ? <div className="h-3 bg-[#181a1f] border border-[#2a2e38] rounded-sm relative overflow-hidden">
                       <div
                         className={`h-full ${isSlow ? "bg-[#dc2626]" : "bg-[#2563eb]"}`}
-                        style={{ marginLeft: `${leftPct}%`, width: `${widthPct}%` }}
+                        style={{ marginLeft: `${position.left}%`, width: `${position.width}%` }}
                       />
                     </div>
+                    : <p className="text-xs text-warning">Timing outside the recorded trace or unavailable.</p>}
                     {span.note && (
                       <div className="text-label font-mono text-warning">
                         ↳ {span.note}
@@ -158,13 +173,25 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
 
           {exhibit.type === "log" && (
             <div className="ex-well rounded-lg p-3 space-y-2 max-h-80 overflow-y-auto">
-              {exhibit.lines.map((line, idx) => (
+              <label className="block text-xs text-muted">Search saved log patterns
+                <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+                  className="mt-2 mb-1 w-full rounded border border-line bg-well p-2 text-copy" placeholder="Message, pod or level" />
+              </label>
+              <div className="text-xs text-muted space-y-1">
+                <p role="status">{exhibit.lines.filter(line => matchesLine(line, search)).length} of {exhibit.lines.length} saved patterns · Times in UTC</p>
+                <details>
+                  <summary className="cursor-pointer text-ice">How logs are grouped</summary>
+                  <p className="mt-1">The collector groups matching redacted messages by pod. Counts include repeats. Times show the first and last sightings. Up to 15 patterns are saved, with 400 characters per message.</p>
+                </details>
+              </div>
+              {!exhibit.lines.some(line => matchesLine(line, search)) && <p role="status" className="text-xs text-warning">No matching patterns.</p>}
+              {exhibit.lines.map((line, idx) => matchesLine(line, search) && (
                 <div
                   key={idx}
                   className="p-2 rounded bg-[#16191f] border border-line font-mono text-caption space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`px-1.5 py-0.5 rounded text-label font-bold ${
                           line.level === "ERROR"
@@ -176,12 +203,13 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
                       >
                         {line.level}
                       </span>
-                      <span className="text-muted">{line.timestamp}</span>
-                      <span className="text-ice truncate">{line.pod}</span>
+                      <span className="text-muted">#{idx + 1} · {line.timestamp}</span>
+                      <span className="text-ice">{line.pod}</span>
                     </div>
                     <span className="text-muted shrink-0">×{line.count}</span>
                   </div>
-                  <p className="text-[#e2e8f0] break-all">{line.message}</p>
+                  <p className="text-[#e2e8f0] whitespace-pre-wrap break-words">{line.message}</p>
+                  {line.message?.length >= 400 && <p className="text-warning">Message may be truncated.</p>}
                 </div>
               ))}
             </div>
@@ -202,7 +230,7 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
                           : "bg-[#1e3a8a] text-[#bfdbfe]"
                       }`}
                     >
-                      {evt.reason}
+                      {evt.type} · {evt.reason}
                     </span>
                     <span className="text-muted">{evt.time}</span>
                   </div>
@@ -222,8 +250,8 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
               {exhibit.diff.map((d, idx) => (
                 <div key={idx} className="space-y-1 bg-[#16191f] p-2 rounded border border-line">
                   <div className="text-foreground font-semibold">{d.key}</div>
-                  <div className="text-[#f87171]">- {d.before}</div>
-                  <div className="text-[#34d399]">+ {d.after}</div>
+                  <div className="text-[#f87171]">Before · {d.before ?? "Unavailable"}</div>
+                  <div className="text-[#34d399]">After · {d.after ?? "Unavailable"}</div>
                 </div>
               ))}
             </div>
@@ -233,4 +261,8 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
       <ExhibitIndex letters={letters} selectedId={selectedId} onSelect={onSelect} />
     </div>
   );
+}
+
+function matchesLine(line, query) {
+  return [line.message, line.level, line.pod, line.timestamp].join(" ").toLowerCase().includes(query.trim().toLowerCase());
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { IS_MOCK_MODE } from "@/api";
 import { buildTopology } from "@/lib/topology.mjs";
 
 export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
@@ -45,7 +44,7 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
       <header className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 className="font-semibold">Service dependencies</h2>
-          <p className="text-xs text-muted mt-1">{IS_MOCK_MODE ? "Sample telemetry" : "Jaeger"} · Arrows show call direction. A call alone cannot establish fault propagation.</p>
+          <p className="text-xs text-muted mt-1">Trace topology · Arrows show call direction. A call alone cannot establish fault propagation.</p>
         </div>
         <div className="flex gap-1.5">
           {["All calls", "Case traces"].map((label, index) => (

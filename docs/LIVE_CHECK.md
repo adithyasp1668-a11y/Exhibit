@@ -20,3 +20,4 @@ The SDK's v1 API returned 404 for both latest aliases. The v1 model list include
 All listed references resolved through the exhibit endpoint. Copilot answered a question about the first diagnosis and cited MET-1, TRACE-1 and TRACE-2, all retrievable. This verifies reference resolution only. Costs use repository estimates for investigation calls and exclude Copilot and preflight.
 
 The second run reported the missing graph and traces but attributed the slowdown to ad retrieval. Show the evidence gap prominently and treat the result as unconfirmed. Test alternative explanations and abstention with fresh cases in the benchmark. Both runs exceeded the proposed 10,000-token average target individually and the first took over 10 seconds. These two observations cannot establish accuracy, median latency or the effect of removing Jaeger.
+See [Phase 5.3](DEVELOPMENT_STATUS.md#phase-53--exhibit-v053-copilot) for the later S01 case and three Copilot checks.

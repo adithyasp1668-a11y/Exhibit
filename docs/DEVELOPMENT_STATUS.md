@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 4.3 ranked findings complete. Next is Phase 4.4, confidence, uncertainty and alternative explanations. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Local demo available. See [current setup and limits](LOCAL_DEMO.md). The entries below include historical features removed from the current branch. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -100,3 +100,87 @@ Phase 4.1 passed 101 backend tests, 11 frontend tests, lint and production build
 Phase 4.2 passed 103 backend tests, 14 frontend tests, lint and production build. Sample browser checks covered 041 navigation and evidence, plus 038 missing telemetry on mobile. Each Jaeger result retains up to 40 directed links from either the 24-hour dependency query or explicit cross-service CHILD_OF references. Old logs without structured links remain readable. A call does not prove failure propagation. No live cluster was tested.
 
 Phase 4.3 passed 16 frontend tests, lint and production build. Sample 041 browser checks covered cause switching, clearing uncited findings, rank 1 review targeting and mobile trace timing. A citation shows the referenced exhibit. Semantic support still requires review.
+
+## Phase 4.4 · exhibit-v0.4.4-uncertainty
+
+Ranked causes show case gaps, unavailable tools and the 65% telemetry cap beside the selected score. Only the leading cause shows the recorded adversarial note. Alternatives have no separate check in the API. Review decisions remain independent. Removed stale mock imports from activity and topology to restore production builds.
+
+2026-12-13 · 19 frontend tests and 103 backend tests passed. Production build and lint passed. Local API health returned ok and /incidents returned HTTP 200. Empty local inbox, so populated browser review and fresh Gemini verification remain outstanding.
+
+## Phase 4.5 · exhibit-v0.4.5-timeline
+
+The incident timeline combines retained system entries with current Gemini events, reviews and action logs. Filters isolate cited events or decisions. Opening an exhibit keeps the event text and UTC timestamp in the viewer. Only system and Gemini origins are explicit in the timeline API. More specific labels and duplicate matching use current server message formats. Old Gemini events cannot be reconstructed after a rerun.
+
+2026-12-13 · 22 frontend tests passed, including UTC ordering, missing times, action and review duplicates, and rerun history. Lint and production build passed. Local inbox HTTP 200 with zero incidents. Populated browser interaction remains unverified.
+
+## Phase 4.6 · exhibit-v0.4.6-recovery
+
+Reconnects use case reads and stream replay. A 45-second status check handles silent streams. Automatic recovery waits 1, 2 and 4 seconds before pausing for manual status checks. Only explicit starts and one-time new alert autorun issue start requests. Failed cases retain access to saved exhibits until a new run. Changing case unmounts the watcher and invalidates pending reads.
+
+2026-12-13 · 27 frontend tests passed, including five recovery tests using controlled streams and timers. Strict lint and production build passed. Local inbox HTTP 200 with zero cases. Live stream interruption and backend restart remain unverified. A server stuck in investigating requires backend recovery.
+
+## Phase 5 · exhibit-v0.5.0-evidence
+
+The viewer links records to tool steps and query windows. Inspect samples by index with the metric slider. Log search works on saved grouped patterns only. Span bars use recorded offsets. Missing records and mismatched IDs show a retry option.
+
+Copilot uses the existing summary-based API. The UI requires citations linked to successful tool steps. It flags weak term overlap and measurements missing from summaries. These checks can miss reversed meaning or flag valid conversions. Review the cited data manually. No backend changes.
+
+2026-12-13 · All 32 frontend tests, strict lint and production build passed. React static rendering with synthetic records checked metric, log, trace, event and change views. Local inbox HTTP 200 with zero incidents. Live Gemini answers, semantic quality and populated browser interaction remain unverified.
+
+## Phase 5.1 · exhibit-v0.5.1-viewer
+
+2026-12-13 · Chrome against the local production build at widths 320, 390, 768 and 1440 px. Browser responses were synthetic and isolated from the database. Checked keyboard metric selection, search, trace offset, event retry after 404, change comparison, mobile Escape, withheld answer and Copilot citation selection. Switching within a citation group now retains context and leaving it clears context. No uncaught page errors or horizontal overflow detected in the tested views. 33 frontend tests, strict lint and production build passed.
+
+Repeat with Chrome installed, a production preview at 127.0.0.1:3000 and playwright-core available to Node. Run node frontend/tests/evidence-browser.cjs from the repository root. QA_SHOTS optionally points to an existing screenshot folder. This check does not contact Gemini or validate real telemetry. Phase 5 remains open.
+
+## Phase 5.2a · exhibit-v0.5.2-telemetry
+
+2026-12-13 · Local API online, zero incidents. Configured sources pointed to the offline simulator. No real cluster verification. An isolated simulator on a temporary port produced synthetic S01 metrics and traces, S04 events and S10 changes and logs. These records span separate scenarios and must never be used as one diagnosis. The final run produced 25 samples, 12 spans, 8 events, 1 diff and 2 log groups. The saved redacted message and pod counts matched 22 input rows. Counts vary by run. No notification, Gemini call or database write.
+
+Run python frontend/tests/telemetry_check.py <output.json> from the repo with backend dependencies. Set QA_ADAPTERS to the absolute output path and run the Phase 5.1 browser test. Chrome passed at 320, 390, 768 and 1440 px using the adapter query window and summaries in a browser-only test case. Case claims and Copilot responses are still fixtures. The log viewer now explains grouping and possible truncation and trace rows show self time where available.
+
+## Phase 5.2b · exhibit-v0.5.2b-outages
+
+The configured simulator was offline. No local kubectl, kind, Docker command or default kubeconfig was available. Real cluster checks remain open. An isolated simulator reported unavailable for all five adapters during a simultaneous Prometheus, Jaeger, Loki and Kubernetes outage. No exhibits were returned. All simulated sources were restored. Log pattern counts vary with the query window, so the browser assertion now reads the saved count.
+
+## Phase 5.3 · exhibit-v0.5.3-copilot
+
+Local case INC-20261213-BDFEBB at c6c72d3, 13 December 2026. The running API used real gemini-3.5-flash-lite with synthetic S01 telemetry. The injection response identified the case. The top diagnosis matched productcatalogservice latency at 85% model confidence. 12.2 seconds, 9 tools, 4 requests, 9,399 tokens, estimated $0.005532 excluding follow-ups. Simulator fault cleared. No remediation.
+
+Three live follow-ups were manually compared with evidence. The peak answer matched MET-1 (826.01 ms, baseline 12.38 ms). The unsupported disk question returned no evidence and no citations. The frontend withholds uncited answers. The challenge about email correctly identified ListProducts and GetProduct above 840 ms (843.8 and 842.5 ms self time). TRACE-1 and TRACE-2 describe the same trace. CHG-1 shows LOG_LEVEL changed to debug. Calling this definitively unrelated overstates causality. All five citation occurrences resolved. One case cannot establish general accuracy.
+
+## exhibit-v0.5.4-rehearsal
+
+Real API case INC-20261213-BDFEBB, simulated telemetry, no browser interception. All seven records opened at 1440 and 390 px and the findings survived reload. Run node frontend/tests/live-case.cjs INCIDENT_ID with playwright-core and the local servers. Alert and investigation ran through the API. The UI portion began at saved findings. No review or mutation performed.
+
+## exhibit-v0.6.0-isolation
+
+44 investigation tests passed, including tool limits, malformed output repair, fallback, source confidence caps, interrupted runs and partial evidence. frontend/tests/case_isolation.py ran 12 distinct case starts with four threads and checked unique exhibit IDs, services, audit records and sequential duplicate rejection across SQLite reopen. This does not establish atomic simultaneous starts for one case. The service reads and writes separately. Token accounting checks the budget before adding each result and can exceed it by the last result. Backend owner follow-up remains open.
+
+## exhibit-v0.7.0-scenarios
+
+frontend/tests/scenario_check.py passed S01–S12 against the simulator in process. Each injected service matched its definition and active flags cleared. Labels, annotations and firing timestamps excluded the scenario ID and answer fields. Simulator fingerprints still contain scenario IDs and must stay out of prompts. Clearing ends faults, retaining history. This test does not demonstrate independent recovery, cluster cleanup or blind model accuracy. No removed simulator UI restored.
+
+## exhibit-v0.8.0-audit
+
+55 case tests passed. A failed repeat dry run disables approval across four Chrome fixture widths. Real API audit read and JSON downloads passed at 390 and 1440 px on INC-20261213-BDFEBB. Audit export includes event metadata without raw payloads. The report identifies telemetry provenance and warns that execution alone leaves recovery unknown. No action was authorized or performed on the saved case. Independent recovery timing remains open.
+
+## exhibit-v0.9.0-comparison
+
+The evaluation view checks aggregate trial counts before displaying comparisons, labels the difference in telemetry access, uses a 100% chart scale and reports baseline citation metrics as unmeasured. Counts cannot verify exact pairing. Browser fixtures at 390 and 1440 px passed incomplete and paired states and misses filtering. Live repeated paid trials and equal-input comparison remain open. No invented benchmark data are served.
+
+## exhibit-v0.10.0-resilience
+
+22 targeted backend tests passed across review permissions, redaction, quota and failures. Chrome recovery-browser.cjs intercepted a dropped stream, replay, failed run, partial evidence click and reload. Four case reads, two stream connections and zero investigation starts. Local test coverage cannot establish production account separation.
+
+## exhibit-v0.11.0-review
+
+frontend/tests/review_check.py served isolated FastAPI and S10 simulator instances. Three seeded diagnoses passed reason validation, rejection, correction, blocking, acceptance, dry run, cancel and explicit approval in Chrome. The test proxy supplied a disposable reviewer token. Reopened SQLite verified tester identity, decisions, action status and audit. The immediate simulated checkout error share was 96.1% after rollback. Three readings below 5% two seconds apart took 33.2 seconds from fault end. This is simulator-model recovery, not a cluster measurement. No changes to the saved Gemini case.
+
+## exhibit-v0.9.1-offline
+
+Phase 9 follow-up per budget decision. Run python -m eval.offline_compare CASE.json faults/scenarios/s01-catalog-delay.yaml with the saved S01 case export. First metric anomaly ranks the first three distinct anomalous metric service and fault pairs in collection order. Missing or unsupported metrics lead to abstention scored as a miss. This benefits from Exhibit tool selection and does not test collection quality. INC-20261213-BDFEBB had nine recorded tool rows. Both systems ranked productcatalogservice latency first. One tie, no evidence of superiority. Input SHA256 edbf6598374051289a869664ee8efbe7a6428679f21a1e187c6bacd1239dbecb. No additional model calls or paid trials.
+
+## exhibit-v0.12.0-demo
+
+Fresh tracked-file export on D drive with no local secrets or database. Clean npm ci with --ignore-scripts and production build passed with peer dependency warnings and parent QA lockfile root warning. A new Python virtual environment installed backend/requirements.txt and passed 103 tests. Working frontend passed 33 tests and strict lint. Nine axe-core WCAG 2.0/2.1 A and AA scans on inbox, case and evaluation at 390, 768 and 1440 px detected no violations or overflow after correcting citation names and command wrapping. Automated scans do not cover every interaction. Browser regressions passed for review eligibility, saved evidence, export, comparison and reconnection. See LOCAL_DEMO.md for setup. No paid benchmarks or real cluster changes.
