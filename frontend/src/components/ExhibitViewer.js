@@ -101,7 +101,7 @@ export default function ExhibitViewer({ exhibit, claim, letter, loading, error, 
 
       {claim && (
         <div className="mb-3 rounded-lg border-l-2 border-ice bg-accent/10 p-3 [overflow-wrap:anywhere]">
-          <p className="text-xs font-mono text-ice">Cause #{claim.rank} · Claim {claim.number}</p>
+          <p className="text-xs font-mono text-ice">{claim.eventKey ? claim.label : <>Cause #{claim.rank} · Claim {claim.number}</>}</p>
           <p className="mt-1 text-sm text-copy">{claim.text}</p>
         </div>
       )}

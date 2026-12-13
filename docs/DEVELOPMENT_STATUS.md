@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 4.4 complete. Next is Phase 4.5, interactive incident timeline. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 4.5 complete. Next is Phase 4.6, investigation recovery. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -106,3 +106,9 @@ Phase 4.3 passed 16 frontend tests, lint and production build. Sample 041 browse
 Ranked causes show case gaps, unavailable tools and the 65% telemetry cap beside the selected score. Only the leading cause shows the recorded adversarial note. Alternatives have no separate check in the API. Review decisions remain independent. Removed stale mock imports from activity and topology to restore production builds.
 
 2026-12-13 · 19 frontend tests and 103 backend tests passed. Production build and lint passed. Local API health returned ok and /incidents returned HTTP 200. Empty local inbox, so populated browser review and fresh Gemini verification remain outstanding.
+
+## Phase 4.5 · exhibit-v0.4.5-timeline
+
+The incident timeline combines retained system entries with current Gemini events, reviews and action logs. Filters isolate cited events or decisions. Opening an exhibit keeps the event text and UTC timestamp in the viewer. Only system and Gemini origins are explicit in the timeline API. More specific labels and duplicate matching use current server message formats. Old Gemini events cannot be reconstructed after a rerun.
+
+2026-12-13 · 22 frontend tests passed, including UTC ordering, missing times, action and review duplicates, and rerun history. Lint and production build passed. Local inbox HTTP 200 with zero incidents. Populated browser interaction remains unverified.

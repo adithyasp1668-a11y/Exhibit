@@ -473,7 +473,7 @@ export default function InvestigationPage() {
           {hasDiagnosis && log}
 
           <Timeline
-            items={incident.timeline}
+            key={incident.id} incident={incident} context={claimContext}
             letters={letters}
             selectedExhibitId={selectedExhibitId}
             onSelectExhibit={selectExhibit}
