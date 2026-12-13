@@ -10,4 +10,21 @@ The [master SVG](../frontend/public/exhibit.svg) uses electric blue #397DFF and 
 
 Set the wordmark in Geist Sans at weight 680 with −0.055em tracking. Pair a 32 px symbol with 26 px text on desktop, or 24 px with 20 px on mobile. Give the mark empty alt text when paired with the name. Use Geist Mono for IDs, timestamps and technical values. Use #F3F5F8 on #07090D for primary copy. Reserve blue for emphasis rather than confirmation.
 
-Phase 1.1 checked the production header at 1440 × 900 and 390 × 844. The desktop sidebar hides the drawer close control. Mobile navigation opens and closes. Legacy component colors and spacing remain for the next design pass.
+Phase 1.1 checked the production header at 1440 × 900 and 390 × 844. The desktop sidebar hides the drawer close control. Mobile navigation opens and closes.
+
+## Phase 1.2 foundations
+
+Use the Tailwind theme in [globals.css](../frontend/src/app/globals.css) for shared interface styling.
+
+| Role | Usage |
+|---|---|
+| Surfaces | background for the page, surface for panels, raised for nested summaries, well for inputs and telemetry |
+| Hierarchy | foreground for titles, copy for supporting text, muted for metadata and subtle for labels |
+| Status | accent for new, warning for in progress, review for pending decisions, positive for confirmed, critical for rejected and high for failed. Always include a text label. |
+| Type | 11 px labels, 12 px captions, 14–16 px body and 20–30 px page headings at default font settings |
+| Layout | 4 px base step, 16–48 px fluid side gutters and 76 rem maximum workspace width |
+| Edges | 8–16 px radii, one pixel panel borders and a two pixel ice focus outline |
+
+Sample production checks at widths 390, 992 and 1440 px covered the inbox, expanded alert form, INC-2026-041 and evaluation. No page-level horizontal overflow observed. Desktop references show the [inbox](brand/inbox-system.jpg) and [evaluation](brand/evaluation-system.jpg).
+
+Specialized chart and evidence colors still include local values. Component accessibility checks remain for 1.3. Address inbox density, diagnosis placement and percentage scales in phases 3, 4 and 9 respectively.

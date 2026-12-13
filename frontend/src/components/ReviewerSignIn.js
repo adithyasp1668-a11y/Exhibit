@@ -62,9 +62,9 @@ export default function ReviewerSignIn({ up = false, fullWidth = false }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`skeuo-btn px-3 py-1.5 rounded-lg text-xs ${fullWidth ? "w-full justify-start" : ""}`}
+        className={`ex-btn px-3 py-1.5 rounded-lg text-xs ${fullWidth ? "w-full justify-start" : ""}`}
       >
-        <span className={`skeuo-led shrink-0 ${reviewer ? "bg-[#10b981]" : "bg-[#6b7280]"}`} aria-hidden="true" />
+        <span className={`ex-led shrink-0 ${reviewer ? "bg-positive" : "bg-subtle"}`} aria-hidden="true" />
         <span>{reviewer ? `Reviewer: ${reviewer.name}` : "Sign in"}</span>
       </button>
 
@@ -72,13 +72,13 @@ export default function ReviewerSignIn({ up = false, fullWidth = false }) {
         <div
           role="dialog"
           aria-label="Reviewer sign-in"
-          className={`skeuo-panel absolute z-40 w-64 rounded-xl p-4 space-y-3 ${
+          className={`ex-panel absolute z-40 w-64 rounded-xl p-4 space-y-3 ${
             up ? "left-0 bottom-full mb-2" : "right-0 mt-2"
           }`}
         >
           {reviewer ? (
             <>
-              <p className="text-xs text-[#eceef2]">
+              <p className="text-xs text-foreground">
                 Signed in as <strong className="font-mono">{reviewer.name}</strong>. Your decisions and approvals are recorded
                 under this name.
               </p>
@@ -88,14 +88,14 @@ export default function ReviewerSignIn({ up = false, fullWidth = false }) {
                   setReviewer(null);
                   setOpen(false);
                 }}
-                className="skeuo-btn px-3 py-1.5 rounded-md text-xs w-full"
+                className="ex-btn px-3 py-1.5 rounded-md text-xs w-full"
               >
                 Sign out
               </button>
             </>
           ) : (
             <form onSubmit={signIn} className="space-y-2.5" noValidate>
-              <label htmlFor="reviewer-token" className="block text-xs text-[#eceef2]">
+              <label htmlFor="reviewer-token" className="block text-xs text-foreground">
                 Reviewer token
               </label>
               <input
@@ -105,18 +105,18 @@ export default function ReviewerSignIn({ up = false, fullWidth = false }) {
                 autoFocus
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                className="skeuo-well w-full px-3 py-2 rounded-md text-xs text-[#eceef2] font-mono"
+                className="ex-well w-full px-3 py-2 rounded-md text-xs text-foreground font-mono"
               />
-              <p className="text-[11px] text-[#98a0ad]">
+              <p className="text-caption text-muted">
                 Needed to review diagnoses and to dry run, approve or block actions. Tokens are set in EXHIBIT_REVIEWERS on the
                 backend and kept only for this tab.
               </p>
               {error && (
-                <p role="alert" className="text-[11px] font-mono text-[#fca5a5]">
+                <p role="alert" className="text-caption font-mono text-critical">
                   {error}
                 </p>
               )}
-              <button type="submit" disabled={busy} className="skeuo-btn skeuo-btn-primary px-3 py-1.5 rounded-md text-xs w-full font-semibold">
+              <button type="submit" disabled={busy} className="ex-btn ex-btn-primary px-3 py-1.5 rounded-md text-xs w-full font-semibold">
                 {busy ? "Checking…" : "Sign in"}
               </button>
             </form>

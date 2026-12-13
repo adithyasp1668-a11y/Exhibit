@@ -54,17 +54,17 @@ function SubmitAlertForm({ onCancel, onCreated }) {
     }
   };
 
-  const field = "skeuo-well w-full px-3 py-2 rounded text-xs text-[#eceef2] font-mono";
-  const label = "block text-[11px] font-mono text-[#98a0ad] mb-1";
+  const field = "ex-well w-full px-3 py-2 rounded text-xs text-foreground font-mono";
+  const label = "block text-caption font-mono text-muted mb-1";
 
   return (
-    <form onSubmit={handleSubmit} className="skeuo-panel rounded-xl p-5 space-y-4" aria-labelledby="submit-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2d323c] pb-2.5">
+    <form onSubmit={handleSubmit} className="ex-panel rounded-xl p-5 space-y-4" aria-labelledby="submit-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div>
-          <h2 id="submit-heading" className="text-sm font-semibold text-[#eceef2]">
+          <h2 id="submit-heading" className="text-sm font-semibold text-foreground">
             Submit an alert
           </h2>
-          <p className="text-xs text-[#98a0ad]">Creates an incident you can investigate. Alertmanager alerts arrive here on their own.</p>
+          <p className="text-xs text-muted">Creates an incident you can investigate. Alertmanager alerts arrive here on their own.</p>
         </div>
       </div>
 
@@ -77,7 +77,7 @@ function SubmitAlertForm({ onCancel, onCreated }) {
               type="button"
               aria-pressed={form.preset === p.id}
               onClick={() => applyPreset(p)}
-              className={`skeuo-btn px-3 py-1.5 rounded-md text-xs ${form.preset === p.id ? "skeuo-btn-primary" : ""}`}
+              className={`ex-btn px-3 py-1.5 rounded-md text-xs ${form.preset === p.id ? "ex-btn-primary" : ""}`}
             >
               {p.label}
             </button>
@@ -156,10 +156,10 @@ function SubmitAlertForm({ onCancel, onCreated }) {
       <ErrorNotice error={error} />
 
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="skeuo-btn px-3.5 py-1.5 rounded-md text-xs">
+        <button type="button" onClick={onCancel} className="ex-btn px-3.5 py-1.5 rounded-md text-xs">
           Cancel
         </button>
-        <button type="submit" disabled={submitting} className="skeuo-btn skeuo-btn-emerald px-4 py-1.5 rounded-md text-xs font-semibold">
+        <button type="submit" disabled={submitting} className="ex-btn ex-btn-emerald px-4 py-1.5 rounded-md text-xs font-semibold">
           {submitting ? "Creating incident…" : "Create incident"}
         </button>
       </div>
@@ -264,13 +264,13 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#eceef2]">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
             Find what broke{" "}
-            <span className="text-[#60a5fa]">with proof, not guesses.</span>
+            <span className="text-ice">with proof, not guesses.</span>
           </h1>
-          <p className="text-xs sm:text-sm text-[#9aa2b1] mt-1 max-w-2xl">
+          <p className="text-xs sm:text-sm text-muted mt-1 max-w-2xl">
             Every alert becomes a case file. Open one to inspect the ranked root causes, checkable telemetry exhibits, and human-approved fixes.
           </p>
         </div>
@@ -279,7 +279,7 @@ export default function InboxPage() {
             type="button"
             onClick={() => setShowForm((v) => !v)}
             aria-expanded={showForm}
-            className="skeuo-btn skeuo-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
+            className="ex-btn ex-btn-primary px-4 py-2 rounded-lg text-xs font-semibold"
           >
             <AlertIcon className="w-4 h-4" />
             {showForm ? "Close form" : "Submit Alert"}
@@ -288,14 +288,14 @@ export default function InboxPage() {
             type="button"
             disabled={runningDemo}
             onClick={handleRunLiveDemo}
-            className="skeuo-btn px-3.5 py-2 rounded-lg text-xs font-semibold"
+            className="ex-btn px-3.5 py-2 rounded-lg text-xs font-semibold"
           >
             {runningDemo ? "Launching…" : "▶ Simulate Incident"}
           </button>
           <button
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="skeuo-btn px-3 py-2 rounded-lg text-xs font-mono text-[#9aa2b1]"
+            className="ex-btn px-3 py-2 rounded-lg text-xs font-mono text-muted"
           >
             {showGuide ? "Hide guide" : "? How it works"}
           </button>
@@ -303,31 +303,31 @@ export default function InboxPage() {
       </div>
 
       {showGuide && (
-        <section aria-label="How Exhibit works" className="skeuo-panel rounded-2xl p-4 sm:p-5">
+        <section aria-label="How Exhibit works" className="ex-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-[#9aa2b1]">
+            <span className="text-caption font-mono uppercase tracking-wider text-muted">
               How it works
             </span>
-            <span className="text-[11px] text-[#9aa2b1]">
+            <span className="text-caption text-muted">
               Simple 4-step workflow · Nothing changes without your approval
             </span>
           </div>
-          <div className="skeuo-well rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="ex-well rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { num: "1", color: "bg-[#1e294b] border-[#3b82f6] text-[#93c5fd]", step: "Alert arrives", desc: "A service slows down or starts failing." },
+              { num: "1", color: "bg-[#1e294b] border-accent text-ice", step: "Alert arrives", desc: "A service slows down or starts failing." },
               { num: "2", color: "bg-[#2b1d2e] border-[#a855f7] text-[#e9d5ff]", step: "AI checks clues", desc: "Gemini pulls only needed metrics, traces & logs." },
               { num: "3", color: "bg-[#112a26] border-[#14b8a6] text-[#99f6e4]", step: "Proof verified", desc: "Claims cite real exhibits; guesses stay Hypothesis." },
-              { num: "4", color: "bg-[#122b20] border-[#10b981] text-[#a7f3d0]", step: "You stay in control", desc: "Review proof and dry-run any fix before approving." },
+              { num: "4", color: "bg-[#122b20] border-positive text-positive", step: "You stay in control", desc: "Review proof and dry-run any fix before approving." },
             ].map((s) => (
               <div key={s.num} className="flex items-start gap-2.5 p-1.5">
                 <span
-                  className={`w-6 h-6 rounded-full border shrink-0 flex items-center justify-center font-mono text-[11px] font-bold ${s.color}`}
+                  className={`w-6 h-6 rounded-full border shrink-0 flex items-center justify-center font-mono text-caption font-bold ${s.color}`}
                 >
                   {s.num}
                 </span>
                 <div>
-                  <div className="text-xs font-semibold text-[#eceef2]">{s.step}</div>
-                  <div className="text-[11px] text-[#9aa2b1] mt-0.5 leading-snug">{s.desc}</div>
+                  <div className="text-xs font-semibold text-foreground">{s.step}</div>
+                  <div className="text-caption text-muted mt-0.5 leading-snug">{s.desc}</div>
                 </div>
               </div>
             ))}
@@ -337,23 +337,23 @@ export default function InboxPage() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Open", hint: "Needs investigation", val: counts.new + counts.investigating, led: "bg-[#f59e0b]", filter: "new" },
-          { label: "Awaiting review", hint: "AI finished — your turn", val: counts.diagnosed, led: "bg-[#8b5cf6]", filter: "diagnosed" },
-          { label: "Confirmed", hint: "Verified by human", val: counts.confirmed, led: "bg-[#10b981]", filter: "confirmed" },
-          { label: "Rejected", hint: "Marked incorrect", val: counts.rejected, led: "bg-[#ef4444]", filter: "rejected" },
+          { label: "Open", hint: "Needs investigation", val: counts.new + counts.investigating, led: "bg-warning", filter: "new" },
+          { label: "Awaiting review", hint: "AI finished — your turn", val: counts.diagnosed, led: "bg-review", filter: "diagnosed" },
+          { label: "Confirmed", hint: "Verified by human", val: counts.confirmed, led: "bg-positive", filter: "confirmed" },
+          { label: "Rejected", hint: "Marked incorrect", val: counts.rejected, led: "bg-critical", filter: "rejected" },
         ].map((item) => (
           <button
             key={item.label}
             type="button"
             onClick={() => setFilter(item.filter)}
-            className="skeuo-panel rounded-xl p-3.5 text-left hover:border-[#4b5463] transition-colors"
+            className="ex-panel rounded-xl p-3.5 text-left hover:border-strong transition-colors"
           >
             <span className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-mono text-[#e2e5ea]">{item.label}</span>
-              <span className={`skeuo-led ${item.led}`} aria-hidden="true" />
+              <span className="text-caption font-mono text-copy">{item.label}</span>
+              <span className={`ex-led ${item.led}`} aria-hidden="true" />
             </span>
-            <span className="block text-[10px] text-[#9aa2b1] mb-1.5">{item.hint}</span>
-            <span className="skeuo-well block rounded px-2.5 py-1.5 font-mono text-lg font-bold text-[#eceef2]">
+            <span className="block text-label text-muted mb-1.5">{item.hint}</span>
+            <span className="ex-well block rounded px-2.5 py-1.5 font-mono text-lg font-bold text-foreground">
               {loading ? "–" : item.val}
             </span>
           </button>
@@ -380,10 +380,10 @@ export default function InboxPage() {
               type="button"
               aria-pressed={filter === st}
               onClick={() => setFilter(st)}
-              className={`skeuo-btn px-3 py-1.5 rounded-md text-xs ${filter === st ? "skeuo-btn-primary" : ""}`}
+              className={`ex-btn px-3 py-1.5 rounded-md text-xs ${filter === st ? "ex-btn-primary" : ""}`}
             >
               {st === "all" ? "All" : STATUS_STYLE[st].label}
-              <span className="font-mono text-[10px] opacity-75">{counts[st] ?? 0}</span>
+              <span className="font-mono text-label opacity-75">{counts[st] ?? 0}</span>
             </button>
           ))}
         </div>
@@ -397,10 +397,10 @@ export default function InboxPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by service, alert or ID"
-            className="skeuo-well w-full lg:w-64 px-3 py-1.5 rounded-md text-xs text-[#eceef2]"
+            className="ex-well w-full lg:w-64 px-3 py-1.5 rounded-md text-xs text-foreground"
           />
           {IS_MOCK_MODE && (
-            <button type="button" onClick={handleReset} className="skeuo-btn px-3 py-1.5 rounded-md text-xs shrink-0" title="Restore the sample case files">
+            <button type="button" onClick={handleReset} className="ex-btn px-3 py-1.5 rounded-md text-xs shrink-0" title="Restore the sample case files">
               Reset sample data
             </button>
           )}
@@ -410,15 +410,15 @@ export default function InboxPage() {
       <ErrorNotice error={error} onRetry={load} />
 
       {loading ? (
-        <div className="skeuo-panel rounded-xl p-8 text-center text-xs font-mono text-[#98a0ad]" aria-busy="true">
+        <div className="ex-panel rounded-xl p-8 text-center text-xs font-mono text-muted" aria-busy="true">
           Loading incidents…
         </div>
       ) : error && !incidents.length ? null : filtered.length === 0 ? (
-        <div className="skeuo-panel rounded-xl p-8 text-center space-y-3">
-          <p className="text-sm text-[#eceef2]">
+        <div className="ex-panel rounded-xl p-8 text-center space-y-3">
+          <p className="text-sm text-foreground">
             {incidents.length ? "No incidents match this view." : "No incidents yet."}
           </p>
-          <p className="text-xs text-[#98a0ad]">
+          <p className="text-xs text-muted">
             {incidents.length
               ? "Clear the search or pick another status."
               : "Alerts from Alertmanager appear here. You can also submit one yourself."}
@@ -430,12 +430,12 @@ export default function InboxPage() {
                 setFilter("all");
                 setQuery("");
               }}
-              className="skeuo-btn px-3 py-1.5 rounded-md text-xs"
+              className="ex-btn px-3 py-1.5 rounded-md text-xs"
             >
               Show all incidents
             </button>
           ) : (
-            <button type="button" onClick={() => setShowForm(true)} className="skeuo-btn skeuo-btn-primary px-3 py-1.5 rounded-md text-xs">
+            <button type="button" onClick={() => setShowForm(true)} className="ex-btn ex-btn-primary px-3 py-1.5 rounded-md text-xs">
               Submit alert
             </button>
           )}
@@ -448,19 +448,19 @@ export default function InboxPage() {
               <li key={inc.id}>
                 <Link
                   href={`/incidents/${inc.id}`}
-                  className="skeuo-panel rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-[#4b5463] transition-colors group"
+                  className="ex-panel rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-strong transition-colors group"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-[#98a0ad]">{inc.id}</span>
+                      <span className="font-mono text-xs text-muted">{inc.id}</span>
                       <StatusBadge status={inc.status} />
                       <SeverityBadge severity={inc.severity} />
-                      <span className="text-xs font-mono text-[#60a5fa]">{inc.service}</span>
+                      <span className="text-xs font-mono text-ice">{inc.service}</span>
                     </div>
 
-                    <h2 className="text-sm sm:text-base font-semibold text-[#eceef2] group-hover:text-white">{inc.summary}</h2>
+                    <h2 className="text-sm sm:text-base font-semibold text-foreground group-hover:text-white">{inc.summary}</h2>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#98a0ad]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-mono text-muted">
                       <span>{inc.alert_name}</span>
                       <span>
                         {inc.observed_value} (threshold {inc.threshold})
@@ -471,25 +471,25 @@ export default function InboxPage() {
                     </div>
 
                     {topCause && (
-                      <div className="skeuo-well rounded px-2.5 py-1.5 text-xs text-[#cbd2dd] mt-2 inline-flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[10px] text-[#6ee7b7] font-bold">
+                      <div className="ex-well rounded px-2.5 py-1.5 text-xs text-copy mt-2 inline-flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-label text-positive font-bold">
                           Top cause {Math.round(topCause.confidence * 100)}%
                         </span>
-                        <span className="font-mono text-[#eceef2]">{topCause.service}</span>
-                        <span className="text-[#98a0ad]">{topCause.summary}</span>
+                        <span className="font-mono text-foreground">{topCause.service}</span>
+                        <span className="text-muted">{topCause.summary}</span>
                       </div>
                     )}
                     {inc.status === "failed" && inc.error && (
-                      <div className="text-[11px] font-mono text-[#fca5a5]">{inc.error}</div>
+                      <div className="text-caption font-mono text-critical">{inc.error}</div>
                     )}
                     {inc.status === "investigating" && (
-                      <div className="text-[11px] font-mono text-[#fbbf24]">
+                      <div className="text-caption font-mono text-warning">
                         Investigating: {inc.tool_log?.length || 0} step{inc.tool_log?.length === 1 ? "" : "s"} so far
                       </div>
                     )}
                   </div>
 
-                  <span className="skeuo-btn skeuo-btn-primary px-4 py-2 rounded-md text-xs font-semibold shrink-0 self-start md:self-center">
+                  <span className="ex-btn ex-btn-primary px-4 py-2 rounded-md text-xs font-semibold shrink-0 self-start md:self-center">
                     {inc.status === "new" ? "Investigate" : inc.status === "diagnosed" ? "Review" : "Open case file"}
                   </span>
                 </Link>

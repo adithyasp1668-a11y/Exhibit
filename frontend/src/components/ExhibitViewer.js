@@ -12,9 +12,9 @@ import {
 } from "@/components/Icons";
 
 const TYPE_STYLES = {
-  metric: { label: "METRIC", Icon: MetricIcon, bg: "bg-[#1e3a8a]", border: "border-[#3b82f6]", text: "text-[#93c5fd]" },
-  trace: { label: "TRACE", Icon: TraceIcon, bg: "bg-[#4c1d95]", border: "border-[#8b5cf6]", text: "text-[#c4b5fd]" },
-  log: { label: "LOG", Icon: LogIcon, bg: "bg-[#78350f]", border: "border-[#f59e0b]", text: "text-[#fcd34d]" },
+  metric: { label: "METRIC", Icon: MetricIcon, bg: "bg-[#1e3a8a]", border: "border-accent", text: "text-ice" },
+  trace: { label: "TRACE", Icon: TraceIcon, bg: "bg-[#4c1d95]", border: "border-review", text: "text-review" },
+  log: { label: "LOG", Icon: LogIcon, bg: "bg-[#78350f]", border: "border-warning", text: "text-[#fcd34d]" },
   event: { label: "K8S EVENT", Icon: EventIcon, bg: "bg-[#164e63]", border: "border-[#06b6d4]", text: "text-[#67e8f9]" },
   change: { label: "CHANGE", Icon: ChangeIcon, bg: "bg-[#881337]", border: "border-[#f43f5e]", text: "text-[#fda4af]" },
 };
@@ -22,8 +22,8 @@ const TYPE_STYLES = {
 function ExhibitIndex({ letters, selectedId, onSelect }) {
   if (!letters?.size) return null;
   return (
-    <div className="mt-4 pt-3 border-t border-[#2d323c]">
-      <div className="text-[11px] font-mono text-[#98a0ad] mb-2">All exhibits in this case file ({letters.size})</div>
+    <div className="mt-4 pt-3 border-t border-line">
+      <div className="text-caption font-mono text-muted mb-2">All exhibits in this case file ({letters.size})</div>
       <div className="flex flex-wrap gap-1.5">
         {[...letters.entries()].map(([id, letter]) => (
           <ExhibitTag key={id} id={id} letter={letter} size="xs" active={selectedId === id} onSelect={onSelect} />
@@ -36,15 +36,15 @@ function ExhibitIndex({ letters, selectedId, onSelect }) {
 export default function ExhibitViewer({ exhibit, letter, loading, error, onClose, letters, selectedId, onSelect }) {
   if (!exhibit && !loading && !error) {
     return (
-      <div className="skeuo-panel rounded-xl p-5">
+      <div className="ex-panel rounded-xl p-5">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-[#eceef2] tracking-tight">
+          <h3 className="text-sm font-semibold text-foreground tracking-tight">
             Exhibit Viewer
           </h3>
-          <span className="text-[11px] font-mono text-[#98a0ad]">None selected</span>
+          <span className="text-caption font-mono text-muted">None selected</span>
         </div>
-        <div className="skeuo-well rounded-lg p-6 text-center">
-          <p className="text-xs text-[#98a0ad] leading-relaxed">
+        <div className="ex-well rounded-lg p-6 text-center">
+          <p className="text-xs text-muted leading-relaxed">
             {letters?.size
               ? "Pick an exhibit tag on a claim, in the log or below to see the log lines, metric window, trace or event behind it."
               : "Exhibits appear here once the investigation has collected evidence."}
@@ -58,30 +58,30 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
   const style = TYPE_STYLES[exhibit?.type] || TYPE_STYLES.log;
 
   return (
-    <div className="skeuo-panel rounded-xl p-5">
+    <div className="ex-panel rounded-xl p-5">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
             {letter && (
-              <span className="skeuo-badge px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#15181c] border border-[#a16207] text-[#fbbf24]">
+              <span className="ex-badge px-2 py-0.5 rounded text-caption font-mono font-bold bg-well border border-[#a16207] text-warning">
                 Exhibit {letter}
               </span>
             )}
             {exhibit && (
               <span
-                className={`skeuo-badge inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${style.bg} ${style.border} ${style.text}`}
+                className={`ex-badge inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-label font-mono font-semibold border ${style.bg} ${style.border} ${style.text}`}
               >
                 <style.Icon className="w-3.5 h-3.5" />
                 {exhibit.id} {style.label}
               </span>
             )}
             {exhibit?.service && (
-              <span className="text-xs font-mono text-[#98a0ad]">
+              <span className="text-xs font-mono text-muted">
                 {exhibit.service}
               </span>
             )}
           </div>
-          <h3 className="text-sm font-semibold text-[#eceef2]">
+          <h3 className="text-sm font-semibold text-foreground">
             {loading ? "Loading exhibit..." : exhibit?.title || "Exhibit"}
           </h3>
         </div>
@@ -90,7 +90,7 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
           <button
             type="button"
             onClick={onClose}
-            className="skeuo-btn p-1.5 rounded text-xs font-mono"
+            className="ex-btn p-1.5 rounded text-xs font-mono"
             aria-label="Close exhibit viewer"
           >
             <CloseIcon className="w-3.5 h-3.5" />
@@ -99,13 +99,13 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
       </div>
 
       {loading && (
-        <div className="skeuo-well rounded-lg p-6 text-xs font-mono text-[#98a0ad]">
+        <div className="ex-well rounded-lg p-6 text-xs font-mono text-muted">
           Fetching exhibit…
         </div>
       )}
 
       {error && (
-        <div className="skeuo-well rounded-lg p-4 text-xs font-mono text-[#f87171] border border-[#7f1d1d]">
+        <div className="ex-well rounded-lg p-4 text-xs font-mono text-[#f87171] border border-[#7f1d1d]">
           {error}
         </div>
       )}
@@ -115,8 +115,8 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
           {exhibit.type === "metric" && <MetricChart exhibit={exhibit} />}
 
           {exhibit.type === "trace" && (
-            <div className="skeuo-well rounded-lg p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px] font-mono text-[#98a0ad] pb-2 border-b border-[#232730]">
+            <div className="ex-well rounded-lg p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-caption font-mono text-muted pb-2 border-b border-[#232730]">
                 <span>Trace ID: {exhibit.trace_id}</span>
                 <span>Total: {exhibit.total_duration_ms}ms</span>
               </div>
@@ -132,12 +132,12 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
                 const isSlow = span.status === "slow" || span.status === "error";
                 return (
                   <div key={span.span_id} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] font-mono">
-                      <span className="text-[#eceef2] truncate">
-                        <strong className="text-[#c4b5fd]">{span.service}</strong>{" "}
-                        <span className="text-[#98a0ad]">{span.operation}</span>
+                    <div className="flex items-center justify-between text-caption font-mono">
+                      <span className="text-foreground truncate">
+                        <strong className="text-review">{span.service}</strong>{" "}
+                        <span className="text-muted">{span.operation}</span>
                       </span>
-                      <span className={isSlow ? "text-[#f87171] font-semibold" : "text-[#98a0ad]"}>
+                      <span className={isSlow ? "text-[#f87171] font-semibold" : "text-muted"}>
                         {span.duration_ms}ms
                       </span>
                     </div>
@@ -148,7 +148,7 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
                       />
                     </div>
                     {span.note && (
-                      <div className="text-[10px] font-mono text-[#fbbf24]">
+                      <div className="text-label font-mono text-warning">
                         ↳ {span.note}
                       </div>
                     )}
@@ -159,29 +159,29 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
           )}
 
           {exhibit.type === "log" && (
-            <div className="skeuo-well rounded-lg p-3 space-y-2 max-h-80 overflow-y-auto">
+            <div className="ex-well rounded-lg p-3 space-y-2 max-h-80 overflow-y-auto">
               {exhibit.lines.map((line, idx) => (
                 <div
                   key={idx}
-                  className="p-2 rounded bg-[#16191f] border border-[#262a34] font-mono text-[11px] space-y-1"
+                  className="p-2 rounded bg-[#16191f] border border-line font-mono text-caption space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-1.5 py-0.5 rounded text-label font-bold ${
                           line.level === "ERROR"
-                            ? "bg-[#7f1d1d] text-[#fecaca]"
+                            ? "bg-[#7f1d1d] text-critical"
                             : line.level === "WARN"
-                            ? "bg-[#78350f] text-[#fde68a]"
+                            ? "bg-[#78350f] text-warning"
                             : "bg-[#1e3a8a] text-[#bfdbfe]"
                         }`}
                       >
                         {line.level}
                       </span>
-                      <span className="text-[#98a0ad]">{line.timestamp}</span>
-                      <span className="text-[#60a5fa] truncate">{line.pod}</span>
+                      <span className="text-muted">{line.timestamp}</span>
+                      <span className="text-ice truncate">{line.pod}</span>
                     </div>
-                    <span className="text-[#98a0ad] shrink-0">×{line.count}</span>
+                    <span className="text-muted shrink-0">×{line.count}</span>
                   </div>
                   <p className="text-[#e2e8f0] break-all">{line.message}</p>
                 </div>
@@ -190,23 +190,23 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
           )}
 
           {exhibit.type === "event" && (
-            <div className="skeuo-well rounded-lg p-3 space-y-2">
+            <div className="ex-well rounded-lg p-3 space-y-2">
               {exhibit.events.map((evt, idx) => (
                 <div
                   key={idx}
-                  className="p-2.5 rounded bg-[#16191f] border border-[#262a34] font-mono text-[11px] space-y-1"
+                  className="p-2.5 rounded bg-[#16191f] border border-line font-mono text-caption space-y-1"
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-label font-bold ${
                         evt.type === "Warning"
-                          ? "bg-[#78350f] text-[#fde68a]"
+                          ? "bg-[#78350f] text-warning"
                           : "bg-[#1e3a8a] text-[#bfdbfe]"
                       }`}
                     >
                       {evt.reason}
                     </span>
-                    <span className="text-[#98a0ad]">{evt.time}</span>
+                    <span className="text-muted">{evt.time}</span>
                   </div>
                   <div className="text-[#67e8f9]">{evt.object}</div>
                   <div className="text-[#e2e8f0]">{evt.message}</div>
@@ -216,14 +216,14 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
           )}
 
           {exhibit.type === "change" && (
-            <div className="skeuo-well rounded-lg p-3 space-y-2 font-mono text-[11px]">
-              <div className="flex items-center justify-between text-[#98a0ad] pb-2 border-b border-[#232730]">
+            <div className="ex-well rounded-lg p-3 space-y-2 font-mono text-caption">
+              <div className="flex items-center justify-between text-muted pb-2 border-b border-[#232730]">
                 <span>Revision #{exhibit.revision} · {exhibit.actor}</span>
                 <span>{exhibit.timestamp}</span>
               </div>
               {exhibit.diff.map((d, idx) => (
-                <div key={idx} className="space-y-1 bg-[#16191f] p-2 rounded border border-[#262a34]">
-                  <div className="text-[#eceef2] font-semibold">{d.key}</div>
+                <div key={idx} className="space-y-1 bg-[#16191f] p-2 rounded border border-line">
+                  <div className="text-foreground font-semibold">{d.key}</div>
                   <div className="text-[#f87171]">- {d.before}</div>
                   <div className="text-[#34d399]">+ {d.after}</div>
                 </div>

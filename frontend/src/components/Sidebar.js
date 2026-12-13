@@ -15,11 +15,11 @@ const NAV_ITEMS = [
 ];
 
 const CONNECTION = {
-  sample: { label: "Sample data", led: "bg-[#f59e0b]", title: "Built-in sample data (NEXT_PUBLIC_MOCK=1)" },
-  simulated: { label: "Simulated cluster", led: "bg-[#f59e0b]", title: "Real backend + Gemini + local simulator" },
-  cluster: { label: "Live cluster", led: "bg-[#10b981]", title: "Connected to Exhibit backend & Kubernetes" },
-  offline: { label: "Backend offline", led: "bg-[#ef4444]", title: "Exhibit backend is not answering" },
-  loading: { label: "Connecting…", led: "bg-[#6b7280]", title: "Looking for Exhibit backend" },
+  sample: { label: "Sample data", led: "bg-warning", title: "Built-in sample data (NEXT_PUBLIC_MOCK=1)" },
+  simulated: { label: "Simulated cluster", led: "bg-warning", title: "Real backend + Gemini + local simulator" },
+  cluster: { label: "Live cluster", led: "bg-positive", title: "Connected to Exhibit backend & Kubernetes" },
+  offline: { label: "Backend offline", led: "bg-critical", title: "Exhibit backend is not answering" },
+  loading: { label: "Connecting…", led: "bg-subtle", title: "Looking for Exhibit backend" },
 };
 
 function ExhibitBrand({ compact = false }) {
@@ -74,7 +74,7 @@ export default function Sidebar() {
   const navContent = (
     <div className="flex flex-col h-full p-4 gap-5">
       {/* Brand Header */}
-      <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#232a3a]">
+      <div className="flex items-center justify-between gap-2 pb-4 border-b border-line">
         <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 min-w-0">
           <ExhibitBrand />
         </Link>
@@ -82,7 +82,7 @@ export default function Sidebar() {
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="skeuo-btn p-1.5 rounded-md lg:hidden!"
+          className="ex-btn p-1.5 rounded-md lg:hidden!"
           aria-label="Close sidebar"
         >
           <CloseIcon className="w-4 h-4" />
@@ -91,7 +91,7 @@ export default function Sidebar() {
 
       {/* Section 1: Workspace Navigation */}
       <div className="space-y-1.5">
-        <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-[#64748b]">
+        <div className="px-2 text-label font-mono uppercase tracking-wider text-subtle">
           Workspace
         </div>
         <nav className="space-y-1.5" aria-label="Primary">
@@ -108,14 +108,14 @@ export default function Sidebar() {
                 aria-current={active ? "page" : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs transition-colors ${
                   active
-                    ? "skeuo-well text-[#eceef2] border-[#3b4459]"
-                    : "text-[#9aa2b1] hover:text-[#eceef2] hover:bg-[#181d28] border border-transparent"
+                    ? "bg-accent/12 text-foreground border border-accent/30"
+                    : "text-muted hover:text-foreground hover:bg-raised border border-transparent"
                 }`}
               >
                 <item.Icon className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
                   <div className="font-semibold leading-tight">{item.label}</div>
-                  <div className="text-[10px] text-[#64748b] truncate">{item.desc}</div>
+                  <div className="text-label text-subtle truncate">{item.desc}</div>
                 </div>
               </Link>
             );
@@ -125,14 +125,14 @@ export default function Sidebar() {
 
       {/* Section 2: Quick Actions */}
       <div className="space-y-2">
-        <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-[#64748b]">
+        <div className="px-2 text-label font-mono uppercase tracking-wider text-subtle">
           Quick Actions
         </div>
         <div className="space-y-2">
           <Link
             href="/?new=1"
             onClick={() => setMobileOpen(false)}
-            className="skeuo-btn skeuo-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
+            className="ex-btn ex-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
           >
             <AlertIcon className="w-4 h-4 shrink-0" />
             <span>Submit New Alert</span>
@@ -141,7 +141,7 @@ export default function Sidebar() {
             type="button"
             disabled={demoBusy}
             onClick={handleQuickDemo}
-            className="skeuo-btn w-full px-3 py-2 rounded-lg text-xs font-medium justify-start"
+            className="ex-btn w-full px-3 py-2 rounded-lg text-xs font-medium justify-start"
           >
             <span>▶</span>
             <span>{demoBusy ? "Launching…" : "Simulate Incident"}</span>
@@ -150,20 +150,20 @@ export default function Sidebar() {
       </div>
 
       {/* Section 3: System & Reviewer Access (pinned bottom) */}
-      <div className="mt-auto space-y-2.5 pt-4 border-t border-[#232a3a]">
-        <div className="px-1 text-[10px] font-mono uppercase tracking-wider text-[#64748b]">
+      <div className="mt-auto space-y-2.5 pt-4 border-t border-line">
+        <div className="px-1 text-label font-mono uppercase tracking-wider text-subtle">
           System &amp; Access
         </div>
         <div
           role="status"
           aria-label={connection.label}
           title={connection.title}
-          className="skeuo-well rounded-lg px-3 py-2 flex items-center gap-2.5 text-xs"
+          className="ex-well rounded-lg px-3 py-2 flex items-center gap-2.5 text-xs"
         >
-          <span className={`skeuo-led shrink-0 ${connection.led}`} />
+          <span className={`ex-led shrink-0 ${connection.led}`} />
           <div className="min-w-0">
-            <div className="font-mono text-[11px] text-[#eceef2] truncate">{connection.label}</div>
-            <div className="text-[10px] text-[#64748b] truncate">Read-only by default</div>
+            <div className="font-mono text-caption text-foreground truncate">{connection.label}</div>
+            <div className="text-label text-subtle truncate">Read-only by default</div>
           </div>
         </div>
         <ReviewerSignIn up fullWidth />
@@ -174,14 +174,14 @@ export default function Sidebar() {
   return (
     <>
       {/* Mobile-only compact drawer trigger (no desktop navbar) */}
-      <div className="lg:hidden flex items-center justify-between px-4 h-13 bg-[#10131c] border-b border-[#232a3a]">
+      <div className="lg:hidden flex items-center justify-between px-4 h-13 bg-surface border-b border-line">
         <Link href="/" className="flex items-center gap-2.5">
           <ExhibitBrand compact />
         </Link>
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="skeuo-btn px-3 py-1.5 rounded-md text-xs font-mono"
+          className="ex-btn px-3 py-1.5 rounded-md text-xs font-mono"
           aria-label="Open menu"
         >
           Menu
@@ -196,14 +196,14 @@ export default function Sidebar() {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[85vw] bg-[#10131c] border-r border-[#232a3a] h-full z-10 overflow-y-auto">
+          <aside className="relative w-64 max-w-[85vw] bg-surface border-r border-line h-full z-10 overflow-y-auto">
             {navContent}
           </aside>
         </div>
       )}
 
       {/* Desktop fixed left sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 bg-[#10131c] border-r border-[#232a3a] sticky top-0 h-screen overflow-y-auto shadow-[4px_0_20px_rgba(0,0,0,0.4)]">
+      <aside className="hidden lg:block w-64 shrink-0 bg-surface border-r border-line sticky top-0 h-screen overflow-y-auto">
         {navContent}
       </aside>
     </>

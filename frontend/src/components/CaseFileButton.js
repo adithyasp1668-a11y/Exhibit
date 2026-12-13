@@ -121,7 +121,7 @@ export default function CaseFileButton({ incident, letters }) {
           type="button"
           onClick={() => setShowPostmortem(true)}
           disabled={disabled}
-          className="skeuo-btn px-3 py-1.5 rounded-md text-xs font-semibold"
+          className="ex-btn px-3 py-1.5 rounded-md text-xs font-semibold"
           title={disabled ? "Available once there is a diagnosis" : "Preview and export Markdown postmortem"}
         >
           Postmortem (.md)
@@ -130,12 +130,12 @@ export default function CaseFileButton({ incident, letters }) {
           type="button"
           onClick={downloadJson}
           disabled={busy || disabled}
-          className="skeuo-btn px-3 py-1.5 rounded-md text-xs font-semibold"
+          className="ex-btn px-3 py-1.5 rounded-md text-xs font-semibold"
           title={disabled ? "Available once there is a diagnosis" : undefined}
         >
           {busy ? "Preparing…" : "Case JSON"}
         </button>
-        {error && <span className="text-[11px] font-mono text-[#fca5a5]">{error}</span>}
+        {error && <span className="text-caption font-mono text-critical">{error}</span>}
       </span>
 
       {showPostmortem && (
@@ -143,36 +143,36 @@ export default function CaseFileButton({ incident, letters }) {
           <div
             role="dialog"
             aria-label="Postmortem report"
-            className="skeuo-panel rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col p-5 space-y-4"
+            className="ex-panel rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col p-5 space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-[#eceef2]">
+                <h2 className="text-sm font-semibold text-foreground">
                   Executive Postmortem Report ({incident.id})
                 </h2>
-                <p className="text-[11px] text-[#9aa2b1]">
+                <p className="text-caption text-muted">
                   Evidence-backed Markdown summary ready for Slack, Notion, or GitHub.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPostmortem(false)}
-                className="skeuo-btn p-1.5 rounded-md"
+                className="ex-btn p-1.5 rounded-md"
                 aria-label="Close postmortem modal"
               >
                 <CloseIcon className="w-4 h-4" />
               </button>
             </div>
 
-            <pre className="skeuo-well rounded-xl p-4 text-xs font-mono text-[#e2e5ea] overflow-y-auto whitespace-pre-wrap flex-1">
+            <pre className="ex-well rounded-xl p-4 text-xs font-mono text-copy overflow-y-auto whitespace-pre-wrap flex-1">
               {md}
             </pre>
 
             <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={copyMarkdown} className="skeuo-btn px-3.5 py-1.5 rounded-md text-xs font-semibold">
+              <button type="button" onClick={copyMarkdown} className="ex-btn px-3.5 py-1.5 rounded-md text-xs font-semibold">
                 {copied ? "Copied!" : "Copy Markdown"}
               </button>
-              <button type="button" onClick={downloadMarkdown} className="skeuo-btn skeuo-btn-primary px-3.5 py-1.5 rounded-md text-xs font-semibold">
+              <button type="button" onClick={downloadMarkdown} className="ex-btn ex-btn-primary px-3.5 py-1.5 rounded-md text-xs font-semibold">
                 Download .md
               </button>
             </div>

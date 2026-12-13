@@ -4,7 +4,7 @@ export function MetricChart({ exhibit }) {
   const series = exhibit?.series || [];
   if (!series.length) {
     return (
-      <div className="skeuo-well rounded-md p-4 text-xs text-[#98a0ad] font-mono">
+      <div className="ex-well rounded-md p-4 text-xs text-muted font-mono">
         No metric samples available.
       </div>
     );
@@ -44,10 +44,10 @@ export function MetricChart({ exhibit }) {
     typeof exhibit.threshold === "number" ? yFor(exhibit.threshold) : null;
 
   return (
-    <div className="skeuo-well rounded-md p-3">
-      <div className="flex items-center justify-between text-[11px] font-mono text-[#98a0ad] mb-2">
+    <div className="ex-well rounded-md p-3">
+      <div className="flex items-center justify-between text-caption font-mono text-muted mb-2">
         <span>
-          Baseline: <strong className="text-[#eceef2]">{exhibit.baseline}</strong>
+          Baseline: <strong className="text-foreground">{exhibit.baseline}</strong>
         </span>
         <span>
           Peak: <strong className="text-[#f87171]">{exhibit.anomaly_peak}</strong>
@@ -177,24 +177,24 @@ export function ComparisonBar({ label, exhibitVal, baselineVal, unit = "%", high
   const baseWidth = Math.round((baselineVal / max) * 100);
 
   return (
-    <div className="skeuo-panel-flat rounded-lg p-3.5">
+    <div className="ex-panel-flat rounded-lg p-3.5">
       <div className="flex items-center justify-between text-xs mb-2.5">
-        <span className="font-medium text-[#eceef2]">{label}</span>
-        <span className="text-[11px] font-mono text-[#98a0ad]">
+        <span className="font-medium text-foreground">{label}</span>
+        <span className="text-caption font-mono text-muted">
           {higherIsBetter ? "Higher is better" : "Lower is better"}
         </span>
       </div>
 
       <div className="space-y-2">
         <div>
-          <div className="flex justify-between text-[11px] font-mono mb-1">
-            <span className="text-[#60a5fa] font-semibold">Exhibit</span>
-            <span className="text-[#eceef2]">
+          <div className="flex justify-between text-caption font-mono mb-1">
+            <span className="text-ice font-semibold">Exhibit</span>
+            <span className="text-foreground">
               {exhibitVal}
               {unit}
             </span>
           </div>
-          <div className="skeuo-well h-3 rounded-sm overflow-hidden p-[2px]">
+          <div className="ex-well h-3 rounded-sm overflow-hidden p-[2px]">
             <div
               className="h-full bg-[#2563eb] rounded-[1px]"
               style={{ width: `${exWidth}%` }}
@@ -203,14 +203,14 @@ export function ComparisonBar({ label, exhibitVal, baselineVal, unit = "%", high
         </div>
 
         <div>
-          <div className="flex justify-between text-[11px] font-mono mb-1">
-            <span className="text-[#98a0ad]">Baseline (raw logs)</span>
-            <span className="text-[#cbd2dd]">
+          <div className="flex justify-between text-caption font-mono mb-1">
+            <span className="text-muted">Baseline (raw logs)</span>
+            <span className="text-copy">
               {baselineVal}
               {unit}
             </span>
           </div>
-          <div className="skeuo-well h-3 rounded-sm overflow-hidden p-[2px]">
+          <div className="ex-well h-3 rounded-sm overflow-hidden p-[2px]">
             <div
               className="h-full bg-[#525866] rounded-[1px]"
               style={{ width: `${baseWidth}%` }}

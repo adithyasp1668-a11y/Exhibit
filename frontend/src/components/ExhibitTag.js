@@ -10,14 +10,14 @@ export default function ExhibitTag({ id, letter, active = false, onSelect, size 
       aria-pressed={active}
       aria-label={`Open ${label}`}
       title={`Open ${label}`}
-      className={`skeuo-btn rounded font-mono font-semibold ${
-        size === "xs" ? "pl-0.5 pr-1.5 py-0.5 text-[10px]" : "pl-1 pr-2 py-0.5 text-[11px]"
-      } ${active ? "skeuo-btn-primary" : ""}`}
+      className={`ex-btn rounded font-mono font-semibold ${
+        size === "xs" ? "pl-0.5 pr-1.5 py-0.5 text-label" : "pl-1 pr-2 py-0.5 text-caption"
+      } ${active ? "ex-btn-primary" : ""}`}
     >
       {letter && (
         <span
           className={`px-1 rounded-sm border leading-tight ${
-            active ? "bg-[#1d3f86] border-[#7aa3f0] text-[#fde68a]" : "bg-[#15181c] border-[#3a404d] text-[#fbbf24]"
+            active ? "bg-[#1d3f86] border-[#7aa3f0] text-warning" : "bg-well border-[#3a404d] text-warning"
           }`}
         >
           {letter}
