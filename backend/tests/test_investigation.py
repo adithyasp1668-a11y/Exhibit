@@ -288,6 +288,12 @@ def test_api_failure_keeps_partial_evidence(lab):
     assert inc.status == "failed" and "API unavailable after 3 retries" in inc.error and "High demand" in inc.error
     assert inc.tool_log[0].exhibits and lab.store.get_exhibit(inc.tool_log[0].exhibits[0])
     assert inc.metrics.retries == 3
+    entries = lab.cases.get(inc.id).tool_log
+    retries = [t for t in entries if t.kind == "retry"]
+    assert len(retries) == 3
+    assert all(t.stream_event()["type"] == "retry" and t.retry_delay_s > 0 for t in retries)
+    assert inc.metrics.tool_calls == len([t for t in entries if t.kind == "tool"])
+    assert [t.step for t in entries] == list(range(1, len(entries) + 1))
 
 
 def test_overloaded_model_falls_back_and_says_so(lab):

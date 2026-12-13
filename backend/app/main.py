@@ -124,7 +124,7 @@ async def stream_investigation(incident_id: str):
         try:
             inc = cases.get(incident_id)
             for entry in inc.tool_log:
-                yield _sse({"type": "attempt" if entry.kind == "attempt" else "tool_call", **entry.model_dump()})
+                yield _sse(entry.stream_event())
             if inc.status == "failed":
                 yield _sse({"type": "error", "message": inc.error})
                 return

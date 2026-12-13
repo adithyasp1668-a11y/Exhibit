@@ -119,6 +119,7 @@ class GeminiClient:
         self.retries = 0
         self.peak_prompt_tokens = 0
         self.served: List[str] = []  # model versions that actually answered
+        self.on_retry: Optional[Callable[[str, int, float], None]] = None
         self.on_switch: Optional[Callable[[str, str, str], None]] = None
         self._client = client
         self._sleep = sleep
@@ -203,6 +204,8 @@ class GeminiClient:
                 if asked is not None and not fallback:
                     delay = min(asked + 1.0, MAX_RETRY_DELAY_S)
                 self.retries += 1
+                if self.on_retry:
+                    self.on_retry(self.model, self.retries, delay)
                 retries_left -= 1
                 retries_here += 1
                 self._sleep(delay)

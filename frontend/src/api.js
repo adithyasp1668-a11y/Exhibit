@@ -70,7 +70,7 @@ export function startInvestigation(id) {
 }
 
 /**
- * Follow an investigation live. Events: tool_call, attempt, complete, error.
+ * Follow an investigation live. Events: tool_call, attempt, retry, complete, error.
  * Returns a function that stops listening.
  */
 export function streamInvestigation(id, onEvent, onError) {
