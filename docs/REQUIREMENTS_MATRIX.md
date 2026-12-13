@@ -16,7 +16,7 @@
 | Resilience | 6,10 | Exercise missing data, 429s, transient outages and invalid responses. Check bounded retries, backoff and clear failure UI. | Partial · Phase 4.6 recovery.test.mjs covers client stream outages, retry bounds, partial results and navigation. Mobile recovery-browser.cjs exercised a dropped stream with intercepted HTTP. |
 | Privacy and permissions | 10 | Verify read-only defaults, least privilege, redaction and credential isolation. Use permitted data with documented provenance. | Partial · 22 targeted tests at 88422fa. Cluster account separation unverified. |
 | Operational value | 9 | Measure manual versus assisted effort, collect feedback or disclose assumptions, estimate integration and scaling costs and plan larger test. | Pending |
-| Reviewable deliverables | 11,12 | Verify clean setup, README, app, scenarios, baseline, results, limitations, licensing and known misses. Label simulation and recordings. | Pending |
-| Working flow | 11 | Verify actual Gemini, cited evidence, human approval and degraded operation end to end. Presentation planning deferred. | Pending |
+| Reviewable deliverables | 11,12 | Verify clean setup, README, app, scenarios, baseline, results, limitations, licensing and known misses. Label simulation and recordings. | Local clean tracked-file copy built and 103 backend tests passed. See LOCAL_DEMO.md. Benchmark and real cluster limits remain. |
+| Working flow | 11 | Verify actual Gemini, cited evidence, human approval and degraded operation end to end. Presentation planning deferred. | Partial · live Gemini S01 case, isolated S10 approval and simulated outage tests were separate runs. |
 
-The [saved run](../eval/results/20261212-164455/summary.json) covers 12 simulated scenarios across four categories once each. The raw-log comparator lacks equivalent telemetry. Citation coverage does not establish semantic correctness.
+The historical sample benchmark was removed. No current paired benchmark results are bundled. The raw-log comparator lacks equivalent telemetry. Citation coverage does not establish semantic correctness.

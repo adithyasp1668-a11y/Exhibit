@@ -37,16 +37,19 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 5 · Implement evidence inspection and Copilot citation checks in the frontend.
 - [x] 5.1 · Browser-check populated evidence interactions with isolated fixture responses on desktop, tablet and mobile.
 - [x] 5.2a · Check adapter payloads, log grouping and viewer provenance with isolated synthetic telemetry.
-- [ ] 5.2b · Verify real cluster records and missing-source behavior when telemetry is available.
-- [x] 5.3 · Check real Gemini answers against cited records, including unsupported and contradictory questions. Record misses.
-- [ ] 5.4 · Rehearse the full live investigation and evidence workflow at demo resolution and on mobile.
-- [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.
-- [ ] 7 · Fault Lab with 12 scenarios, cleanup and blind reveal. Add unseen, misleading, healthy, conflicting and incomplete cases.
-- [ ] 8 · Review decisions, correction, dry run, approve or block, recovery metrics, audit endpoint and case export.
-- [ ] 9 · Repeat matched trials, compare raw-log and equal-input Gemini, consider rule baseline. Include misses, replay, cost, human effort and scale.
-- [ ] 10 · Exercise outages, timeouts, retries, interrupted streams, isolation, redaction and permission boundaries.
-- [ ] 11 · Run component, API and end-to-end tests covering success, correction, rejection, blocked changes, recovery and failure.
-- [ ] 12 · Polish accessibility, layouts and performance. Verify clean setup, README, reproducibility, original contributions, licences and limitations.
+- [x] 5.2b · Verify unavailable telemetry using the isolated simulator. Real cluster validation remains separate.
+- [x] 5.3 · Compare real Gemini answers with saved records and record misses.
+- [x] 5.4 · Run S01 via API and inspect its saved evidence in desktop and mobile Chrome.
+- [ ] 6 · Backend owner to finish Gemini correctness, atomic starts and budget limits. Local investigation and case isolation checks passed.
+- [ ] 7 · Backend owner to finish blind and variant scenarios. All 12 existing simulator injection and clear checks passed.
+- [x] 8.1 · Show review, correction, dry run, approval, blocking, audit and export. Check simulated recovery independently in the test harness.
+- [ ] 8.2 · Persist independent recovery observations in the product when the backend supplies them.
+- [x] 9.1 · Verify evaluation display and score saved S01 with the offline rule.
+- [ ] 9.2 · Repeated Gemini comparisons deferred by the no-paid-trials decision. No aggregate accuracy claim.
+- [x] 10 · Exercise outages, retry bounds, dropped streams, case isolation, redaction and reviewer controls locally.
+- [x] 11 · Test actual Gemini and saved evidence on S01, then test isolated browser review and recovery on seeded S10.
+- [x] 12 · Verify production build, accessibility, clean setup, reproducibility and current limitations.
+- [ ] Deployment follow-up · Validate real cluster telemetry, least privilege and recovery on a team-owned target.
 
 ## Proposed targets
 

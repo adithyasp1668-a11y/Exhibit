@@ -11,3 +11,4 @@ __pycache__/
 *.db-wal
 infra/rbac/*.kubeconfig
 eval/.simulator-kubeconfig.yaml
+/.venv/

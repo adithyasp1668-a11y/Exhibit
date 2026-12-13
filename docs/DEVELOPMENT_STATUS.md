@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 5 frontend implemented. Live evidence and Copilot acceptance pending. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Local demo available. See [current setup and limits](LOCAL_DEMO.md). The entries below include historical features removed from the current branch. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -180,3 +180,7 @@ frontend/tests/review_check.py served isolated FastAPI and S10 simulator instanc
 ## exhibit-v0.9.1-offline
 
 Phase 9 follow-up per budget decision. Run python -m eval.offline_compare CASE.json faults/scenarios/s01-catalog-delay.yaml with the saved S01 case export. First metric anomaly ranks the first three distinct anomalous metric service and fault pairs in collection order. Missing or unsupported metrics lead to abstention scored as a miss. This benefits from Exhibit tool selection and does not test collection quality. INC-20261213-BDFEBB had nine recorded tool rows. Both systems ranked productcatalogservice latency first. One tie, no evidence of superiority. Input SHA256 edbf6598374051289a869664ee8efbe7a6428679f21a1e187c6bacd1239dbecb. No additional model calls or paid trials.
+
+## exhibit-v0.12.0-demo
+
+Fresh tracked-file export on D drive with no local secrets or database. Clean npm ci with --ignore-scripts and production build passed with peer dependency warnings and parent QA lockfile root warning. A new Python virtual environment installed backend/requirements.txt and passed 103 tests. Working frontend passed 33 tests and strict lint. Nine axe-core WCAG 2.0/2.1 A and AA scans on inbox, case and evaluation at 390, 768 and 1440 px detected no violations or overflow after correcting citation names and command wrapping. Automated scans do not cover every interaction. Browser regressions passed for review eligibility, saved evidence, export, comparison and reconnection. See LOCAL_DEMO.md for setup. No paid benchmarks or real cluster changes.

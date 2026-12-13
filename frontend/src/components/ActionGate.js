@@ -72,7 +72,7 @@ export default function ActionGate({ action, simulated, disabled, actionLog = []
       <div className="ex-panel-flat rounded-lg p-3 space-y-2">
         <p className="text-xs text-foreground">{action.description}</p>
         {hasCommand && (
-          <pre className="ex-well rounded p-2.5 font-mono text-xs text-ice overflow-x-auto whitespace-pre">
+          <pre className="ex-well rounded p-2.5 font-mono text-xs text-ice whitespace-pre-wrap break-all">
             $ {action.command}
           </pre>
         )}
