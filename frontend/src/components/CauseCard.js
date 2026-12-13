@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Confidence } from "@/components/Controls";
 import ExhibitTag from "@/components/ExhibitTag";
-import { claimEvidence, reviewLabel } from "@/lib/findings.mjs";
+import { claimEvidence, reviewLabel, uncertainty } from "@/lib/findings.mjs";
 
 const labels = {
   latency: "Latency", pod_crash: "Pod crash", oom: "Out of memory", bad_config: "Configuration",
@@ -15,6 +15,7 @@ export default function RankedCauses({ incident, letters, selectedId, context, o
   const rows = incident.causes.map(cause => ({ cause, ...claimEvidence(cause) }));
   const active = rows.find(row => row.cause.rank === rank) ?? rows[0];
   const { cause, claims, count, distinct } = active;
+  const limits = uncertainty(incident, active);
   const sources = new Map();
   for (const step of incident.tool_log ?? []) {
     for (const id of step.exhibits ?? []) if (!sources.has(id)) sources.set(id, step);
@@ -52,6 +53,25 @@ export default function RankedCauses({ incident, letters, selectedId, context, o
           <p className="text-sm leading-relaxed text-copy">{cause.summary}</p>
         </div>
         <Confidence value={cause.confidence} />
+        <section aria-label="Confidence limits" aria-live="polite"
+          className="rounded-lg bg-well border border-line p-3 space-y-2 text-xs leading-relaxed text-copy">
+          <h4 className={limits.needsReview ? "font-semibold text-warning" : "font-semibold text-ice"}>
+            {limits.needsReview ? "Investigate further" : "Review the cited evidence"}
+          </h4>
+          <p>{limits.title}</p>
+          {limits.note && <p className="text-muted">{limits.note}</p>}
+          {limits.limited && <p className="text-warning">Missing telemetry limits the model score to 65%.</p>}
+          {!!limits.tools.length && <p>Unavailable tools · {limits.tools.join(", ")}</p>}
+          {!!limits.gaps.length && (
+            <div>
+              <h5 className="font-semibold">Open questions for this case</h5>
+              <ul className="list-disc pl-4 space-y-1">
+                {limits.gaps.map(gap => <li key={gap}>{gap}</li>)}
+              </ul>
+            </div>
+          )}
+          {count < claims.length && <p>Check the hypotheses below against additional evidence.</p>}
+        </section>
         <div className="border-t border-line pt-3 flex flex-wrap gap-3 text-xs text-muted">
           <span>{distinct} unique {distinct === 1 ? "exhibit" : "exhibits"}</span>
           <span className={count < claims.length ? "text-warning" : ""}>{claims.length - count} {claims.length - count === 1 ? "hypothesis" : "hypotheses"}</span>

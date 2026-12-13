@@ -2,7 +2,6 @@
 
 import ExhibitTag from "@/components/ExhibitTag";
 import { useEffect, useState } from "react";
-import { IS_MOCK_MODE } from "@/api";
 import { activityStats } from "@/lib/activity.mjs";
 
 function ToolEntry({ entry, letters, selectedExhibitId, onSelectExhibit }) {
@@ -92,7 +91,7 @@ export default function InvestigationLog({ entries = [], streaming, starting, st
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="log-heading" className="font-semibold text-foreground">Investigation activity</h2>
-          <p className="text-xs text-muted">{IS_MOCK_MODE ? "Simulated activity" : metrics?.model || "Gemini"} · Latest event first</p>
+          <p className="text-xs text-muted">{metrics?.model || "Gemini"} · Latest event first</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {watching && <WatchTime />}

@@ -20,3 +20,22 @@ export function reviewLabel(incident) {
   if (incident.status === "confirmed") return "Accepted by reviewer";
   return "Awaiting review";
 }
+
+export function uncertainty(incident, row) {
+  const gaps = [...new Set((incident.unknowns ?? []).filter(s => s?.trim()))];
+  const tools = [...new Set((incident.tool_log ?? [])
+    .filter(step => step.status === "unavailable" && (!step.kind || step.kind === "tool"))
+    .map(step => step.tool || "Unnamed tool"))];
+  const limited = tools.length > 0 || gaps.some(s => s.startsWith("Telemetry source unavailable during investigation:"));
+  const check = incident.adversarial_check;
+  const alternative = row.cause.rank !== 1;
+  const title = alternative ? "Alternative · no separate check reported"
+    : check?.status === "passed" ? "No conflict found in collected evidence"
+    : check?.status === "warning" ? "Leading cause flagged for review"
+    : "No check recorded for the leading cause";
+  return {
+    gaps, tools, limited, title, note: alternative ? null : check?.note,
+    needsReview: alternative || limited || gaps.length > 0 || check?.status !== "passed"
+      || !row.count || row.count < row.claims.length,
+  };
+}

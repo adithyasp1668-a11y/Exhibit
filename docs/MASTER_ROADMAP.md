@@ -31,7 +31,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 4.1 · Stream tool activity, attempts, retries and timing.
 - [x] 4.2 · Dynamic service dependency topology.
 - [x] 4.3 · Ranked root causes and supporting evidence.
-- [ ] 4.4 · Confidence, uncertainty and alternative explanations.
+- [x] 4.4 · Confidence, uncertainty and alternative explanations.
 - [ ] 4.5 · Interactive incident timeline.
 - [ ] 4.6 · Retry handling and investigation recovery.
 - [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.

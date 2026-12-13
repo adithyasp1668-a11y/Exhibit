@@ -317,7 +317,7 @@ export default function InvestigationPage() {
                 title={incident.adversarial_check.note}
               >
                 {incident.adversarial_check.status === "passed"
-                  ? "Adversarial check: no conflicts"
+                  ? "Leading cause: no conflict found"
                   : "Adversarial check: warning"}
               </span>
             )}
@@ -349,7 +349,7 @@ export default function InvestigationPage() {
         </div>
 
         {incident.adversarial_check?.status === "warning" && (
-          <Notice>Reasons to doubt this diagnosis: {incident.adversarial_check.note}</Notice>
+          <Notice>Leading cause review: {incident.adversarial_check.note}</Notice>
         )}
 
         <MetricsStrip metrics={incident.metrics} />
@@ -416,24 +416,6 @@ export default function InvestigationPage() {
               <RankedCauses key={incident.id} incident={incident} letters={letters}
                 selectedId={selectedExhibitId} context={claimContext}
                 onPreview={loadExhibit} onInspect={selectExhibit} />
-            </section>
-          )}
-
-          {hasDiagnosis && (
-            <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-2.5" aria-labelledby="unknowns-heading">
-              <PanelHeading
-                title={<span id="unknowns-heading">What we still don&apos;t know</span>}
-                hint="Gaps in the evidence. Missing data sources lower the confidence."
-              />
-              {incident.unknowns?.length ? (
-                <ul className="ex-well rounded-lg p-3 space-y-1.5 text-xs text-warning list-disc list-inside">
-                  {incident.unknowns.map((u, idx) => (
-                    <li key={idx}>{u}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="ex-well rounded-lg p-3 text-xs text-muted">No open questions were reported.</p>
-              )}
             </section>
           )}
 
