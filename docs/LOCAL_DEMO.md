@@ -70,3 +70,9 @@ For a no-cost comparison use Case JSON and run the following command with the co
 ## Checks without model calls
 
 Run backend tests from backend using the virtual environment and python -m pytest -q. From frontend use node --test src/lib/*.test.mjs and npm.cmd run lint. The separate browser checks in frontend/tests require local Chrome, playwright-core and axe-core available to Node. Run live-case.cjs and accessibility.cjs with a saved simulated incident ID. review_check.py runs its own isolated API, simulator and temporary reviewer. It exercises simulated changes only. Test fixtures are excluded from the app. The automated accessibility scan covers selected page states rather than full manual conformance.
+
+## Blind rehearsal without model usage
+
+From the repository root run `.venv/Scripts/python.exe -m eval.blind --seed 15`. Omit the seed for a shuffled order. Enter a service and fault type separated by a space, or enter healthy, unsure or quit. Fault types are latency, pod_crash, oom and bad_config. The answer appears only after a prediction or abstention. Use quit to stop without revealing the answer.
+
+The exercise uses a fresh in-memory simulator with a fixed clock per case. It includes the 12 standard injections and five separate challenges. A held-out delay affects shipping, a stale metric conflicts with trace duration, one case omits traces, another includes an unrelated rollout, and one has no fault. These are training exercises for human review. They do not run Gemini, save cases, alter the running simulator or count toward benchmark results.

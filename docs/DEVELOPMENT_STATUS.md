@@ -216,3 +216,7 @@ Eight competing connections previously all started one incident. The new test re
 ## exhibit-v0.6.2-evidence-budget
 
 Two evidence budget regressions and all 44 investigation tests passed. Previously a 32-token estimated limit admitted a 688-token result. Now oversized data stays in the stored case but outside diagnosis input and its citation allowlist. Duplicate calls return a small control message and collection rounds are bounded. No paid calls.
+
+## exhibit-v0.7.1-blind
+
+107 backend tests passed, including 12 opening prompt checks, atomic starts and evidence limits. Three offline evaluation tests passed. The restarted API retained INC-20261213-BDFEBB and the desktop and mobile browser checks opened all seven exhibits, audit and exports. No new Gemini calls or paid trials. See LOCAL_DEMO.md for the blind CLI.
