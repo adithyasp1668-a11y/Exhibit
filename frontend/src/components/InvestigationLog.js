@@ -80,8 +80,8 @@ function WatchTime() {
 export default function InvestigationLog({ entries = [], streaming, starting, status, metrics, letters, selectedExhibitId, onSelectExhibit, error }) {
   const stats = activityStats(entries);
   const watching = streaming && !error;
-  const state = error ? "Interrupted" : starting ? "Starting" : watching ? "Following" :
-    status === "new" ? "Ready" : status === "failed" ? "Failed" : status === "investigating" ? "Updating" : "Recorded";
+  const state = status === "failed" ? "Failed" : error ? "Interrupted" : starting ? "Starting" : watching ? "Following" :
+    status === "new" ? "Ready" : status === "investigating" ? "Updating" : "Recorded";
   const limit = metrics?.max_attempts ?? stats.limit;
   const attempt = metrics?.attempts ?? (entries.length || watching ? stats.attempt : 0);
   const latest = entries.at(-1);

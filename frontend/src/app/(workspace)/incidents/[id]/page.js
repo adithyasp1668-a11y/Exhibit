@@ -21,6 +21,7 @@ import CaseFileButton from "@/components/CaseFileButton";
 import { claimEvidence } from "@/lib/findings.mjs";
 import RankedCauses from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
+import { watchCase } from "@/lib/recovery.mjs";
 import { mergeActivity } from "@/lib/activity.mjs";
 import InvestigationLog from "@/components/InvestigationLog";
 import ReviewBar from "@/components/ReviewBar";
@@ -53,6 +54,10 @@ function MetricsStrip({ metrics }) {
 
 export default function InvestigationPage() {
   const { id } = useParams();
+  return <CasePage key={id} id={id} />;
+}
+
+function CasePage({ id }) {
   const [incident, setIncident] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -66,7 +71,10 @@ export default function InvestigationPage() {
   const [exhibitLoading, setExhibitLoading] = useState(false);
   const [exhibitError, setExhibitError] = useState(null);
 
-  const stopStreamRef = useRef(null);
+  const watcher = useRef(null);
+  const generation = useRef(null);
+  const pending = useRef(false);
+  const selected = useRef(null);
   const [claimContext, setClaimContext] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const exhibitReq = useRef(0);
@@ -74,6 +82,7 @@ export default function InvestigationPage() {
   const letters = useMemo(() => exhibitLetters(incident), [incident]);
 
   const loadExhibit = useCallback(async (exId, claim = null) => {
+    selected.current = exId;
     setClaimContext(claim);
     const req = ++exhibitReq.current;
     setSelectedExhibitId(exId);
@@ -106,98 +115,89 @@ export default function InvestigationPage() {
     [loadExhibit]
   );
 
-  const refresh = useCallback(
-    async ({ selectFirst = false } = {}) => {
-      const data = await getIncident(id);
-      setIncident(data);
-      if (selectFirst) {
-        const first = claimEvidence(data.causes?.[0] ?? {}).first;
-        loadExhibit(first?.ids[0] ?? null, first);
-      }
-      return data;
-    },
-    [id, loadExhibit]
-  );
+  const applyCase = useCallback(data => {
+    setIncident(data);
+    if (data.status === "investigating") setError(null);
+    if (selected.current && exhibitLetters(data).has(selected.current)) return;
+    const first = claimEvidence(data.causes?.[0] ?? {}).first;
+    loadExhibit(first?.ids[0] ?? null, first);
+  }, [loadExhibit]);
 
-  const follow = useCallback(() => {
-    stopStreamRef.current?.();
-    setStreaming(true);
-    setStreamError(null);
-    stopStreamRef.current = streamInvestigation(
-      id,
-      (evt) => {
-        if (["tool_call", "attempt", "retry", "fallback"].includes(evt.type)) {
-          setIncident(prev => {
-            if (!prev || prev.id !== id) return prev;
-            const tool_log = mergeActivity(prev.tool_log, evt);
-            return tool_log === prev.tool_log ? prev : { ...prev, tool_log };
-          });
-        } else if (evt.type === "complete") {
-          setStreamError(null);
-          setStreaming(false);
-          stopStreamRef.current?.();
-          stopStreamRef.current = null;
-          refresh({ selectFirst: true }).catch((err) => setError(err));
-        } else if (evt.type === "error") {
-          setStreaming(false);
-          setStreamError(evt.message || "The investigation failed. Partial evidence is kept below.");
-          refresh().catch(() => {});
-        }
-      },
-      (err) => {
-        setStreaming(false);
-        setStreamError(err.message);
-      }
-    );
-  }, [id, refresh]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
+  const handleRun = useCallback(async () => {
+    if (pending.current || !watcher.current) return;
+    pending.current = true;
+    const current = watcher.current;
     setError(null);
-    try {
-      let data = await refresh({ selectFirst: true });
-      if (
-        data.status === "new" &&
-        typeof window !== "undefined" &&
-        new URLSearchParams(window.location.search).get("autorun") === "1"
-      ) {
-        data = await startInvestigation(id);
-        setIncident(data);
-        follow();
-      } else if (data.status === "investigating") {
-        follow();
-      }
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [id, refresh, follow]);
-
-  useEffect(() => {
-    // Fetch-on-mount: the page reads a live case file and may follow its stream.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-    return () => {
-      stopStreamRef.current?.();
-      stopStreamRef.current = null;
-    };
-  }, [load]);
-
-  const handleRun = async () => {
     setStarting(true);
     setStreamError(null);
     try {
       const updated = await startInvestigation(id);
+      if (current !== watcher.current) return;
       setIncident(updated);
       loadExhibit(null);
-      follow();
+      current.follow();
     } catch (err) {
-      setStreamError(err.message);
+      if (current !== watcher.current) return;
+      if (err.status === 409 || err.unreachable || !err.status || err.status >= 500) {
+        if (err.status !== 409) setError(new Error("Start request unconfirmed. Check the saved case before retrying."));
+        await current.check();
+      } else {
+        setError(err);
+      }
     } finally {
+      pending.current = false;
       setStarting(false);
     }
-  };
+  }, [id, loadExhibit]);
+
+  const load = useCallback(async () => {
+    const token = Symbol();
+    generation.current = token;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getIncident(id);
+      if (token !== generation.current) return;
+      applyCase(data);
+      const url = new URL(window.location.href);
+      const auto = url.searchParams.get("autorun") === "1";
+      if (auto) {
+        url.searchParams.delete("autorun");
+        window.history.replaceState(null, "", url);
+      }
+      if (data.status === "investigating") watcher.current.follow();
+      else if (auto && data.status === "new") await handleRun();
+    } catch (err) {
+      if (token === generation.current) setError(err);
+    } finally {
+      if (token === generation.current) setLoading(false);
+    }
+  }, [id, applyCase, handleRun]);
+
+  useEffect(() => {
+    const current = watchCase({
+      id, read: getIncident, subscribe: streamInvestigation, snapshot: applyCase,
+      activity(event) {
+        setIncident(prev => {
+          if (prev?.id !== id) return prev;
+          const tool_log = mergeActivity(prev.tool_log, event);
+          return tool_log === prev.tool_log ? prev : { ...prev, tool_log };
+        });
+      },
+      connection(live, message) {
+        setStreaming(live);
+        setStreamError(message);
+      },
+    });
+    watcher.current = current;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+    return () => {
+      generation.current = null;
+      current.stop();
+      watcher.current = null;
+    };
+  }, [id, load, applyCase]);
 
   const handleReview = async (payload) => {
     setReviewBusy(true);
@@ -212,7 +212,7 @@ export default function InvestigationPage() {
   const withAction = (fn) => async (...args) => {
     const action = await fn(id, ...args);
     setIncident((prev) => ({ ...prev, proposed_action: action }));
-    refresh().catch(() => {});
+    watcher.current?.check();
   };
 
   if (loading && !incident) {
@@ -234,9 +234,9 @@ export default function InvestigationPage() {
 
   if (!incident) return null;
 
-  const busy = streaming || starting || incident.status === "investigating";
+  const busy = streaming || starting || !!streamError || incident.status === "investigating";
   const hasDiagnosis = incident.causes?.length > 0;
-  const runLabel = busy ? "Investigating…" : hasDiagnosis ? "Rerun investigation" : "Start investigation";
+  const runLabel = streamError ? "Awaiting status" : busy ? "Investigating…" : incident.status === "failed" ? "Retry investigation" : hasDiagnosis ? "Rerun investigation" : "Start investigation";
 
   const viewer = (
     <ExhibitViewer
@@ -265,7 +265,7 @@ export default function InvestigationPage() {
         loadExhibit(exId);
         setDrawerOpen(true);
       }}
-      error={streamError || incident.error}
+      error={incident.error}
     />
   );
 
@@ -355,7 +355,21 @@ export default function InvestigationPage() {
         <MetricsStrip metrics={incident.metrics} />
       </header>
 
-      {error && <ErrorNotice error={error} onRetry={() => refresh().then(() => setError(null), setError)} />}
+      {error && <ErrorNotice error={error} onRetry={() => { setError(null); watcher.current?.check(); }} />}
+      {streamError && (
+        <div role="status" className="ex-panel rounded-xl p-4 flex flex-wrap gap-3 items-center justify-between text-sm">
+          <p className="text-warning">{streamError}</p>
+          <button type="button" onClick={() => watcher.current?.check()} className="ex-btn px-3 py-2 rounded-md text-xs">
+            Check status
+          </button>
+        </div>
+      )}
+      {!streamError && incident.status === "failed" && (
+        <Notice>
+          Investigation failed. {letters.size ? "Inspect the saved exhibits below before retrying." : "No exhibits were saved."}
+          {" "}Retrying starts a new run and replaces the current activity log.
+        </Notice>
+      )}
 
       <nav aria-label="Investigation progress" className="ex-panel rounded-xl p-3">
         <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-caption">

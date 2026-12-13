@@ -54,7 +54,7 @@ export function listIncidents() {
 }
 
 export function getIncident(id) {
-  return request(`/api/incidents/${encodeURIComponent(id)}`);
+  return request(`/api/incidents/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(12000) });
 }
 
 export function submitAlert(payload) {
@@ -62,7 +62,7 @@ export function submitAlert(payload) {
 }
 
 export function startInvestigation(id) {
-  return post(`/api/incidents/${encodeURIComponent(id)}/investigate`);
+  return request(`/api/incidents/${encodeURIComponent(id)}/investigate`, { method: "POST", signal: AbortSignal.timeout(15000) });
 }
 
 /**

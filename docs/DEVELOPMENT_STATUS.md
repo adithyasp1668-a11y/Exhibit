@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 4.5 complete. Next is Phase 4.6, investigation recovery. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 4.6 complete. Next is Phase 5, evidence and Copilot. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -112,3 +112,9 @@ Ranked causes show case gaps, unavailable tools and the 65% telemetry cap beside
 The incident timeline combines retained system entries with current Gemini events, reviews and action logs. Filters isolate cited events or decisions. Opening an exhibit keeps the event text and UTC timestamp in the viewer. Only system and Gemini origins are explicit in the timeline API. More specific labels and duplicate matching use current server message formats. Old Gemini events cannot be reconstructed after a rerun.
 
 2026-12-13 · 22 frontend tests passed, including UTC ordering, missing times, action and review duplicates, and rerun history. Lint and production build passed. Local inbox HTTP 200 with zero incidents. Populated browser interaction remains unverified.
+
+## Phase 4.6 · exhibit-v0.4.6-recovery
+
+Reconnects use case reads and stream replay. A 45-second status check handles silent streams. Automatic recovery waits 1, 2 and 4 seconds before pausing for manual status checks. Only explicit starts and one-time new alert autorun issue start requests. Failed cases retain access to saved exhibits until a new run. Changing case unmounts the watcher and invalidates pending reads.
+
+2026-12-13 · 27 frontend tests passed, including five recovery tests using controlled streams and timers. Strict lint and production build passed. Local inbox HTTP 200 with zero cases. Live stream interruption and backend restart remain unverified. A server stuck in investigating requires backend recovery.

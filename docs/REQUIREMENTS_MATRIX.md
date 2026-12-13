@@ -13,7 +13,7 @@
 | Reproducible faults | 7,9 | Publish injection and cleanup steps, known causes and coverage. Verify blind mode cannot expose answers to Gemini. | Pending |
 | Comparable baseline | 9 | Name the raw-log baseline and limitation. Add matched telemetry, faults, budget and model comparison. Publish scripts and every result. | Pending |
 | Accuracy and effort | 9 | Score service plus cause, top-1 and top-3, time to correct diagnosis, failures, tokens, context, retries and dated estimated costs. | Pending |
-| Resilience | 6,10 | Exercise missing data, 429s, transient outages and invalid responses. Check bounded retries, backoff and clear failure UI. | Pending |
+| Resilience | 6,10 | Exercise missing data, 429s, transient outages and invalid responses. Check bounded retries, backoff and clear failure UI. | Partial · Phase 4.6 recovery.test.mjs covers client stream outages, retry bounds, partial results and navigation. Live verification pending. |
 | Privacy and permissions | 10 | Verify read-only defaults, least privilege, redaction and credential isolation. Use permitted data with documented provenance. | Pending |
 | Operational value | 9 | Measure manual versus assisted effort, collect feedback or disclose assumptions, estimate integration and scaling costs and plan larger test. | Pending |
 | Reviewable deliverables | 11,12 | Verify clean setup, README, app, scenarios, baseline, results, limitations, licensing and known misses. Label simulation and recordings. | Pending |
