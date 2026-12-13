@@ -34,10 +34,10 @@ function ExhibitIndex({ letters, selectedId, onSelect }) {
   );
 }
 
-export default function ExhibitViewer({ exhibit, letter, loading, error, onClose, letters, selectedId, onSelect }) {
+export default function ExhibitViewer({ exhibit, claim, letter, loading, error, onClose, letters, selectedId, onSelect }) {
   if (!exhibit && !loading && !error) {
     return (
-      <div className="ex-panel rounded-xl p-5">
+      <div className="ex-panel rounded-xl p-5 [overflow-wrap:anywhere]">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-semibold text-foreground tracking-tight">
             Exhibit Viewer
@@ -59,7 +59,7 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
   const style = TYPE_STYLES[exhibit?.type] || TYPE_STYLES.log;
 
   return (
-    <div className="ex-panel rounded-xl p-5">
+    <div className="ex-panel rounded-xl p-5 [overflow-wrap:anywhere]">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -99,6 +99,12 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
         )}
       </div>
 
+      {claim && (
+        <div className="mb-3 rounded-lg border-l-2 border-ice bg-accent/10 p-3 [overflow-wrap:anywhere]">
+          <p className="text-xs font-mono text-ice">Cause #{claim.rank} · Claim {claim.number}</p>
+          <p className="mt-1 text-sm text-copy">{claim.text}</p>
+        </div>
+      )}
       {loading && (
         <LoadingPanel>Fetching exhibit…</LoadingPanel>
       )}
@@ -113,28 +119,23 @@ export default function ExhibitViewer({ exhibit, letter, loading, error, onClose
 
           {exhibit.type === "trace" && (
             <div className="ex-well rounded-lg p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-caption font-mono text-muted pb-2 border-b border-[#232730]">
+              <div className="flex flex-wrap items-center gap-2 justify-between text-caption font-mono text-muted pb-2 border-b border-[#232730]">
                 <span>Trace ID: {exhibit.trace_id}</span>
                 <span>Total: {exhibit.total_duration_ms}ms</span>
               </div>
               {exhibit.spans.map((span) => {
-                const leftPct = Math.min(
-                  95,
-                  Math.round((span.start_ms / exhibit.total_duration_ms) * 100)
-                );
-                const widthPct = Math.max(
-                  4,
-                  Math.round((span.duration_ms / exhibit.total_duration_ms) * 100)
-                );
+                const total = exhibit.total_duration_ms;
+                const leftPct = total > 0 ? Math.min(100, Math.max(0, 100 * span.start_ms / total)) : 0;
+                const widthPct = total > 0 ? Math.min(100 - leftPct, Math.max(0, 100 * span.duration_ms / total)) : 0;
                 const isSlow = span.status === "slow" || span.status === "error";
                 return (
                   <div key={span.span_id} className="space-y-1">
                     <div className="flex items-center justify-between text-caption font-mono">
-                      <span className="text-foreground truncate">
+                      <span className="text-foreground min-w-0 pr-2">
                         <strong className="text-review">{span.service}</strong>{" "}
-                        <span className="text-muted">{span.operation}</span>
+                        <span className="block text-muted">{span.operation}</span>
                       </span>
-                      <span className={isSlow ? "text-[#f87171] font-semibold" : "text-muted"}>
+                      <span className={isSlow ? "shrink-0 whitespace-nowrap text-critical font-semibold" : "shrink-0 whitespace-nowrap text-muted"}>
                         {span.duration_ms}ms
                       </span>
                     </div>

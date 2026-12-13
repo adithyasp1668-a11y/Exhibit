@@ -18,7 +18,8 @@ import {
 import ActionGate from "@/components/ActionGate";
 import CaseCopilot from "@/components/CaseCopilot";
 import CaseFileButton from "@/components/CaseFileButton";
-import CauseCard from "@/components/CauseCard";
+import { claimEvidence } from "@/lib/findings.mjs";
+import RankedCauses from "@/components/CauseCard";
 import ExhibitViewer from "@/components/ExhibitViewer";
 import { mergeActivity } from "@/lib/activity.mjs";
 import InvestigationLog from "@/components/InvestigationLog";
@@ -27,10 +28,6 @@ import ServiceBlastRadius from "@/components/ServiceBlastRadius";
 import Timeline from "@/components/Timeline";
 import { ErrorNotice, Notice, PanelHeading, SeverityBadge, StatusBadge } from "@/components/ui";
 import { exhibitLetters, fmtDateTime } from "@/lib/format";
-
-function firstCitedExhibit(inc) {
-  return inc?.causes?.[0]?.claims?.find((c) => c.exhibits?.length)?.exhibits?.[0] || null;
-}
 
 function MetricsStrip({ metrics }) {
   if (!metrics) return null;
@@ -70,12 +67,14 @@ export default function InvestigationPage() {
   const [exhibitError, setExhibitError] = useState(null);
 
   const stopStreamRef = useRef(null);
+  const [claimContext, setClaimContext] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const exhibitReq = useRef(0);
 
   const letters = useMemo(() => exhibitLetters(incident), [incident]);
 
-  const loadExhibit = useCallback(async (exId) => {
+  const loadExhibit = useCallback(async (exId, claim = null) => {
+    setClaimContext(claim);
     const req = ++exhibitReq.current;
     setSelectedExhibitId(exId);
     setExhibitError(null);
@@ -100,8 +99,8 @@ export default function InvestigationPage() {
   }, []);
 
   const selectExhibit = useCallback(
-    (exId) => {
-      loadExhibit(exId);
+    (exId, claim = null) => {
+      loadExhibit(exId, claim);
       if (exId && !window.matchMedia("(min-width: 1024px)").matches) setDrawerOpen(true);
     },
     [loadExhibit]
@@ -112,8 +111,8 @@ export default function InvestigationPage() {
       const data = await getIncident(id);
       setIncident(data);
       if (selectFirst) {
-        const first = firstCitedExhibit(data);
-        if (first) loadExhibit(first);
+        const first = claimEvidence(data.causes?.[0] ?? {}).first;
+        loadExhibit(first?.ids[0] ?? null, first);
       }
       return data;
     },
@@ -242,6 +241,7 @@ export default function InvestigationPage() {
   const viewer = (
     <ExhibitViewer
       exhibit={exhibit}
+      claim={claimContext}
       letter={letters.get(selectedExhibitId)}
       loading={exhibitLoading}
       error={exhibitError}
@@ -276,6 +276,7 @@ export default function InvestigationPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="font-mono text-label uppercase tracking-wider text-muted">Case actions</span>
           <div className="flex flex-wrap items-start gap-2">
+            {hasDiagnosis && <a href="#findings" className="ex-btn px-3 py-1.5 rounded-md text-xs">View findings</a>}
             <a href="#activity" className="ex-btn px-3 py-1.5 rounded-md text-xs">View activity</a>
             <CaseFileButton incident={incident} letters={letters} />
             <button
@@ -381,7 +382,7 @@ export default function InvestigationPage() {
                 }`}
                 aria-hidden="true"
               />
-              <span className="truncate">{step.label}</span>
+              <span>{step.label}</span>
             </li>
           ))}
         </ol>
@@ -398,30 +399,23 @@ export default function InvestigationPage() {
 
 
           {hasDiagnosis && (
-            <section className="space-y-3" aria-labelledby="causes-heading">
+            <section id="findings" tabIndex={-1} className="space-y-3 scroll-mt-4" aria-labelledby="causes-heading">
               <PanelHeading
-                title={<span id="causes-heading">Likely root causes</span>}
-                hint="Supported = backed by real system proof · Hypothesis = AI guess without proof."
+                title={<span id="causes-heading">Ranked causes</span>}
+                hint="Choose a cause to inspect its claims. A citation links to an exhibit. Check whether the evidence supports the claim."
               />
               {incident.corrected_cause && (
                 <div className="ex-well rounded-lg p-3 text-xs border border-[#a16207] text-warning">
-                  Reviewer correction: the actual cause was{" "}
+                  Reviewer identified{" "}
                   <strong className="font-mono">
                     {incident.corrected_cause.service} ({incident.corrected_cause.cause_type})
                   </strong>
                   {incident.corrected_cause.summary ? `. ${incident.corrected_cause.summary}` : ""}
                 </div>
               )}
-              {incident.causes.map((cause) => (
-                <CauseCard
-                  key={cause.rank}
-                  cause={cause}
-                  letters={letters}
-                  selectedExhibitId={selectedExhibitId}
-                  onSelectExhibit={selectExhibit}
-                  corrected={cause.rank === 1 && Boolean(incident.corrected_cause)}
-                />
-              ))}
+              <RankedCauses key={incident.id} incident={incident} letters={letters}
+                selectedId={selectedExhibitId} context={claimContext}
+                onPreview={loadExhibit} onInspect={selectExhibit} />
             </section>
           )}
 

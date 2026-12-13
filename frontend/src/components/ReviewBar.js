@@ -70,6 +70,12 @@ export default function ReviewBar({ incident, onSubmitReview, submitting }) {
         right={<StatusBadge status={incident.status} />}
       />
 
+      {ready && (
+        <div className="ex-well rounded-lg p-3 [overflow-wrap:anywhere]">
+          <p className="font-mono text-xs text-ice">Review target · #1 {top.service}</p>
+          <p className="text-sm text-copy mt-1">{top.summary}</p>
+        </div>
+      )}
       {latest && (
         <div className="ex-panel-flat rounded-lg p-3 text-xs space-y-1">
           <div className="flex flex-wrap items-center gap-2">
