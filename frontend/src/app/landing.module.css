@@ -157,3 +157,7 @@
   .readout > div { padding: 1rem 0; }
   .readout > div + div { border: 0; border-top: 1px solid #293343; }
 }
+@media (max-width: 740px) {
+  .nav { flex-wrap: wrap; padding: 1rem 0; }
+  .links { order: 3; width: 100%; justify-content: space-between; gap: .4rem; font-size: .76rem; }
+}

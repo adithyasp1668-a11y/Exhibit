@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 2.3 sample investigation complete. Next is Phase 2.4, evidence inspection and human approval. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 2.4 sample review complete. Next is Phase 2.5, interactive benchmarks. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -49,6 +49,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.2.1-landing | Landing hero, shared branding and workspace routes |
 | exhibit-v0.2.2-network | Interactive sample spans and trace replay |
 | exhibit-v0.2.3-walkthrough | Six-stage investigation walkthrough and review handoff |
+| exhibit-v0.2.4-review | Local payment evidence review and simulated rollback approval |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
@@ -64,3 +65,5 @@ git -C ../Exhibit-recovery status -sb
 Use the desired tag in place of the baseline. Keep the original checkout until recovery is verified. For shared history, use a reviewed revert commit. Tags protect committed files only. Local databases, credentials and untracked data need separate backups before migrations. Local tags do not protect against disk loss.
 
 Verification on Windows passed for pip check and imports of google.genai, simulator.app and app.main with a separate check database. The API configuration returned simulated mode with reviewers configured. No live model requests were made.
+
+Phase 2.4 uses INC-2026-040 fixtures in browser memory only. Lint and production build passed. Browser checks covered accept, correct, reject, block, simulated dry run, approve and reset, with width checks at 320 and 1280 px.

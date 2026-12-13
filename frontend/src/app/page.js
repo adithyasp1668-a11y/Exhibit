@@ -1,3 +1,4 @@
+import ReviewLab from '@/components/ReviewLab';
 import Link from "next/link";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import EvidenceStack from "@/components/EvidenceStack";
@@ -22,6 +23,7 @@ function Navigation() {
         <Link href="/"><ExhibitBrand /></Link>
         <div className={styles.links}>
           <a href="#walkthrough">Walkthrough</a>
+          <a href='#review'>Review</a>
           <Link href="/evaluation">Benchmark</Link>
           <a href="https://github.com/arnavpaniya/Exhibit" target="_blank" rel="noopener noreferrer">
             GitHub <Arrow external />
@@ -108,6 +110,12 @@ export default function LandingPage() {
           </div>
         </section>
         <SampleCase mock={mock} />
+        <ReviewLab
+          incident={SEED_INCIDENTS.find(item => item.id === "INC-2026-040")}
+          change={SEED_EXHIBITS["CHG-4"]}
+          log={SEED_EXHIBITS["LOG-22"]}
+          metric={SEED_EXHIBITS["MET-9"]}
+        />
       </main>
     </div>
   );

@@ -19,7 +19,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 2.1 · Landing page navigation, hero, sample case and direct workspace access.
 - [x] 2.2 · Interactive service network.
 - [x] 2.3 · Animated sample investigation.
-- [ ] 2.4 · Evidence inspection and human approval sections.
+- [x] 2.4 · Evidence inspection and human approval sections.
 - [ ] 2.5 · Interactive benchmarks with sources and limitations.
 - [ ] 2.6 · Responsive refinement and final polish.
 - [ ] 3 · App shell, environment and reviewer identity, search, shortcuts, overview, health, filters, history and alert form.
