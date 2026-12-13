@@ -168,3 +168,7 @@ frontend/tests/scenario_check.py passed S01–S12 against the simulator in proce
 ## exhibit-v0.9.0-comparison
 
 The evaluation view checks aggregate trial counts before displaying comparisons, labels the difference in telemetry access, uses a 100% chart scale and reports baseline citation metrics as unmeasured. Counts cannot verify exact pairing. Browser fixtures at 390 and 1440 px passed incomplete and paired states and misses filtering. Live repeated paid trials and equal-input comparison remain open. No invented benchmark data are served.
+
+## exhibit-v0.10.0-resilience
+
+22 targeted backend tests passed across review permissions, redaction, quota and failures. Chrome recovery-browser.cjs intercepted a dropped stream, replay, failed run, partial evidence click and reload. Four case reads, two stream connections and zero investigation starts. Local test coverage cannot establish production account separation.
