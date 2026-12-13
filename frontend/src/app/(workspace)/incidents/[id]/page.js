@@ -270,17 +270,7 @@ export default function InvestigationPage() {
       {/* Alert header */}
       <header className="ex-panel rounded-xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2.5 text-xs font-mono">
-            <Link href="/incidents" className="text-ice hover:underline">
-              Inbox
-            </Link>
-            <span className="text-[#525866]" aria-hidden="true">
-              /
-            </span>
-            <span className="text-foreground font-semibold" aria-current="page">
-              {incident.id}
-            </span>
-          </nav>
+          <span className="font-mono text-label uppercase tracking-wider text-muted">Case actions</span>
           <div className="flex flex-wrap items-start gap-2">
             <CaseFileButton incident={incident} letters={letters} />
             <button

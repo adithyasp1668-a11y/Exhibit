@@ -72,7 +72,7 @@ export default function ReviewerSignIn({ up = false, fullWidth = false }) {
         <div
           role="dialog"
           aria-label="Reviewer sign-in"
-          className={`ex-panel absolute z-40 w-64 rounded-xl p-4 space-y-3 ${
+          className={`ex-panel absolute z-40 w-64 max-w-full rounded-xl p-4 space-y-3 ${
             up ? "left-0 bottom-full mb-2" : "right-0 mt-2"
           }`}
         >

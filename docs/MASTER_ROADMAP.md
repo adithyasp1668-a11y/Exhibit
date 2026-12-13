@@ -22,7 +22,12 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 2.4 · Evidence inspection and human approval sections.
 - [x] 2.5 · Interactive benchmarks with sources and limitations.
 - [x] 2.6 · Responsive refinement and final polish.
-- [ ] 3 · App shell, environment and reviewer identity, search, shortcuts, overview, health, filters, history and alert form.
+- [x] 3.1 · Workspace layout, sidebar and navigation.
+- [ ] 3.2 · Environment status and reviewer identity.
+- [ ] 3.3 · Incident dashboard and health metrics.
+- [ ] 3.4 · Search, filters and investigation history.
+- [ ] 3.5 · New alert creation and validation.
+- [ ] 3.6 · Keyboard shortcuts and interaction polish.
 - [ ] 4 · Stream real tool activity, attempts, retries and timing. Connect dynamic topology, ranked findings, uncertainty and timeline.
 - [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.
 - [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.

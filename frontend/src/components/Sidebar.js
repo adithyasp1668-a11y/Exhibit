@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,18 +22,29 @@ const CONNECTION = {
   loading: { label: "Connecting…", led: "bg-subtle", title: "Looking for Exhibit backend" },
 };
 
-export default function Sidebar() {
+export default function Sidebar({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { status, config } = useBackend();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const drawer = useRef(null);
+  const closeMenu = () => drawer.current?.close();
+  const incidentId = pathname.startsWith("/incidents/") ? pathname.split("/")[2] : null;
+  const current = NAV_ITEMS.find(item => item.href === pathname);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const dismiss = () => { if (desktop.matches) closeMenu(); };
+    desktop.addEventListener("change", dismiss);
+    return () => desktop.removeEventListener("change", dismiss);
+  }, []);
   const [demoBusy, setDemoBusy] = useState(false);
 
   const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config.data_source : status];
 
   const handleQuickDemo = async () => {
     setDemoBusy(true);
-    setMobileOpen(false);
+    closeMenu();
     try {
       if (config?.data_source === "simulated") {
         await injectFault("S01");
@@ -62,17 +73,17 @@ export default function Sidebar() {
   };
 
   const navContent = (
-    <div className="flex flex-col h-full p-4 gap-5">
+    <div className="flex flex-col min-h-full p-4 gap-6">
       {/* Brand Header */}
       <div className="flex items-center justify-between gap-2 pb-4 border-b border-line">
-        <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-3 min-w-0">
+        <Link href="/" onClick={closeMenu} className="flex items-center gap-3 min-w-0">
           <ExhibitBrand />
         </Link>
 
         <button
           type="button"
-          onClick={() => setMobileOpen(false)}
-          className="ex-btn p-1.5 rounded-md lg:hidden!"
+          onClick={closeMenu}
+          className="ex-btn min-h-11 min-w-11 rounded-md lg:hidden!"
           aria-label="Close sidebar"
         >
           <CloseIcon className="w-4 h-4" />
@@ -91,8 +102,8 @@ export default function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
-                aria-current={active ? "page" : undefined}
+                onClick={closeMenu}
+                aria-current={pathname === item.href ? "page" : active ? "location" : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs transition-colors ${
                   active
                     ? "bg-accent/12 text-foreground border border-accent/30"
@@ -101,7 +112,7 @@ export default function Sidebar() {
               >
                 <item.Icon className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-semibold leading-tight">{item.label}</div>
+                  <div className="text-sm font-semibold leading-tight">{item.label}</div>
                   <div className="text-label text-subtle truncate">{item.desc}</div>
                 </div>
               </Link>
@@ -118,8 +129,8 @@ export default function Sidebar() {
         <div className="space-y-2">
           <Link
             href="/incidents?new=1"
-            onClick={() => setMobileOpen(false)}
-            className="ex-btn ex-btn-primary w-full px-3 py-2 rounded-lg text-xs font-semibold justify-start"
+            onClick={closeMenu}
+            className="ex-btn ex-btn-primary w-full min-h-11 px-3 py-2 rounded-lg text-sm font-semibold justify-start"
           >
             <AlertIcon className="w-4 h-4 shrink-0" />
             <span>Submit New Alert</span>
@@ -128,7 +139,7 @@ export default function Sidebar() {
             type="button"
             disabled={demoBusy}
             onClick={handleQuickDemo}
-            className="ex-btn w-full px-3 py-2 rounded-lg text-xs font-medium justify-start"
+            className="ex-btn w-full min-h-11 px-3 py-2 rounded-lg text-sm font-medium justify-start"
           >
             <span>▶</span>
             <span>{demoBusy ? "Launching…" : "Simulate Incident"}</span>
@@ -160,39 +171,51 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Mobile-only compact drawer trigger (no desktop navbar) */}
-      <div className="lg:hidden flex items-center justify-between px-4 h-13 bg-surface border-b border-line">
-        <Link href="/" className="flex items-center gap-2.5">
-          <ExhibitBrand compact />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="ex-btn px-3 py-1.5 rounded-md text-xs font-mono"
-          aria-label="Open menu"
-        >
-          Menu
-        </button>
-      </div>
-
-      {/* Mobile slide-over drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="ex-menu-backdrop fixed inset-0 bg-black/70"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="ex-menu-panel relative w-64 max-w-[85vw] bg-surface border-r border-line h-full z-10 overflow-y-auto">
-            {navContent}
-          </aside>
-        </div>
-      )}
-
-      {/* Desktop fixed left sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 bg-surface border-r border-line sticky top-0 h-screen overflow-y-auto">
+      <a href="#workspace" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-3">
+        Skip to workspace
+      </a>
+      <aside id="desktop-navigation" aria-label="Workspace navigation"
+        className={`hidden ${collapsed ? "" : "lg:block"} w-64 shrink-0 bg-surface border-r border-line sticky top-0 h-dvh overflow-y-auto`}>
         {navContent}
       </aside>
+      <dialog ref={drawer} aria-label="Workspace menu"
+        className="ex-drawer mr-auto! ml-0! w-80! max-w-[94vw]! border-r border-line"
+        onClick={event => { if (event.target === event.currentTarget) closeMenu(); }}>
+        {navContent}
+      </dialog>
+      <div className="flex-1 min-w-0">
+        <header className="flex items-center gap-3 border-b border-line bg-surface/70 px-4 sm:px-6 min-h-15">
+          <button type="button" aria-controls="desktop-navigation" aria-expanded={!collapsed}
+            aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+            title={collapsed ? "Show sidebar" : "Hide sidebar"}
+            className="ex-btn hidden! lg:flex! size-9 rounded-lg"
+            onClick={() => setCollapsed(value => !value)}>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <rect x="2" y="3" width="16" height="14" rx="3" />
+              <path d="M8 3v14" />
+            </svg>
+          </button>
+          <button type="button" aria-label="Open menu" aria-haspopup="dialog"
+            className="ex-btn lg:hidden! size-11 rounded-lg" onClick={() => drawer.current.showModal()}>
+            <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <path d="M2 5h16M2 10h16M2 15h16" />
+            </svg>
+          </button>
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+            <Link href={incidentId ? "/incidents" : "/"} className="text-muted hover:text-foreground shrink-0">
+              {incidentId ? "Inbox" : "Exhibit"}
+            </Link>
+            <span className="text-subtle" aria-hidden="true">/</span>
+            <span aria-current="page" className="truncate font-medium">{incidentId || current?.label}</span>
+          </nav>
+          <span title={connection.title} className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+            <span className={`ex-led ${connection.led}`} aria-hidden="true" />
+            <span className="hidden sm:inline">{connection.label}</span>
+            <span className="sm:hidden">{IS_MOCK_MODE ? "Sample" : connection.label}</span>
+          </span>
+        </header>
+        <main id="workspace" tabIndex={-1} className="ex-workspace focus:outline-none">{children}</main>
+      </div>
     </>
   );
 }
