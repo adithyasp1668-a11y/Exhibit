@@ -212,3 +212,7 @@ Fresh tracked-file export on D drive with no local secrets or database. Clean np
 ## exhibit-v0.6.1-atomic-start
 
 Eight competing connections previously all started one incident. The new test requires one admitted start, seven conflicts and one start audit row. The test and 55 case tests passed. The write lock ends before Gemini runs.
+
+## exhibit-v0.6.2-evidence-budget
+
+Two evidence budget regressions and all 44 investigation tests passed. Previously a 32-token estimated limit admitted a 688-token result. Now oversized data stays in the stored case but outside diagnosis input and its citation allowlist. Duplicate calls return a small control message and collection rounds are bounded. No paid calls.

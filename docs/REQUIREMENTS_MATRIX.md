@@ -33,3 +33,7 @@
 | Working flow | 11 | Verify actual Gemini, cited evidence, human approval and degraded operation end to end. Presentation planning deferred. | Partial · live Gemini S01 case, isolated S10 approval and simulated outage tests were separate runs. |
 
 The historical sample benchmark was removed. No current paired benchmark results are bundled. The raw-log comparator lacks equivalent telemetry. Citation coverage does not establish semantic correctness.
+
+### Phase 6 local follow-up
+
+The earlier concurrency and budget findings were reproduced, then addressed locally. Eight simultaneous starts on a single case now yield one start and seven conflicts. The evidence budget counts the pretty-printed diagnosis evidence array at an estimated four characters per token, rounded up. It excludes model notes, system instructions, transport overhead, control responses and Copilot. It is not a provider token guarantee.

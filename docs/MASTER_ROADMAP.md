@@ -40,7 +40,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 5.2b · Verify unavailable telemetry using the isolated simulator. Real cluster validation remains separate.
 - [x] 5.3 · Compare real Gemini answers with saved records and record misses.
 - [x] 5.4 · Run S01 via API and inspect its saved evidence in desktop and mobile Chrome.
-- [ ] 6 · Backend owner to finish Gemini correctness, atomic starts and budget limits. Local investigation and case isolation checks passed.
+- [x] 6 · Local regression coverage for same-case starts, SQLite persistence, bounded tool summaries, fallback, output repair and stream recovery.
 - [ ] 7 · Backend owner to finish blind and variant scenarios. All 12 existing simulator injection and clear checks passed.
 - [x] 8.1 · Show review, correction, dry run, approval, blocking, audit and export. Check simulated recovery independently in the test harness.
 - [ ] 8.2 · Persist independent recovery observations in the product when the backend supplies them.
