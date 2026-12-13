@@ -125,3 +125,10 @@ export function getConfig() {
 export function whoAmI(token) {
   return request("/api/me", { signal: AbortSignal.timeout(4500), headers: { Authorization: `Bearer ${token}` } });
 }
+
+export async function getAuditSummary(id) {
+  const rows = await request(`/api/incidents/${encodeURIComponent(id)}/audit`, { signal: AbortSignal.timeout(10000) });
+  return rows.map(({ id, event, timestamp, payload }) => ({
+    id, event, timestamp, actor: payload?.actor ?? payload?.reviewer ?? payload?.review?.reviewer ?? null,
+  }));
+}

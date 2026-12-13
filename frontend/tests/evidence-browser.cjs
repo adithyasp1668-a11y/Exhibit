@@ -32,12 +32,18 @@ async function run(browser,width) {
   const errors=[];
   page.on("pageerror",e=>{errors.push(e.message); console.error(e.message)});
   let fail=true;
+  const action = {id:"test-action", description:"Test proposal", command:"test-only", status:"dry_run_ready",dry_run_output:"Passed"};
   await page.route("**/api/**",route=>{
     const path=new URL(route.request().url()).pathname;
     const id=path.split("/").pop();
     let json=[];
     if (path.endsWith("/config")) json={models:[],reviewers_configured:false,data_source:"simulated"};
-    if (id==="test-case") json=incident;
+        if (id==="test-case") json={...incident,proposed_action:action,data_source:"simulated"};
+    if (id==="dry-run") {
+      action.status="pending";
+      action.dry_run_output="Test server refused repeat dry run";
+      return route.fulfill({status:400,json:{detail:action.dry_run_output}});
+    }
     if (id==="incidents") json=[incident];
     if (items[id]) {
       if(id==="EVT-4" && fail){fail=false;return route.fulfill({status:404,json:{detail:"Missing test record"}})}
@@ -86,6 +92,12 @@ async function run(browser,width) {
   await show("Copilot question");await check("copilot");
   await open(view,"LOG-2");await show(adapter ? "50052" : "cart timeout");
   assert.equal(await view.getByText("Copilot question").count(),0);
+  if(width<1024) await page.keyboard.press("Escape");
+  const approve = page.getByRole("button",{name:"Approve",exact:true});
+  assert.ok(await approve.isEnabled());
+  await page.getByRole("button",{name:"Run dry run again"}).click();
+  await page.getByText("Dry run failed",{exact:true}).waitFor();
+  assert.ok(await approve.isDisabled());
   console.log(width,{overflow,errors});
   await page.close();
   return !overflow.length && !errors.length;

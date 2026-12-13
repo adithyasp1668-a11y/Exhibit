@@ -15,6 +15,7 @@ import {
   streamInvestigation,
   submitReview,
 } from "@/api";
+import CaseAudit from "@/components/CaseAudit";
 import ActionGate from "@/components/ActionGate";
 import CaseCopilot from "@/components/CaseCopilot";
 import CaseFileButton from "@/components/CaseFileButton";
@@ -214,9 +215,19 @@ function CasePage({ id }) {
 
   // Action handlers update the action, then re-read the case file for its audit log and timeline.
   const withAction = (fn) => async (...args) => {
-    const action = await fn(id, ...args);
-    setIncident((prev) => ({ ...prev, proposed_action: action }));
-    watcher.current?.check();
+    try {
+      const action = await fn(id, ...args);
+      setIncident(prev => ({ ...prev, proposed_action: action }));
+    } catch (err) {
+      // A failed second dry run can invalidate a previously passing result.
+      if (fn === dryRunAction) setIncident(prev => ({
+        ...prev, proposed_action: { ...prev.proposed_action, status: "pending", dry_run_output: null },
+      }));
+      throw err;
+    } finally {
+      await watcher.current?.check();
+    }
+
   };
 
   if (loading && !incident) {
@@ -484,6 +495,8 @@ function CasePage({ id }) {
           <ActionGate
             key={incident.proposed_action?.id}
             action={incident.proposed_action}
+            simulated={incident.data_source === "simulated"}
+            disabled={busy || reviewBusy}
             actionLog={incident.action_log}
             overruled={
               incident.status === "rejected" ? "rejected" : incident.status === "confirmed" && incident.corrected_cause ? "corrected" : null
@@ -493,6 +506,7 @@ function CasePage({ id }) {
             onBlock={withAction(blockAction)}
           />
 
+          <CaseAudit id={incident.id} key={[incident.status, incident.reviews?.length, incident.action_log?.length].join("-")} />
           {hasDiagnosis && log}
 
           <Timeline

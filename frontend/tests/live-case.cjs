@@ -37,6 +37,17 @@ async function run() {
         }
       }
       if(width<1024) await page.keyboard.press("Escape");
+      await page.getByRole("button",{name:"Load audit"}).click();
+      await page.getByText(/saved events/).waitFor();
+      const download = page.waitForEvent("download");
+      await page.getByRole("button",{name:"Case JSON"}).click();
+      const file = await download;
+      const exported = JSON.parse(require("node:fs").readFileSync(await file.path(),"utf8"));
+      assert.equal(exported.id,id);
+      assert.ok(exported.audit_available && exported.audit_summary.length);
+      assert.ok(exported.exhibits.length >= ids.length && exported.exhibits.every(item=>!item.missing));
+      assert.equal(exported.data_source,"simulated");
+      await file.delete();
       await page.reload();
       await page.locator("#findings").waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);

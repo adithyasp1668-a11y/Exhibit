@@ -160,3 +160,7 @@ Real API case INC-20261213-BDFEBB, simulated telemetry, no browser interception.
 ## exhibit-v0.7.0-scenarios
 
 frontend/tests/scenario_check.py passed S01–S12 against the simulator in process. Each injected service matched its definition and active flags cleared. Labels, annotations and firing timestamps excluded the scenario ID and answer fields. Simulator fingerprints still contain scenario IDs and must stay out of prompts. Clearing ends faults, retaining history. This test does not demonstrate independent recovery, cluster cleanup or blind model accuracy. No removed simulator UI restored.
+
+## exhibit-v0.8.0-audit
+
+55 case tests passed. A failed repeat dry run disables approval across four Chrome fixture widths. Real API audit read and JSON downloads passed at 390 and 1440 px on INC-20261213-BDFEBB. Audit export includes event metadata without raw payloads. The report identifies telemetry provenance and warns that execution alone leaves recovery unknown. No action was authorized or performed on the saved case. Independent recovery timing remains open.
