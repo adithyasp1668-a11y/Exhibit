@@ -1,6 +1,8 @@
 # Development status
 
-2026-12-13 · Phase 0.3 production build and [sample UI audit](baseline/README.md) passed. Next is 0.4, backend tests and simulator API verification.
+2026-12-13 · Phase 0.4 complete. [Sample UI audit](baseline/README.md) and [API checks](API_CONTRACTS.md) recorded. Phase 0.5 needs a server-side Gemini key for live investigation.
+
+Windows backend suite initially passed 98 of 101 tests. Explicit SQLite connection closure fixed two locked-file failures. An empty simulator URL in the cluster-mode test prevents dotenv reloading the local simulator setting. All 101 passed on rerun.
 
 The [CODE RED FAQ](https://www.codered26.xyz/) permits development of the selected track from Round 1 onward and excludes pre-existing projects. Retain team history to establish project origin.
 
@@ -30,6 +32,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.0.1-planning | Phase 0.1 tracking documents |
 | exhibit-v0.0.2-environment | Windows setup instructions and verification notes |
 | exhibit-v0.0.3-ui-baseline | Sample screenshots and redesign checks |
+| exhibit-v0.0.4-backend | SQLite cleanup, test isolation, simulator check and API guide |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 

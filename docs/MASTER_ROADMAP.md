@@ -7,7 +7,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 0.1 Preserve original checkout, isolate development, create tracking documents.
 - [x] 0.2 Verify Windows tools and install isolated dependencies. Check event rules on prior work before product changes.
 - [x] 0.3 Run frontend checks and capture existing screens in sample mode.
-- [ ] 0.4 Run backend tests, simulator and API checks. Record contracts, bugs and credential availability without printing secrets.
+- [x] 0.4 Run backend tests, simulator and API checks. Record contracts, bugs and credential availability without printing secrets.
 - [ ] 0.5 Verify a real Gemini investigation against simulated telemetry. Document blockers separately from passes.
 
 ## Product milestones
