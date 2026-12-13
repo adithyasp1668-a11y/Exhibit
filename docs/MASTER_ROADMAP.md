@@ -26,7 +26,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 3.2 · Environment status and reviewer identity.
 - [x] 3.3 · Incident dashboard and health metrics.
 - [x] 3.4 · Search, filters and investigation history.
-- [ ] 3.5 · New alert creation and validation.
+- [x] 3.5 · New alert creation and validation.
 - [ ] 3.6 · Keyboard shortcuts and interaction polish.
 - [ ] 4 · Stream real tool activity, attempts, retries and timing. Connect dynamic topology, ranked findings, uncertainty and timeline.
 - [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.

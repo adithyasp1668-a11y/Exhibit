@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, EmptyState, Field, LoadingPanel } from "@/components/Controls";
+import { EmptyState, Field, LoadingPanel } from "@/components/Controls";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -10,164 +10,13 @@ import FaultLab from "@/components/FaultLab";
 import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
 import { useBackend } from "@/lib/backend";
-import { ALERT_PRESETS, BOUTIQUE_SERVICES } from "@/lib/constants";
+import SubmitAlertForm from "@/components/SubmitAlertForm";
 import InvestigationHistory from "@/components/InvestigationHistory";
 import { defaults, useInboxFilters } from "@/components/InboxProvider";
 import { matchesFilters, matchesQueue, needsAttention, pendingAction, priority } from "@/lib/queues.mjs";
 import { fmtClock, fmtDateTime, timeAgo } from "@/lib/format";
 
 const STATUS_FILTERS = ["all", "new", "investigating", "diagnosed", "confirmed", "rejected", "failed"];
-
-const EMPTY_FORM = {
-  service: "productcatalogservice",
-  preset: "latency",
-  ...ALERT_PRESETS[0],
-  severity: "critical",
-  summary: "",
-};
-
-function SubmitAlertForm({ onCancel, onCreated }) {
-  const [form, setForm] = useState({ ...EMPTY_FORM, alert_name: `ProductcatalogserviceHighLatency` });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
-  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-
-  const applyPreset = (preset, service = form.service) => {
-    const name = service.charAt(0).toUpperCase() + service.slice(1).replace(/-(\w)/g, (_, c) => c.toUpperCase());
-    set({
-      preset: preset.id,
-      service,
-      alert_name: `${name}${preset.alert_name}`,
-      metric: preset.metric,
-      threshold: preset.threshold,
-      observed_value: preset.observed_value,
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
-
-      const { preset, id, label, ...payload } = form;
-      const created = await submitAlert({ ...payload, firing_time: new Date().toISOString() });
-      onCreated(created);
-    } catch (err) {
-      setError(err);
-      setSubmitting(false);
-    }
-  };
-
-  const label = "block text-caption font-mono text-muted mb-1";
-
-  return (
-    <form onSubmit={handleSubmit} className="ex-enter ex-panel rounded-xl p-5 space-y-4" aria-labelledby="submit-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-        <div>
-          <h2 id="submit-heading" className="text-sm font-semibold text-foreground">
-            Submit an alert
-          </h2>
-          <p className="text-xs text-muted">Creates an incident you can investigate. Alertmanager alerts arrive here on their own.</p>
-        </div>
-      </div>
-
-      <fieldset>
-        <legend className={label}>Alert type</legend>
-        <div className="flex flex-wrap gap-2">
-          {ALERT_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={form.preset === p.id}
-              onClick={() => applyPreset(p)}
-              className={`ex-btn px-3 py-1.5 rounded-md text-xs ${form.preset === p.id ? "ex-btn-primary" : ""}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label htmlFor="f-service" className={label}>
-            Service / Product Name
-          </label>
-          <Field
-            id="f-service"
-            list="known-services"
-            required
-            value={form.service}
-            onChange={(e) => set({ service: e.target.value })}
-            placeholder="e.g. my-api-gateway, checkoutservice"
-            className="font-mono"
-          />
-          <datalist id="known-services">
-            {BOUTIQUE_SERVICES.map((svc) => (
-              <option key={svc} value={svc} />
-            ))}
-          </datalist>
-        </div>
-        <div>
-          <label htmlFor="f-name" className={label}>
-            Alert name
-          </label>
-          <Field id="f-name" required value={form.alert_name} onChange={(e) => set({ alert_name: e.target.value })} className="font-mono" />
-        </div>
-        <div>
-          <label htmlFor="f-severity" className={label}>
-            Severity
-          </label>
-          <Field as="select" id="f-severity" value={form.severity} onChange={(e) => set({ severity: e.target.value })} className="font-mono">
-            <option value="critical">critical</option>
-            <option value="high">high</option>
-            <option value="warning">warning</option>
-          </Field>
-        </div>
-        <div>
-          <label htmlFor="f-metric" className={label}>
-            Metric
-          </label>
-          <Field id="f-metric" required value={form.metric} onChange={(e) => set({ metric: e.target.value })} className="font-mono" />
-        </div>
-        <div>
-          <label htmlFor="f-threshold" className={label}>
-            Threshold
-          </label>
-          <Field id="f-threshold" required value={form.threshold} onChange={(e) => set({ threshold: e.target.value })} className="font-mono" />
-        </div>
-        <div>
-          <label htmlFor="f-observed" className={label}>
-            Observed value
-          </label>
-          <Field id="f-observed" value={form.observed_value} onChange={(e) => set({ observed_value: e.target.value })} className="font-mono" />
-        </div>
-        <div className="sm:col-span-3">
-          <label htmlFor="f-summary" className={label}>
-            Summary (optional)
-          </label>
-          <Field
-            id="f-summary"
-            value={form.summary}
-            onChange={(e) => set({ summary: e.target.value })}
-            placeholder="What the alert looks like from the outside, e.g. Product pages load slowly"
-            className="font-sans"
-          />
-        </div>
-      </div>
-
-      <ErrorNotice error={error} />
-
-      <div className="flex justify-end gap-2">
-        <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" tone="confirm" busy={submitting}>
-          {submitting ? "Creating incident…" : "Create incident"}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 export default function InboxPage() {
   return <Suspense fallback={<LoadingPanel>Loading inbox…</LoadingPanel>}><Inbox /></Suspense>;
@@ -407,9 +256,9 @@ function Inbox() {
       {showForm && (
         <SubmitAlertForm
           onCancel={() => setShowForm(false)}
-          onCreated={(created) => {
+          onCreated={(created, run) => {
             setIncidents((prev) => [created, ...prev]);
-            router.push(`/incidents/${created.id}`);
+            router.replace(`/incidents/${created.id}${run ? "?autorun=1" : ""}`);
           }}
         />
       )}
