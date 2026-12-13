@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const options = ["Accept", "Correct", "Reject"];
 const citation = "font-mono text-xs tracking-wider text-blue-300";
@@ -48,12 +48,16 @@ function Decision({ action, diff }) {
   const [reason, explain] = useState("");
   const [correction, correct] = useState("");
   const [stage, advance] = useState("review");
+  const heading = useRef(null);
+  useEffect(() => {
+    if (stage !== "review") heading.current?.focus({ preventScroll: true });
+  }, [stage]);
   const editing = stage === "review";
   const done = ["Approved", "Blocked", "Closed"].includes(stage);
   return <>
     <div role="status" className="space-y-2">
       <p className={citation}>{editing ? "02 / REVIEW DIAGNOSIS" : done ? "SAMPLE RESULT" : "03 / REVIEW ROLLBACK"}</p>
-      <h3 className="text-xl font-medium">{editing ? "Does the evidence support this diagnosis?" :
+      <h3 ref={heading} tabIndex={-1} className="text-xl font-medium">{editing ? "Does the evidence support this diagnosis?" :
         stage === "Closed" ? "Rollback withheld" : done ? "Rollback · " + stage : "Diagnosis accepted"}</h3>
       {!editing && <div className="text-sm text-slate-300">
         <p>{choice} · {reason}</p>

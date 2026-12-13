@@ -3,7 +3,7 @@
   overflow-x: clip;
   background: radial-gradient(ellipse 45% 54% at 76% 37%, #0b1c3c80, transparent), var(--color-background);
 }
-.main, .nav {
+.main, .nav, .end {
   width: min(87%, 82rem);
   margin-inline: auto;
 }
@@ -20,7 +20,7 @@
 }
 .nav > a:first-child { margin-right: auto; }
 .links { gap: 2.25rem; color: #bcc6d5; }
-.links a { gap: .35rem; }
+.links a { gap: .35rem; min-height: 44px; }
 .links svg { width: 14px; }
 .links a:hover, .sampleTitle a:hover { color: white; }
 .launch, .secondary {
@@ -125,7 +125,7 @@
   .hero h1 span { -webkit-text-fill-color: currentColor; }
 }
 @media (max-width: 1050px) {
-  .main, .nav { width: 92%; }
+  .main, .nav, .end { width: 92%; }
   .intro { max-width: 95%; }
   .actions a { font-size: .85rem; padding-inline: .85rem; }
   .sampleTitle, .readout > div { padding-inline: 1.25rem; }
@@ -143,9 +143,9 @@
 }
 @media (max-width: 640px) {
   .nav, .main { width: calc(100% - 2.25rem); }
-  .nav { flex-wrap: wrap; padding: 1rem 0; gap: 1rem; }
+
   .launch { font-size: .81rem; padding: .58rem .8rem; }
-  .links { order: 3; width: 100%; justify-content: space-between; font-size: .8rem; }
+
   .hero { padding-top: 3rem; }
   .hero h1 { margin: 1rem 0 1.2rem; font-size: 9.65vw; }
   .intro { font-size: .95rem; }
@@ -158,6 +158,41 @@
   .readout > div + div { border: 0; border-top: 1px solid #293343; }
 }
 @media (max-width: 740px) {
-  .nav { flex-wrap: wrap; padding: 1rem 0; }
-  .links { order: 3; width: 100%; justify-content: space-between; gap: .4rem; font-size: .76rem; }
+  .nav { flex-wrap: wrap; padding: .875rem 0 .25rem; row-gap: .4rem; }
+  .links { order: 3; width: 100%; justify-content: space-between; gap: .4rem; font-size: clamp(.75rem, 3.5vw, .875rem); }
+  .launch { min-height: 44px; }
+  .landing :is(button, summary) { min-height: 44px; }
+  .landing :is(summary, button, a) { touch-action: manipulation; }
+  .landing :is(input, textarea) { font-size: 1rem; }
+  .landing :is(section[id="review"], section[id="benchmark"]) { padding-block: 2rem; }
+  .landing section[id="benchmark"] a { display: flex; align-items: center; min-height: 44px; }
+}
+.skip {
+  position: absolute;
+  z-index: 10;
+  top: 1rem;
+  left: 1rem;
+  transform: translateY(-200%);
+  background: var(--color-background);
+  color: white;
+  padding: .75rem;
+}
+.skip:focus { transform: none; }
+.main:focus { outline: none; }
+.end {
+  border-top: 1px solid #ffffff20;
+  padding-block: 1.5rem 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: space-between;
+  font-size: .84rem;
+}
+.end a { display: flex; align-items: center; min-height: 44px; }
+.end a:first-child { color: #9fc8ff; }
+@media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.landing) { scroll-behavior: smooth; }
+  .landing :is(section[id="review"], section[id="benchmark"]) button {
+    transition: background-color 160ms, border-color 160ms, color 160ms;
+  }
 }

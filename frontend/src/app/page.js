@@ -78,9 +78,10 @@ function SampleCase({ mock }) {
 export default function LandingPage() {
   const mock = process.env.NEXT_PUBLIC_MOCK === "1";
   return (
-    <div className={styles.landing}>
+    <div id="top" className={styles.landing}>
+      <a className={styles.skip} href="#content">Skip to content</a>
       <Navigation />
-      <main className={styles.main}>
+      <main id="content" tabIndex={-1} className={styles.main}>
         <section className={styles.hero} aria-labelledby="landing-title">
           <div className={styles.copy}>
             <p className={styles.kicker}>
@@ -119,6 +120,10 @@ export default function LandingPage() {
         />
         <Benchmark mock={mock} />
       </main>
+      <footer className={styles.end}>
+        <a href="#top">Back to top ↑</a>
+        <Link href="/incidents" className={styles.launch}>Open workspace <Arrow /></Link>
+      </footer>
     </div>
   );
 }
