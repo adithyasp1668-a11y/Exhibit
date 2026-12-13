@@ -164,3 +164,7 @@ frontend/tests/scenario_check.py passed S01–S12 against the simulator in proce
 ## exhibit-v0.8.0-audit
 
 55 case tests passed. A failed repeat dry run disables approval across four Chrome fixture widths. Real API audit read and JSON downloads passed at 390 and 1440 px on INC-20261213-BDFEBB. Audit export includes event metadata without raw payloads. The report identifies telemetry provenance and warns that execution alone leaves recovery unknown. No action was authorized or performed on the saved case. Independent recovery timing remains open.
+
+## exhibit-v0.9.0-comparison
+
+The evaluation view checks aggregate trial counts before displaying comparisons, labels the difference in telemetry access, uses a 100% chart scale and reports baseline citation metrics as unmeasured. Counts cannot verify exact pairing. Browser fixtures at 390 and 1440 px passed incomplete and paired states and misses filtering. Live repeated paid trials and equal-input comparison remain open. No invented benchmark data are served.

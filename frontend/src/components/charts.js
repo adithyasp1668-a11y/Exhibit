@@ -167,7 +167,7 @@ export function MetricChart({ exhibit }) {
 }
 
 export function ComparisonBar({ label, exhibitVal, baselineVal, unit = "%", higherIsBetter = true }) {
-  const max = Math.max(exhibitVal, baselineVal, 1);
+  const max = unit === "%" ? 100 : Math.max(exhibitVal, baselineVal, 1);
   const exWidth = Math.round((exhibitVal / max) * 100);
   const baseWidth = Math.round((baselineVal / max) * 100);
 
@@ -197,6 +197,7 @@ export function ComparisonBar({ label, exhibitVal, baselineVal, unit = "%", high
           </div>
         </div>
 
+        {baselineVal == null ? <p className="text-xs text-muted">Baseline · Not measured</p> : (
         <div>
           <div className="flex justify-between text-caption font-mono mb-1">
             <span className="text-muted">Baseline (raw logs)</span>
@@ -212,6 +213,7 @@ export function ComparisonBar({ label, exhibitVal, baselineVal, unit = "%", high
             />
           </div>
         </div>
+        )}
       </div>
     </div>
   );
