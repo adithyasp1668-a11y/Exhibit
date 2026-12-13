@@ -210,11 +210,11 @@ export default function Sidebar({ children }) {
             </svg>
           </button>
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
-            <Link href="/incidents" className="text-muted hover:text-foreground shrink-0">
+            <Link href="/incidents" className="hidden sm:inline text-muted hover:text-foreground shrink-0">
               {incidentId ? "Inbox" : "Exhibit"}
             </Link>
-            <span className="text-subtle" aria-hidden="true">/</span>
-            <span aria-current="page" className="truncate font-medium">{incidentId || currentLabel}</span>
+            <span className="hidden sm:inline text-subtle" aria-hidden="true">/</span>
+            <span aria-current="page" className="truncate font-medium" title={incidentId || currentLabel}><span className="sm:hidden">{incidentId ? "Case " + incidentId.slice(-6) : currentLabel}</span><span className="hidden sm:inline">{incidentId || currentLabel}</span></span>
           </nav>
           <WorkspaceShortcuts />
           <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn min-h-11 shrink-0 rounded-lg px-2 text-xs">

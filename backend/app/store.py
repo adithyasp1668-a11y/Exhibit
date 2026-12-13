@@ -115,17 +115,37 @@ class CaseStore:
             return None
         return Incident.model_validate_json(row["data"])
 
-    def try_start(self, incident: Incident, previous: Incident) -> bool:
-        """Commit one start and its audit event against the snapshot read by this caller."""
+    @contextmanager
+    def investigation_start(self, incident_id: str) -> Iterator[Optional[Incident]]:
+        """Serialize eligibility, state reset and audit across SQLite connections."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT data FROM incidents WHERE id=?", (incident.id,)).fetchone()
-            if not row or Incident.model_validate_json(row["data"]) != previous:
+            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+            incident = Incident.model_validate_json(row["data"]) if row else None
+            yield incident
+            if incident is not None:
+                conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (incident.model_dump_json(), incident_id))
+                conn.execute(
+                    "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
+                    (incident_id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()),
+                )
+
+    def save_recovery(self, incident, actor, check):
+        action = incident.proposed_action
+        payload = {"action_id": action.id, "actor": actor, "observation": check.model_dump()}
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident.id,)).fetchone()
+            if not row:
                 return False
-            conn.execute("UPDATE incidents SET data=? WHERE id=?", (incident.model_dump_json(), incident.id))
+            current = Incident.model_validate_json(row["data"])
+            if current.proposed_action != action or current.status == "investigating":
+                return False
+            current.proposed_action.recovery = check
+            conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (current.model_dump_json(), current.id))
             conn.execute("INSERT INTO audit_log (incident_id,event_type,payload,created_at) VALUES (?,?,?,?)",
-                         (incident.id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()))
-            return True
+                         (current.id, "recovery_checked", json.dumps(payload), datetime.now(timezone.utc).isoformat()))
+        return True
 
     def update_incident(self, incident: Incident) -> Incident:
         with self._connect() as conn:

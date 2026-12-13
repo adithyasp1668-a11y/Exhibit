@@ -244,6 +244,12 @@ exhibit/
     └── package.json
 ```
  
+## Choose a setup
+
+For the hackathon, follow the [Windows simulator guide](docs/LOCAL_DEMO.md). Each laptop runs its own simulator, backend, database and frontend. You can inspect the archived evaluation without a Gemini request. New AI investigations need a private backend key and available quota.
+
+The instructions below describe the separate Kubernetes deployment. Use a team-owned test cluster and verify scoped permissions before running any action.
+
 ## Prerequisites
  
 - Linux, macOS or Windows (WSL2)
@@ -447,6 +453,12 @@ For each scenario and run, the evaluator:
  
 ## Results
  
+### Historical replay of 12 synthetic incidents
+
+[Evaluation](http://127.0.0.1:3000/evaluation) shows the [saved comparison](frontend/src/lib/archiveReplay.json) when no current benchmark is loaded. The archived first diagnosis matched both service and fault type in 12 of 12 cases. A rule using the first anomalous metric matched 8, missed 1 and abstained on 3. The rule cannot identify configuration faults. It uses the metrics selected during each investigation. This comparison measures ranking on saved evidence and leaves current accuracy and engineer time savings open.
+
+See the [replay instructions and known miss](docs/LOCAL_DEMO.md#historical-comparison) before presenting these results.
+
 ### Single-case rehearsal · 13 December 2026
 
 A real Gemini investigation used synthetic Online Boutique telemetry for S01. Both Exhibit and the [offline metric rule](eval/offline_compare.py) ranked productcatalogservice latency first. The rule reuses the tool results that Exhibit selected. This single tie cannot establish relative performance. No repeated raw-log benchmark is bundled.
@@ -475,6 +487,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/review` | `{decision: accept \| correct \| reject, reason, corrected_cause?}` |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/dry-run` | Server-side dry run of a proposed action |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account) |
+| `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
  
@@ -562,4 +575,3 @@ All backend calls go through `frontend/src/api.js`.
 ## License
  
 MIT. See `LICENSE`. Third-party components keep their own licenses (Online Boutique and Chaos Mesh are Apache 2.0).
- 

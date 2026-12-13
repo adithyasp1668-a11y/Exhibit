@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { evidenceSources } from "@/lib/evidence.mjs";
 import { Confidence } from "@/components/Controls";
 import ExhibitTag from "@/components/ExhibitTag";
 import { claimEvidence, reviewLabel, uncertainty } from "@/lib/findings.mjs";
@@ -12,15 +13,11 @@ const labels = {
 
 export default function RankedCauses({ incident, letters, selectedId, context, onPreview, onInspect }) {
   const [rank, setRank] = useState(1);
-  const rows = incident.causes.map(cause => ({ cause, ...claimEvidence(cause) }));
+  const sources = evidenceSources(incident.tool_log);
+  const rows = incident.causes.map(cause => ({ cause, ...claimEvidence(cause, sources) }));
   const active = rows.find(row => row.cause.rank === rank) ?? rows[0];
   const { cause, claims, count, distinct } = active;
   const limits = uncertainty(incident, active);
-  const sources = new Map();
-  for (const step of incident.tool_log ?? []) {
-    for (const id of step.exhibits ?? []) if (!sources.has(id)) sources.set(id, step);
-  }
-
   return (
     <div className="space-y-3 [overflow-wrap:anywhere]">
       <div role="group" aria-label="Compare ranked causes" className="space-y-2">
@@ -87,7 +84,9 @@ export default function RankedCauses({ incident, letters, selectedId, context, o
                 {focused && <span className="text-muted">Selected · {selectedId}</span>}
               </div>
               <p className="text-sm text-copy">{row.text}</p>
-              {!row.ids.length && <p className="text-xs text-warning">No exhibit cited. This claim needs evidence.</p>}
+              {row.issue && <p className="text-xs text-warning">Needs review · {row.issue}</p>}
+              {row.overlap && <p className="text-xs text-warning">{row.overlap}</p>}
+              {!row.ids.length && !row.issue && <p className="text-xs text-warning">No exhibit cited. This claim needs evidence.</p>}
               {row.ids.map(id => {
                 const source = sources.get(id);
                 return (

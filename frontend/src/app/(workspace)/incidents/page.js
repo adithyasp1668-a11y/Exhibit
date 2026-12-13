@@ -152,11 +152,11 @@ function Inbox() {
             ].map(([key, label, hint, color]) => (
               <button key={key} aria-pressed={filter === key}
                 onClick={() => { update({ queue: filter === key ? "all" : key }); }}
-                className="ex-panel min-w-0 rounded-xl p-3 sm:p-4 text-left transition-colors hover:border-strong aria-pressed:border-accent aria-pressed:bg-accent/10">
+                className="ex-panel queue-card min-w-0 rounded-xl p-3 sm:p-4 text-left transition-colors hover:border-strong aria-pressed:border-accent aria-pressed:bg-accent/10">
                 <span className="flex items-center justify-between gap-1 text-xs sm:text-sm font-medium">
-                  {label}<span aria-hidden="true" className={color}>↗</span>
+                  {label}<span aria-hidden="true" className={color}>{filter === key ? "✓" : "↓"}</span>
                 </span>
-                <span className={`block my-1 text-3xl font-semibold tabular-nums ${color}`}>{counts[key]}</span>
+                <span className={`block sm:my-1 text-2xl sm:text-3xl font-semibold tabular-nums ${color}`}>{counts[key]}</span>
                 <span className="block text-xs text-muted">{hint}</span>
               </button>
             ))}
@@ -313,10 +313,10 @@ function Inbox() {
                     {topCause && (
                       <div className="ex-well rounded px-2.5 py-1.5 text-xs text-copy mt-2 inline-flex flex-wrap items-center gap-2">
                         <span className="font-mono text-label text-ice font-bold">
-                          {inc.metrics?.model?.startsWith("Offline demo") ? "Demo score" : "AI estimate"} {Math.round(topCause.confidence * 100)}%
+                          {inc.corrected_cause ? "Reviewer correction" : inc.status === "rejected" ? "Rejected suggestion" : `${inc.metrics?.model?.startsWith("Offline demo") ? "Demo score" : "AI estimate"} ${Math.round(topCause.confidence * 100)}%`}
                         </span>
-                        <span className="font-mono text-foreground">{topCause.service}</span>
-                        <span className="text-muted">{topCause.summary}</span>
+                        <span className="font-mono text-foreground">{inc.corrected_cause?.service || topCause.service}</span>
+                        <span className="text-muted">{inc.corrected_cause ? inc.corrected_cause.summary : topCause.summary}</span>
                       </div>
                     )}
                     {inc.status === "failed" && inc.error && (

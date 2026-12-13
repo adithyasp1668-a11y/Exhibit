@@ -4,7 +4,9 @@ The homepage contains labeled static examples. Open /incidents for the workspace
 
 ## Local rehearsal on Windows
 
-Use Python with the backend dependencies, Node and npm. Run each block from the repository root. In the first terminal install the dependencies once.
+Use Python 3.11 or newer, Node.js 22 LTS or newer and npm. For a source ZIP, extract into a new folder and open PowerShell inside Exhibit, beside README.md. Git is optional for this route. For Git checkouts, use the same revision on both machines. Compare `git rev-parse --short HEAD` and `git status --short`. Local edits require a separate source handoff until published. Keep all three servers on the same laptop. Both laptops can use the same port numbers on loopback.
+
+Create your own virtual environment, tokens and database. Never copy another installation’s .env, .venv, node_modules, .next, SQLite files or private kubeconfigs. If upgrading a checkout with a previously tracked backend/.venv, create the new root environment below before relying on it. The simulator uses the bundled simulator/kubeconfig.yaml. Run each block from the repository root in PowerShell. In the first terminal install the dependencies once.
 
 ```powershell
 python -m venv .venv
@@ -15,10 +17,11 @@ npm.cmd ci --prefix frontend --ignore-scripts
 For local rehearsal keep the simulator on loopback. This first server generates telemetry without calling Gemini.
 
 ```powershell
+$env:ALERT_WEBHOOK_URL="http://127.0.0.1:8000/api/alerts/alertmanager"
 .venv/Scripts/python.exe -m uvicorn simulator.app:app --host 127.0.0.1 --port 9900
 ```
 
-In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. Reviewer credentials use the format in backend/app/auth.py. Never put these in frontend variables. Leave tokens unset for read-only review and action controls.
+In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. For AI and review, put GEMINI_API_KEY and EXHIBIT_REVIEWERS in the ignored root .env before starting the API. Use reviewer names with independent random tokens of at least 16 characters, as described in [auth.py](../backend/app/auth.py). A reviewer who submitted the alert needs a second reviewer to approve the action. Never put these in frontend variables. Leave tokens unset for read-only review and action controls.
 
 ```powershell
 $env:EXHIBIT_SIMULATOR_URL="http://127.0.0.1:9900"
@@ -59,7 +62,7 @@ Open the returned incident ID. Starting a new investigation or asking Copilot ca
 
 ## What was measured
 
-On the original development laptop the saved case INC-20261213-BDFEBB contains seven exhibits. It is local and absent from a fresh checkout. See DEVELOPMENT_STATUS.md for the S01 result, the separate S10 recovery rehearsal and limitations. The reviewer rehearsal used an isolated database and seeded proposals. The frontend labels recovery unverified until an independent check is available. Real cluster setup remains separate.
+On the original development laptop the saved case INC-20261213-BDFEBB contains seven exhibits. It is local and absent from a fresh checkout. See DEVELOPMENT_STATUS.md for the S01 result, the separate S10 recovery rehearsal and limitations. The reviewer rehearsal used an isolated database and seeded proposals. For S01, block a proposed restart because it does not clear the injected delay. For an approved simulator action, wait at least 12 seconds and use **Check recovery**. Check the three readings and their timestamp, then confirm alert clearance separately. A failed refresh leaves the previous timestamp in place. See [recovery semantics](API_CONTRACTS.md#simulator-recovery-observations). Real cluster setup remains separate.
 
 For a no-cost comparison use Case JSON and run the following command with the correct scenario for the saved case. Do not infer superiority from a single example.
 
@@ -67,10 +70,21 @@ For a no-cost comparison use Case JSON and run the following command with the co
 .venv/Scripts/python.exe -m eval.offline_compare CASE.json faults/scenarios/s01-catalog-delay.yaml
 ```
 
+## Historical comparison
+
+Open [Evaluation](http://127.0.0.1:3000/evaluation) with a fresh database. Expand the 12 scenarios to inspect each first prediction, the expected cause and the three unanswered configuration cases. With Git history containing 9f0eff5, regenerate the bundled JSON from the repository root using `.venv/Scripts/python.exe -m eval.replay_archive`. A source-only copy can display the saved results. The replay does not issue model requests. The current raw-log comparison is separate.
+
+Show the [trace outage](LIVE_CHECK.md) too. On a separate S01 run with Jaeger unavailable, Gemini implicated the frontend incorrectly. Neither that check nor the historical replay establishes present-day accuracy.
+
 ## Checks without model calls
 
-Run backend tests from backend using the virtual environment and python -m pytest -q. From frontend use node --test src/lib/*.test.mjs and npm.cmd run lint. The separate browser checks in frontend/tests require local Chrome, playwright-core and axe-core available to Node. Run live-case.cjs and accessibility.cjs with a saved simulated incident ID. review_check.py runs its own isolated API, simulator and temporary reviewer. It exercises simulated changes only. Test fixtures are excluded from the app. The automated accessibility scan covers selected page states rather than full manual conformance.
+From the repository root run `.venv/Scripts/python.exe -m pytest -q backend/tests` and `.venv/Scripts/python.exe -m pytest -q eval`. From frontend use node --test src/lib/*.test.mjs and npm.cmd run lint. The separate browser checks in frontend/tests require local Chrome, playwright-core and axe-core available to Node. Run live-case.cjs and accessibility.cjs with a saved simulated incident ID. review_check.py runs its own isolated API, simulator and temporary reviewer. It exercises simulated changes only. Test fixtures are excluded from the app. The automated accessibility scan covers selected page states rather than full manual conformance.
 
+## Blind rehearsal without model usage
+
+From the repository root run `.venv/Scripts/python.exe -m eval.blind --seed 15`. Omit the seed for a shuffled order. Enter a service and fault type separated by a space, or enter healthy, unsure or quit. Fault types are latency, pod_crash, oom and bad_config. The answer appears only after a prediction or abstention. Use quit to stop without revealing the answer.
+
+The exercise uses a fresh in-memory simulator with a fixed clock per case. It includes the 12 standard injections and five separate challenges. A held-out delay affects shipping, a stale metric conflicts with trace duration, one case omits traces, another includes an unrelated rollout, and one has no fault. These are training exercises for human review. They do not run Gemini, save cases, alter the running simulator or count toward benchmark results.
 
 ## Fault Lab verification
 

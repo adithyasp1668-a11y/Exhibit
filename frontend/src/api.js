@@ -139,3 +139,7 @@ export async function getAuditSummary(id) {
     id, event, timestamp, actor: payload?.actor ?? payload?.reviewer ?? payload?.review?.reviewer ?? null,
   }));
 }
+
+export function checkRecovery(id, actionId) {
+  return post(`/api/incidents/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}/recovery`);
+}

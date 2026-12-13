@@ -16,7 +16,7 @@ const STATUS = {
 const LOG_TEXT = { dry_run: "Dry run", approved: "Approved", blocked: "Blocked", failed: "Failed" };
 
 // overruled: "rejected" or "corrected" if a reviewer said the diagnosis behind this action is wrong.
-export default function ActionGate({ action, simulated, disabled, actionLog = [], overruled = null, onDryRun, onApprove, onBlock }) {
+export default function ActionGate({ action, simulated, disabled, actionLog = [], overruled = null, onDryRun, onApprove, onRecovery, onBlock }) {
   const [busy, setBusy] = useState(null); // "dry_run" | "approve" | "block"
   const [confirming, setConfirming] = useState(false);
   const [blocking, setBlocking] = useState(false);
@@ -25,6 +25,7 @@ export default function ActionGate({ action, simulated, disabled, actionLog = []
 
   if (!action) return null;
 
+  const check = action.recovery;
   const hasCommand = Boolean(action.command);
   const status = STATUS[action.status] || { label: action.status, cls: STATUS.none.cls };
   const open = hasCommand && action.status !== "approved" && action.status !== "blocked";
@@ -84,10 +85,31 @@ export default function ActionGate({ action, simulated, disabled, actionLog = []
         </p>
       )}
 
+      {simulated && action.command?.includes("rollout restart") && open && (
+        <p className="text-xs text-warning">A simulated restart creates a new revision. It leaves injected latency in place.</p>
+      )}
       {action.status === "approved" && (
-        <p className="ex-well p-3 rounded-lg text-xs text-warning">
-          Recovery unverified. Check fresh service metrics and alert status before closing the incident.
-        </p>
+        <div className="ex-well p-3 rounded-lg text-xs space-y-2" aria-live="polite">
+          {check ? (
+            <>
+              <p className={check.below_limit ? "text-ice" : "text-warning"}>
+                {check.below_limit ? "Three readings below threshold" : "Threshold still reached in this window"}
+              </p>
+              <p className="text-copy break-words">{check.service} · {check.metric === "error_rate" ? "Error rate" : "p95 latency"} · Limit {check.limit}{check.unit}</p>
+              <p className="font-mono">{check.values.map(v => v + check.unit).join(" → ")}</p>
+              <p className="text-muted">Last simulator observation · {new Date(check.checked_at).toLocaleString()} · 5 seconds between readings, with traffic. Confirm alert clearance separately.</p>
+            </>
+          ) : <p className="text-warning">Recovery unverified. Check fresh service metrics and alert status before closing the incident.</p>}
+          {simulated && (
+            <>
+              <p className="text-muted">Check the original latency or error rate alert 12 seconds or more after execution.</p>
+              <button type="button" disabled={Boolean(busy) || disabled} className="ex-btn rounded px-3 py-2"
+                onClick={() => run("recovery", () => onRecovery(action.id))}>
+                {busy === "recovery" ? "Checking…" : "Check recovery"}
+              </button>
+            </>
+          )}
+        </div>
       )}
       {action.dry_run_output && (
         <div className="space-y-1">

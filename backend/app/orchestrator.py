@@ -192,12 +192,13 @@ class Evidence:
         self.unavailable: List[str] = []
         self.calls = 0
         self.context_used = 0
-        self.overflow = False
-        self._cache: Dict[str, Dict[str, Any]] = {}
+        self.collected: List[Dict[str, Any]] = []
+        self.omitted = False
+        self._seen: Set[str] = set()
 
     @property
     def exhausted(self) -> bool:
-        return self.overflow or self.calls >= self.max_calls or self.context_used >= self.context_budget
+        return self.omitted or self.calls >= self.max_calls or self.context_used >= self.context_budget
 
     def log(self, entry: ToolLogEntry) -> None:
         entry.step = len(self.incident.tool_log) + 1
@@ -240,17 +241,15 @@ class Evidence:
         return None
 
     def call(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        if self.exhausted:
+            return {"status": "budget_exhausted", "summary": "Use the available evidence."}
         planned = self._plan(name, args or {})
         if planned is None:
             return {"status": "invalid_request", "summary": f"There is no tool called {name[:60]!r}."}
         shown, run = planned
         key = json.dumps([name, shown], sort_keys=True)
-        if key in self._cache:
-            return {**self._cache[key], "note": "You already made this exact call. This is the same result."}
-        if self.calls >= self.max_calls:
-            return {"status": "budget_exhausted", "summary": "Tool call limit reached. Conclude from the evidence you have."}
-        if self.overflow or self.context_used >= self.context_budget:
-            return {"status": "budget_exhausted", "summary": "Context budget reached. Conclude from the evidence you have."}
+        if key in self._seen:
+            return {"status": "duplicate", "summary": "Use the earlier result for this call."}
 
         self.calls += 1
         t0 = time.monotonic()
@@ -265,8 +264,8 @@ class Evidence:
         summary = redact_text(str(res.get("summary") or res.get("detail") or "Completed"))
         compact = {"status": status, "exhibit_id": res.get("exhibit_id"), "summary": summary}
         size = _estimate_tokens(json.dumps(compact))
-        if size > self.context_budget - self.context_used:
-            self.overflow = True
+        if not res.get("exhibit") and size > self.context_budget - self.context_used:
+            self.omitted = True
             self.unavailable.append("evidence context limit")
             self.log(ToolLogEntry(step=0, tool=name, args=shown, status="budget_exhausted",
                                   duration_ms=duration, summary="Result omitted at context limit."))
@@ -274,15 +273,27 @@ class Evidence:
         exhibits: List[str] = []
         if res.get("exhibit_id") and res.get("exhibit"):
             self.store.save_exhibit(res["exhibit_id"], self.incident.id, res["exhibit"])
-            self.known.add(res["exhibit_id"])
+
             exhibits.append(res["exhibit_id"])
 
         self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary,
                               exhibits=exhibits, edges=res.get("edges", [])))
 
-        # Gemini gets the compact summary, never the full exhibit.
-        self.context_used += size
-        self._cache[key] = compact
+        # Keep the review record intact. Admit evidence only if both prompt
+        # representations fit the estimated evidence allowance.
+        ref = exhibits[0] if exhibits else None
+        compact = {"status": status, "exhibit_id": ref, "summary": summary}
+        row = {"tool": name, "args": shown, "status": status, "exhibit_id": ref, "result": summary}
+        candidate = self.collected + [row]
+        estimate = _estimate_tokens(json.dumps(candidate, indent=1))
+        if estimate > self.context_budget:
+            self.omitted = True
+            return {"status": "budget_exhausted", "summary": "Result omitted due to evidence limit."}
+        self.context_used = estimate
+        self.collected = candidate
+        if ref:
+            self.known.add(ref)
+        self._seen.add(key)
         return compact
 
 
@@ -356,6 +367,8 @@ class InvestigationOrchestrator:
                     break  # nothing new to look at, so the last diagnosis stands
                 diagnosis = self._diagnose(gemini, incident, evidence, notes)
                 incident.causes, incident.unknowns = link_proofs(diagnosis, evidence.known, evidence.unavailable)
+                if evidence.omitted:
+                    incident.unknowns.append("The evidence budget excluded a tool result from the diagnosis. Review the saved activity.")
                 for candidate in incident.causes:
                     for claim in candidate.claims:
                         issue = evidence_gap(claim.text, claim.exhibits, incident.tool_log)
@@ -461,6 +474,7 @@ class InvestigationOrchestrator:
             temperature=0.1,
         )
         notes = ""
+        # Repeated invalid or cached requests do not consume a tool call.
         for _ in range(evidence.max_calls + 1):
             if evidence.exhausted:
                 break
@@ -493,11 +507,7 @@ class InvestigationOrchestrator:
         """Structured diagnosis from the collected evidence, with one repair attempt for invalid output."""
         from google.genai import types
 
-        collected = [
-            {"tool": t.tool, "args": t.args, "status": t.status, "exhibit_id": (t.exhibits or [None])[0], "result": t.summary}
-            for t in incident.tool_log
-            if t.kind == "tool"
-        ]
+        collected = evidence.collected
         prompt = redact_text(
             f"Write the root-cause diagnosis for alert {incident.alert_name} on {incident.service}, fired at {incident.firing_time}.\n\n"
             f"Evidence collected:\n{json.dumps(collected, indent=1)}\n\n"

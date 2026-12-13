@@ -314,3 +314,8 @@ def get_latest_evaluation() -> Dict[str, Any]:
         },
         "scenarios": [],
     }
+
+
+@app.post("/api/incidents/{incident_id}/actions/{action_id}/recovery", response_model=ProposedAction)
+def check_recovery(incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer)) -> ProposedAction:
+    return cases.check_recovery(incident_id, action_id, reviewer)

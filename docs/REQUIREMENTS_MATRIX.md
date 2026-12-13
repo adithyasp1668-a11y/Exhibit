@@ -1,5 +1,9 @@
 # Requirements and verification
 
+## Local handoff · 14 December 2026
+
+Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The homepage offers a sample walkthrough. The incident inbox includes Fault Lab and service health. The backend serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+
 ## Current local verification through phase 7
 
 Working tree based on 675db7b. Steps below cover local functionality. Repeated quality targets, reviewed semantic accuracy and real application telemetry remain open.
@@ -74,3 +78,11 @@ The historical sample benchmark was removed. No current paired benchmark results
 | Review | eval/test_claim_review.py passed including empty, incomplete and missing evidence checks. | Owner review pending real claims. No independent score. |
 | Local cluster ingestion | Six Prometheus readings, Loki route logs, Jaeger parent and child, Kubernetes events and changes via Exhibit. Three targets up. Reader denied deployment edits and secret reads. | Read-only catalogue test. No live inference or automated incident delivery. |
 | Offline demo | Chrome verified both sample cases and reviewer sign-in. S01 diagnosed and S10 tested separately with pending approval and zero model requests. | Dummy data, rule-based results and illustrative scores only. |
+
+### Phase 6 local follow-up
+
+The earlier concurrency and budget findings were reproduced, then addressed locally. Eight simultaneous starts on a single case now yield one start and seven conflicts. The evidence budget counts the pretty-printed diagnosis evidence array at an estimated four characters per token, rounded up. It excludes model notes, system instructions, transport overhead, control responses and Copilot. It is not a provider token guarantee.
+
+### Phase 7 local follow-up
+
+The offline exercise adds five variant cases and delayed answer reveal. The backend prompt test inspects all 12 standard opening messages for scenario IDs, a private fingerprint marker and an answer-key marker. It does not establish absence of indirect clues, later model leakage or held-out model accuracy. The removed Fault Lab UI remains absent.

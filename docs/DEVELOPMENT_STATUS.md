@@ -1,5 +1,9 @@
 # Development status
 
+## Local handoff · 14 December 2026
+
+Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The homepage offers a sample walkthrough. The incident inbox includes Fault Lab and service health. The backend serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+
 ## Current local verification through phase 7
 
 ### 2026-12-14 · CustomWorks prerequisites
@@ -252,3 +256,15 @@ Fresh tracked-file export on D drive with no local secrets or database. Clean np
 kind v1.37.0 node Ready. Pinned catalogue served HTTP 200 and the API remained at zero restarts after seven minutes. All six monitoring containers Ready. Three scrape targets up. Exhibit returned six nonempty health metrics, Loki HTTP 200 logs, Jaeger probe → customworks spans, events and rollout query results. Verified reader list pods allowed, patch deployments and get secrets denied. 108 backend tests passed with model keys disabled. See integration/customworks/README.md.
 
 Chrome verified two dummy cases, Asha Demo sign-in and checkout navigation. S01 used 10 tools. A separate S10 rehearsal used seven tools and generated a pending simulated rollback. Zero model requests. See LOCAL_DEMO.md. No live model scores.
+
+## exhibit-v0.6.1-atomic-start
+
+Eight competing connections previously all started one incident. The new test requires one admitted start, seven conflicts and one start audit row. The test and 55 case tests passed. The write lock ends before Gemini runs.
+
+## exhibit-v0.6.2-evidence-budget
+
+Two evidence budget regressions and all 44 investigation tests passed. Previously a 32-token estimated limit admitted a 688-token result. Now oversized data stays in the stored case but outside diagnosis input and its citation allowlist. Duplicate calls return a small control message and collection rounds are bounded. No paid calls.
+
+## exhibit-v0.7.1-blind
+
+107 backend tests passed, including 12 opening prompt checks, atomic starts and evidence limits. Three offline evaluation tests passed. The restarted API retained INC-20261213-BDFEBB and the desktop and mobile browser checks opened all seven exhibits, audit and exports. No new Gemini calls or paid trials. See LOCAL_DEMO.md for the blind CLI.

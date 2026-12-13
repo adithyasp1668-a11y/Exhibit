@@ -1,0 +1,210 @@
+{
+  "revision": "9f0eff5",
+  "run": "20261212-164455",
+  "rows": [
+    {
+      "id": "S01",
+      "name": "Product catalog latency",
+      "expected": "productcatalogservice:latency",
+      "digest": "305588908381f0347513b15789f688bf19a04000d98e08e1858f66c21b3d5aae",
+      "tools": 12,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "productcatalogservice:latency > adservice:latency > emailservice:bad_config"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "productcatalogservice:latency"
+      }
+    },
+    {
+      "id": "S02",
+      "name": "Currency service delay",
+      "expected": "currencyservice:latency",
+      "digest": "68ca003ed770c33e616f65747ea27342e1ff909e869dc132fc7ac1fc5ba1e70e",
+      "tools": 12,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "currencyservice:latency > checkoutservice:downstream_cascade > shippingservice:pod_crash"
+      },
+      "rule": {
+        "top1": false,
+        "top3": true,
+        "ranked": "checkoutservice:latency > currencyservice:latency"
+      }
+    },
+    {
+      "id": "S03",
+      "name": "Recommendation delay",
+      "expected": "recommendationservice:latency",
+      "digest": "ab37458c3887e0aaa69d7872f1aabbb6f3073979923eb205a4a389037fe4a879",
+      "tools": 12,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "recommendationservice:latency > adservice:bad_config > shippingservice:pod_crash"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "recommendationservice:latency > frontend:latency"
+      }
+    },
+    {
+      "id": "S04",
+      "name": "Cart pod crash loop",
+      "expected": "cartservice:pod_crash",
+      "digest": "06d66dfb0486cdf3bcf5190fd17437ab1de478aa04152f9d0530387f2fa4572e",
+      "tools": 11,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "cartservice:pod_crash > frontend:bad_config > cartservice:oom"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "cartservice:pod_crash"
+      }
+    },
+    {
+      "id": "S05",
+      "name": "Payment pod crash loop",
+      "expected": "paymentservice:pod_crash",
+      "digest": "2e238c89e2304111b50167f5d31f3ffb2d3faf649f1881c5646eea287cc36f1f",
+      "tools": 9,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "paymentservice:pod_crash > checkoutservice:downstream_cascade"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "paymentservice:pod_crash"
+      }
+    },
+    {
+      "id": "S06",
+      "name": "Shipping pod crash loop",
+      "expected": "shippingservice:pod_crash",
+      "digest": "5c11c0002e16f2a9b23ad2b2ca6549f413f7a32a78b373c0c742030186d93a81",
+      "tools": 9,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "shippingservice:pod_crash > paymentservice:bad_config"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "shippingservice:pod_crash"
+      }
+    },
+    {
+      "id": "S07",
+      "name": "Recommendation out of memory",
+      "expected": "recommendationservice:oom",
+      "digest": "af2c06d195408e4143116b480bbbac4d19466aad2bca866d2cca51961f01372b",
+      "tools": 7,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "recommendationservice:oom > recommendationservice:pod_crash > recommendationservice:cpu_saturation"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "recommendationservice:oom"
+      }
+    },
+    {
+      "id": "S08",
+      "name": "Ad service out of memory",
+      "expected": "adservice:oom",
+      "digest": "eba92300f6873d3b443f3d23c3bf911626b70ca0ad8804438e1fc9de84ab1d44",
+      "tools": 8,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "adservice:oom > adservice:bad_config > adservice:cpu_saturation"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "adservice:oom > adservice:pod_crash"
+      }
+    },
+    {
+      "id": "S09",
+      "name": "Currency service out of memory",
+      "expected": "currencyservice:oom",
+      "digest": "f9a58db81addd8edeca693723662491dacbd0dfb736b68e62ec439b14bf8865e",
+      "tools": 10,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "currencyservice:oom > checkoutservice:bad_config > frontend:downstream_cascade"
+      },
+      "rule": {
+        "top1": true,
+        "top3": true,
+        "ranked": "currencyservice:oom > currencyservice:pod_crash"
+      }
+    },
+    {
+      "id": "S10",
+      "name": "Checkout has the wrong payment port",
+      "expected": "checkoutservice:bad_config",
+      "digest": "c66125f645e1eb89c53c615e6ffcb59625a17246ee95d1710ce8ecf3c5d0bb46",
+      "tools": 8,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "checkoutservice:bad_config > paymentservice:downstream_cascade"
+      },
+      "rule": {
+        "top1": false,
+        "top3": false,
+        "ranked": ""
+      }
+    },
+    {
+      "id": "S11",
+      "name": "Recommendation has the wrong catalog port",
+      "expected": "recommendationservice:bad_config",
+      "digest": "f462a6569fe02b2852d4896137cf1a0c9564da891b5c49d2a8cc580178b410ff",
+      "tools": 8,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "recommendationservice:bad_config > productcatalogservice:downstream_cascade"
+      },
+      "rule": {
+        "top1": false,
+        "top3": false,
+        "ranked": ""
+      }
+    },
+    {
+      "id": "S12",
+      "name": "Frontend has the wrong currency port",
+      "expected": "frontend:bad_config",
+      "digest": "9c38017f3453c2e03e1b02339b86c0bb2e92c2c12bacc9ea15fbd6714fea4c7f",
+      "tools": 10,
+      "exhibit": {
+        "top1": true,
+        "top3": true,
+        "ranked": "frontend:bad_config > currencyservice:downstream_cascade"
+      },
+      "rule": {
+        "top1": false,
+        "top3": false,
+        "ranked": ""
+      }
+    }
+  ]
+}

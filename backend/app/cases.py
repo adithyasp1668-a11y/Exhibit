@@ -164,21 +164,20 @@ class CaseService:
         return len(stuck)
 
     def start_investigation(self, incident_id: str) -> Incident:
-        inc = self.get(incident_id)
-        if inc.status == "investigating":
-            raise Conflict("This incident is already being investigated")
-        previous = inc.model_copy(deep=True)
-        inc.adversarial_check = None
-        inc.inconclusive = False
-        inc.status = "investigating"
-        inc.error = None
-        # Clear the old run now, so a client that connects first is not shown its steps.
-        inc.tool_log, inc.causes, inc.unknowns = [], [], []
-        inc.proposed_action = None
-        inc.corrected_cause = None  # it corrected the old diagnosis; the review entry keeps it
-        inc.metrics = None
-        if not self.store.try_start(inc, previous):
-            raise Conflict("Case changed while starting investigation. Refresh the case.")
+        with self.store.investigation_start(incident_id) as inc:
+            if inc is None:
+                raise NotFound(f"Incident {incident_id} not found")
+            if inc.status == "investigating":
+                raise Conflict("This incident is already being investigated")
+            inc.status = "investigating"
+            inc.error = None
+            inc.tool_log, inc.causes, inc.unknowns = [], [], []
+            inc.proposed_action = None
+            inc.corrected_cause = None
+            inc.adversarial_check = None
+            inc.inconclusive = False
+            inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
+            inc.metrics = None
         return inc
 
     # -- human review -----------------------------------------------------
@@ -287,6 +286,20 @@ class CaseService:
         self.store.update_incident(inc)
         self.store.append_audit(incident_id, "action_approved", {"actor": actor, "action": inc.proposed_action.model_dump()})
         return inc.proposed_action
+
+    def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        from .recovery import observe
+        inc, action = self._action(incident_id, action_id)
+        base = simulator_url()
+        if not base or inc.data_source != "simulated" or action.status != "approved" or not action.executed_at:
+            raise Conflict("An executed simulator action is required.")
+        try:
+            check = observe(base, inc, datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now()))
+        except ValueError as exc:
+            raise Conflict(str(exc)) from exc
+        if not self.store.save_recovery(inc, actor, check):
+            raise Conflict("The action changed. Reload before checking again.")
+        return action.model_copy(update={"recovery": check})
 
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
         inc, action = self._action(incident_id, action_id)
