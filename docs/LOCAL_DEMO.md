@@ -109,7 +109,7 @@ CustomWorks was inspected read-only via its repository listing and backend depen
 
 ## Offline rehearsal with fictional data on macOS
 
-From the Exhibit root, start `bash demo/api.sh` and `bash demo/web.sh` in separate terminals using the installed backend virtual environment and frontend dependencies. Open http://127.0.0.1:3101/incidents. Each API start creates a separate ignored SQLite database. The lab uses loopback ports 19900 and 18001. Stop each terminal with Ctrl+C.
+From the Exhibit root, run `bash demo.sh` in one terminal using the installed backend virtual environment and frontend dependencies. Open http://127.0.0.1:3101/incidents. Each API start creates a separate ignored SQLite database. The lab uses loopback ports 19900 and 18001. Press Ctrl+C in the launcher terminal to stop all three services.
 
 Select Simulated cluster and enter the public dummy reviewer token `demo-reviewer-0001` for Asha Demo. Keep this rehearsal on loopback. Inspect the saved catalogue slowdown or open the new checkout case and select Start investigation. Check the rollout and refused port before reviewing. Use Fault Lab to reveal or clear the active case. Only one exercise is active, so review the saved case without rerunning it against the checkout exercise.
 

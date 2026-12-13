@@ -11,12 +11,23 @@ export PROMETHEUS_URL="$EXHIBIT_SIMULATOR_URL" LOKI_URL="$EXHIBIT_SIMULATOR_URL"
 export ALERT_WEBHOOK_URL=http://127.0.0.1:18001/api/alerts/alertmanager K8S_NAMESPACE=default
 export PYTHONPATH="$PWD/backend:$PWD/demo"
 python=backend/.venv/bin/python
+if [[ ! -x "$python" ]]; then python=demo/.local/venv/bin/python; fi
 "$python" -m uvicorn simulator.app:app --host 127.0.0.1 --port 19900 --no-access-log &
 sim=$!
-trap 'kill "$sim" ${api:-} 2>/dev/null || true' EXIT
+trap 'kill "$sim" ${api:-} 2>/dev/null || true; wait || true' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 "$python" -m uvicorn offline:app --host 127.0.0.1 --port 18001 --no-access-log &
 api=$!
-sleep 2
+for attempt in {1..60}; do
+  kill -0 "$sim"
+  kill -0 "$api"
+  if curl -fsS --max-time 1 "$EXHIBIT_SIMULATOR_URL/health" >/dev/null 2>&1 &&
+     curl -fsS --max-time 1 http://127.0.0.1:18001/api/config >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
 kill -0 "$sim"
 kill -0 "$api"
 "$python" demo/seed.py
