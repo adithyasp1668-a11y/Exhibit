@@ -297,6 +297,7 @@ export const SEED_INCIDENTS = [
       {
         step: 1,
         tool: "get_service_graph",
+        edges: ["productcatalogservice", "currencyservice", "recommendationservice"].map(callee => ({ caller: "frontend", callee })),
         args: {},
         duration_ms: 140,
         summary: "Mapped 11 Online Boutique services; frontend calls productcatalogservice, currencyservice, recommendationservice.",
@@ -307,6 +308,7 @@ export const SEED_INCIDENTS = [
         tool: "get_traces",
         args: { service: "frontend", start: "13:48", end: "14:08", limit: 10 },
         duration_ms: 310,
+        edges: ["productcatalogservice", "currencyservice", "recommendationservice"].map(callee => ({ caller: "frontend", callee })),
         summary: "Critical path shows 844ms (94.6%) spent inside productcatalogservice/GetProduct.",
         exhibits: ["TRACE-2"],
       },

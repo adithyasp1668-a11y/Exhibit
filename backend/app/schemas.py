@@ -102,6 +102,11 @@ class ReviewEntry(BaseModel):
     timestamp: str
 
 
+class ServiceEdge(BaseModel):
+    caller: str
+    callee: str
+
+
 class ToolLogEntry(BaseModel):
     """One step of the investigation: a tool call, another attempt, a request retry or a model fallback."""
 
@@ -116,6 +121,7 @@ class ToolLogEntry(BaseModel):
     attempt: Optional[int] = None
     max_attempts: Optional[int] = None
     retry_delay_s: Optional[float] = None
+    edges: List[ServiceEdge] = Field(default_factory=list)
 
     def stream_event(self) -> Dict[str, Any]:
         event_type = self.kind if self.kind in ("attempt", "retry") else "tool_call"

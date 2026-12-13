@@ -29,7 +29,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 3.5 · New alert creation and validation.
 - [x] 3.6 · Keyboard shortcuts and interaction polish.
 - [x] 4.1 · Stream tool activity, attempts, retries and timing.
-- [ ] 4.2 · Dynamic service dependency topology.
+- [x] 4.2 · Dynamic service dependency topology.
 - [ ] 4.3 · Ranked root causes and supporting evidence.
 - [ ] 4.4 · Confidence, uncertainty and alternative explanations.
 - [ ] 4.5 · Interactive incident timeline.

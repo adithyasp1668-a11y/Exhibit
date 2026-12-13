@@ -388,7 +388,10 @@ export default function InvestigationPage() {
       </nav>
 
       {!hasDiagnosis && log}
-      <ServiceBlastRadius incident={incident} onSelectExhibit={selectExhibit} />
+      <ServiceBlastRadius key={incident.id} incident={incident} onSelectExhibit={exId => {
+        loadExhibit(exId);
+        setDrawerOpen(true);
+      }} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5 min-w-0">

@@ -110,7 +110,12 @@ export function generateInvestigation(incident, nextId) {
     return ex.id;
   };
   const step = (tool, args, summary, exIds = [], duration_ms = 120 + Math.round(r() * 200)) => {
-    steps.push({ step: steps.length + 1, tool, args, duration_ms, summary, exhibits: exIds });
+    const edges = tool === "get_service_graph"
+      ? (candidates ? candidates.map(callee => ({ caller: svc, callee })) : [{ caller, callee: svc }])
+      : tool === "get_traces"
+        ? exhibits[exIds[0]].spans.slice(1).map(span => ({ caller, callee: span.service }))
+        : [];
+    steps.push({ step: steps.length + 1, tool, args, duration_ms, summary, exhibits: exIds, edges });
   };
 
   step(

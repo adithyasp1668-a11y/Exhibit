@@ -268,7 +268,8 @@ class Evidence:
             exhibits.append(res["exhibit_id"])
 
         summary = str(res.get("summary") or res.get("detail") or "Completed")
-        self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary, exhibits=exhibits))
+        self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary,
+                              exhibits=exhibits, edges=res.get("edges", [])))
 
         # Gemini gets the compact summary, never the full exhibit.
         compact = {"status": status, "exhibit_id": res.get("exhibit_id"), "summary": summary}

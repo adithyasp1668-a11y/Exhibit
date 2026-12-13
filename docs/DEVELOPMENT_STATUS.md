@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 4.1 investigation activity complete. Next is Phase 4.2, dynamic service dependency topology. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 4.2 service dependencies complete. Next is Phase 4.3, ranked root causes and supporting evidence. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -59,6 +59,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.3.5-alerts | Validated manual alerts and opt-in investigation |
 | exhibit-v0.3.6-shortcuts | Workspace keyboard navigation and shortcut guide |
 | exhibit-v0.4.1-activity | Streamed tool results, retry delays and stable evidence labels |
+| exhibit-v0.4.2-topology | Explore callers, dependencies and trace evidence |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
@@ -94,3 +95,5 @@ Phase 3.5 passed build, lint and seven alert and queue tests. Sample browser che
 Phase 3.6 passed build, lint and nine frontend tests. Sample browser checks covered all eight shortcuts, typing, Escape, disabled shortcuts, dialog isolation and the mobile header. Open the keyboard icon or press ? for the guide. Single-key shortcuts can be disabled in this browser.
 
 Phase 4.1 passed 101 backend tests, 11 frontend tests, lint and production build. Browser simulation verified streaming, completion and stable citation labels. Watching time begins at subscription. Final run time comes from case metrics. Retry events use the same live and replay serializer. No new live Gemini request was made.
+
+Phase 4.2 passed 103 backend tests, 14 frontend tests, lint and production build. Sample browser checks covered 041 navigation and evidence, plus 038 missing telemetry on mobile. Each Jaeger result retains up to 40 directed links from either the 24-hour dependency query or explicit cross-service CHILD_OF references. Old logs without structured links remain readable. A call does not prove failure propagation. No live cluster was tested.

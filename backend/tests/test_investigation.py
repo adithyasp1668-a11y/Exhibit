@@ -21,7 +21,7 @@ from app.remediation import parse_command
 from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut
 from app.store import CaseStore
 from app.tools.changes import get_recent_changes
-from app.tools.jaeger import get_service_graph, get_traces
+from app.tools.jaeger import _trace_edges, get_service_graph, get_traces
 from app.tools.k8s import get_k8s_events
 from app.tools.logs import get_logs
 from app.tools.prometheus import canonical_metric, get_metrics
@@ -498,3 +498,27 @@ def test_preflight_picks_the_first_model_that_answers(monkeypatch, capsys):
     monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "backup")
     assert preflight.pick_model() == "backup"
     assert "main: no answer" in capsys.readouterr().err
+
+
+def test_dependencies_are_persisted_and_streamed(lab):
+    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")),
+                     says(text("ok")), diagnosis(["CHG-1"]))
+    entry = next(t for t in lab.cases.get(inc.id).tool_log if t.tool == "get_service_graph")
+    assert entry.edges
+    assert entry.stream_event()["edges"][0] == entry.edges[0].model_dump()
+
+
+def test_trace_edges_require_explicit_cross_service_parent():
+    ref = {"refType": "CHILD_OF", "spanID": "a"}
+    trace = {
+        "traceID": "t",
+        "processes": {"p": {"serviceName": "web"}, "q": {"serviceName": "catalog"}},
+        "spans": [
+            {"spanID": "a", "processID": "p"},
+            {"spanID": "b", "processID": "q", "references": [ref, ref]},
+            {"spanID": "c", "processID": "p", "references": [ref]},
+        ],
+    }
+    assert _trace_edges(trace) == [{"caller": "web", "callee": "catalog"}]
+    trace["spans"][1]["references"] = [dict(ref, traceID="other"), dict(ref, refType="FOLLOWS_FROM")]
+    assert _trace_edges(trace) == []
