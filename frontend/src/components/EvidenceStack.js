@@ -1,4 +1,4 @@
-// A decorative isometric illustration. The sample case below carries the actual values.
+// Static artwork stays server-rendered beneath the interactive trace.
 const wires = [
   "M-10 124 128 193 173 193 242 228",
   "M-10 176 93 227 93 251 204 306",
@@ -71,7 +71,7 @@ export default function EvidenceStack() {
       <g mask="url(#horizon)">
         <path d="M0 0h640v550H0z" fill="url(#engrave)" opacity=".23" />
         {wires.map((d,i) => (
-          <g key={d} stroke={i===6 ? "#ff8998" : "#468cff"}>
+          <g key={d} stroke={i===6 ? "#ff8998" : "#468cff"} opacity=".55">
             <path d={d} strokeWidth="1.4" />
             <path d={d} transform="translate(0 6)" opacity=".35" />
           </g>

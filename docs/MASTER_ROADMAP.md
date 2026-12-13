@@ -17,7 +17,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 1.3 · Responsive components and accessible states.
 - [x] 1.4 · Motion and reduced-motion rules.
 - [x] 2.1 · Landing page navigation, hero, sample case and direct workspace access.
-- [ ] 2.2 · Interactive service network.
+- [x] 2.2 · Interactive service network.
 - [ ] 2.3 · Animated sample investigation.
 - [ ] 2.4 · Evidence inspection and human approval sections.
 - [ ] 2.5 · Interactive benchmarks with sources and limitations.

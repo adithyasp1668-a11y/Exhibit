@@ -1,6 +1,8 @@
 import Link from "next/link";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import EvidenceStack from "@/components/EvidenceStack";
+import ServiceNetwork from "@/components/ServiceNetwork";
+import { SEED_EXHIBITS } from "@/mock/seed";
 import styles from "./landing.module.css";
 
 function Arrow({ external = false }) {
@@ -87,7 +89,11 @@ export default function LandingPage() {
               </Link>
             </div>
           </div>
-          <div className={styles.art} aria-hidden="true"><EvidenceStack /></div>
+          <div className={styles.art}>
+            <ServiceNetwork trace={SEED_EXHIBITS["TRACE-2"]}>
+              <EvidenceStack />
+            </ServiceNetwork>
+          </div>
         </section>
         <SampleCase mock={mock} />
       </main>
