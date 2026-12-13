@@ -11,6 +11,9 @@ This is synthetic telemetry. Exhibit labels every case file made from it as simu
 from __future__ import annotations
 
 import os
+import threading
+import secrets
+from .lab import catalog
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -33,6 +36,8 @@ ALERT_AFTER_S = 90
 
 app = FastAPI(title="Exhibit cluster simulator", docs_url=None, redoc_url=None)
 cluster = Cluster()
+lab_lock = threading.RLock()
+lab_run = None
 
 
 def load_scenarios(folder: Path = SCENARIO_DIR) -> Dict[str, Dict[str, Any]]:
@@ -165,6 +170,8 @@ def alert_for(scenario: Dict[str, Any], started: float) -> Dict[str, Any]:
 
 @app.get("/sim/state")
 def state() -> Dict[str, Any]:
+    if lab_run:
+        return {"scenarios": [], "injected": {"active": True}, "down_sources": []}
     active = bool(cluster.scenario) and any(f.end is None for f in cluster.faults)
     return {
         "scenarios": [{"id": s["id"], "name": s["name"], "fault_type": s["fault_type"]} for s in load_scenarios().values()],
@@ -177,6 +184,13 @@ def state() -> Dict[str, Any]:
 
 @app.post("/sim/inject")
 def inject(body: Inject) -> Dict[str, Any]:
+    with lab_lock:
+        if lab_run:
+            raise HTTPException(409, "Clear the active lab first")
+        return _inject(body)
+
+
+def _inject(body: Inject) -> Dict[str, Any]:
     scenario = load_scenarios().get(body.scenario_id)
     if not scenario:
         raise HTTPException(status_code=404, detail=f"No scenario {body.scenario_id}")
@@ -197,8 +211,11 @@ def inject(body: Inject) -> Dict[str, Any]:
 @app.post("/sim/clear")
 def clear() -> Dict[str, Any]:
     """End the current fault. Its history stays visible, as it would in a real cluster."""
-    cluster.end_faults()
-    return state()
+    with lab_lock:
+        if lab_run:
+            raise HTTPException(409, "Clear the active lab in Exhibit")
+        cluster.end_faults()
+        return state()
 
 
 @app.post("/sim/outage")
@@ -216,3 +233,45 @@ def kubectl(body: Kubectl) -> Dict[str, Any]:
 @app.get("/health")
 def health() -> Dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/lab")
+def lab_state():
+    with lab_lock:
+        return {"run": lab_run, "options": {k: s["name"] for k, s in catalog(load_scenarios()).items()}}
+
+
+@app.post("/lab/start/{choice}")
+def lab_start(choice: str):
+    global lab_run
+    with lab_lock:
+        if lab_run or cluster.down_sources or any(f.end is None for f in cluster.faults):
+            raise HTTPException(409, "Simulator busy or degraded")
+        options = catalog(load_scenarios())
+        key = secrets.choice(list(options)) if choice == "blind" else choice
+        if key not in options:
+            raise HTTPException(404, "Unknown exercise")
+        case = options[key]
+        fault = cluster.inject(case["simulate"], FAULT_AGE_S)
+        cluster.scenario = case
+        if key == "V03":
+            cluster.faults = []
+        if key == "V05":
+            cluster.down_sources = ["jaeger"]
+        alert = alert_for(case, fault.start)
+        lab_run = secrets.token_hex(16)
+        alert["fingerprint"] = lab_run
+        # Only the starting backend receives the key. No answer lookup via public state.
+        return {"run": lab_run, "alert": alert, "truth": {"name": case["name"], **case["ground_truth"]}}
+
+
+@app.post("/lab/clear/{run}")
+def lab_clear(run: str):
+    global lab_run
+    with lab_lock:
+        if not lab_run or run != lab_run:
+            raise HTTPException(409, "Exercise changed")
+        cluster.reset()
+        cluster.down_sources = []
+        lab_run = None
+        return {"cleared": True}

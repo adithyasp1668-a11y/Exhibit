@@ -160,7 +160,7 @@ def run_exhibit(cases: Any, orchestrator: Any, alert: Dict[str, Any], truth: Dic
     claims = [cl for c in done.causes for cl in c.claims]
     m = done.metrics
     return {
-        **score([c.model_dump() for c in done.causes], truth),
+        **score([] if done.inconclusive else [c.model_dump() for c in done.causes], truth),
         "time_s": m.time_to_diagnosis_s, "tokens": m.tokens_total, "cost_usd": m.cost_usd, "claims": len(claims),
         "supported_claims": sum(cl.status == "supported" for cl in claims), "tool_calls": m.tool_calls, "retries": m.retries,
         "attempts": m.attempts, "api_requests": m.api_requests, "actions_refused": int(bool(done.proposed_action and done.proposed_action.rejected_reason)),

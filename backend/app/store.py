@@ -39,6 +39,10 @@ class CaseStore:
                     created_at TEXT NOT NULL,
                     data TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS lab_answers (
+                    incident_id TEXT PRIMARY KEY,
+                    truth TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS exhibits (
                     id TEXT PRIMARY KEY,
                     incident_id TEXT NOT NULL,
@@ -111,6 +115,18 @@ class CaseStore:
             return None
         return Incident.model_validate_json(row["data"])
 
+    def try_start(self, incident: Incident, previous: Incident) -> bool:
+        """Commit one start and its audit event against the snapshot read by this caller."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT data FROM incidents WHERE id=?", (incident.id,)).fetchone()
+            if not row or Incident.model_validate_json(row["data"]) != previous:
+                return False
+            conn.execute("UPDATE incidents SET data=? WHERE id=?", (incident.model_dump_json(), incident.id))
+            conn.execute("INSERT INTO audit_log (incident_id,event_type,payload,created_at) VALUES (?,?,?,?)",
+                         (incident.id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()))
+            return True
+
     def update_incident(self, incident: Incident) -> Incident:
         with self._connect() as conn:
             conn.execute(
@@ -118,6 +134,16 @@ class CaseStore:
                 (incident.model_dump_json(), incident.id),
             )
         return incident
+
+    def save_lab_answer(self, incident_id: str, truth: Dict[str, str]) -> None:
+        # Isolated from case exports, tool logs, reviewer history and model input.
+        with self._connect() as conn:
+            conn.execute("INSERT INTO lab_answers VALUES (?, ?)", (incident_id, json.dumps(truth)))
+
+    def lab_answer(self, incident_id: str) -> Optional[Dict[str, str]]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT truth FROM lab_answers WHERE incident_id=?", (incident_id,)).fetchone()
+        return json.loads(row["truth"]) if row else None
 
     def next_exhibit_id(self, prefix: str) -> str:
         """The next unused ID such as MET-17. Numbers run across all incidents, so an ID names one exhibit only."""

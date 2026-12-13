@@ -18,6 +18,8 @@ from .gemini_client import GeminiClient, GeminiUnavailable, configured_models
 from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
 from .schemas import AlertIn, AlertmanagerWebhook, AskIn, AskOut, BlockIn, Incident, ProposedAction, ReviewIn
 from .store import CaseStore
+from .lab import lab_router
+from .proof_linker import evidence_gap
 from .tools.redact import redact_text
 
 load_dotenv()
@@ -42,6 +44,8 @@ app.add_middleware(
 store = CaseStore()
 cases = CaseService(store)
 cases.recover_interrupted()
+if simulator_url():
+    app.include_router(lab_router(cases))
 orchestrator = InvestigationOrchestrator(store)
 
 
@@ -63,6 +67,36 @@ def get_config() -> Dict[str, Any]:
         "models": configured_models(),
         "reviewers_configured": bool(load_reviewers()),
     }
+
+
+@app.get("/api/health/{service}")
+def service_health(service: str):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timedelta, timezone
+    from .tools.prometheus import METRICS, get_metrics
+    from .schemas import is_valid_service_name
+
+    if not is_valid_service_name(service):
+        raise HTTPException(422, "Invalid service")
+    now = datetime.now(timezone.utc)
+    start = (now - timedelta(minutes=5)).isoformat()
+
+    def sample(metric):
+        try:
+            result = get_metrics(service, metric, start, now.isoformat(), "snapshot")
+            data = result.get("exhibit")
+            if not data:
+                return {"status": "empty" if result["status"] == "ok" else "unavailable"}
+            if datetime.fromisoformat(data["sampled_at"]) < now - timedelta(seconds=90):
+                return {"status": "stale"}
+            return {"status": "ok", "value": data["series"][-1]["value"], "unit": data["unit"]}
+        except (ValueError, TypeError, KeyError, IndexError):
+            return {"status": "unavailable"}
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        metrics = dict(zip(METRICS, pool.map(sample, METRICS)))
+    return {"service": service, "time": now.isoformat(), "metrics": metrics,
+            "source": "Simulator" if simulator_url() else "Prometheus"}
 
 
 @app.get("/api/me")
@@ -235,7 +269,9 @@ def ask_about_incident(incident_id: str, payload: AskIn) -> AskOut:
         )
         out = AskOut.model_validate_json(resp.text or "{}")
         verified = [ex for ex in out.cited_exhibits if ex in known_ids]
-        return AskOut(answer=out.answer, cited_exhibits=verified)
+        if evidence_gap(out.answer, verified, inc.tool_log):
+            return AskOut(answer="", cited_exhibits=verified)
+        return AskOut(answer=redact_text(out.answer), cited_exhibits=verified)
     except GeminiUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except Exception as exc:

@@ -36,7 +36,7 @@ def compare(case, truth):
     guesses = rank(rows)
     digest = hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest()
     return {"case":case["id"], "source":case["data_source"], "evidence_sha256":digest,
-            "tool_rows":len(rows), "exhibit":score(case["causes"],truth),
+            "tool_rows":len(rows), "exhibit":score([] if case.get("inconclusive") else case["causes"],truth),
             "first_metric_anomaly":score(guesses,truth), "abstained":not guesses}
 
 

@@ -201,6 +201,7 @@ class Incident(BaseModel):
     data_source: Literal["cluster", "simulated"] = "cluster"
     runbook_used: Optional[str] = None
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
+    inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
     error: Optional[str] = None
 
@@ -230,7 +231,15 @@ class GeminiCauseOut(BaseModel):
     service: str
     cause_type: CauseType
     summary: str
-    confidence: float
+    confidence: float = Field(ge=0, le=1)
+
+    @field_validator("service")
+    @classmethod
+    def validate_model_service(cls, value: str) -> str:
+        if not is_valid_service_name(value):
+            raise ValueError("Invalid service in diagnosis")
+        return value
+
     claims: List[GeminiClaimOut] = Field(default_factory=list)
 
 

@@ -167,6 +167,9 @@ class CaseService:
         inc = self.get(incident_id)
         if inc.status == "investigating":
             raise Conflict("This incident is already being investigated")
+        previous = inc.model_copy(deep=True)
+        inc.adversarial_check = None
+        inc.inconclusive = False
         inc.status = "investigating"
         inc.error = None
         # Clear the old run now, so a client that connects first is not shown its steps.
@@ -174,8 +177,8 @@ class CaseService:
         inc.proposed_action = None
         inc.corrected_cause = None  # it corrected the old diagnosis; the review entry keeps it
         inc.metrics = None
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "investigation_started", {})
+        if not self.store.try_start(inc, previous):
+            raise Conflict("Case changed while starting investigation. Refresh the case.")
         return inc
 
     # -- human review -----------------------------------------------------

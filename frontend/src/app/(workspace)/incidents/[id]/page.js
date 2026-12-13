@@ -421,6 +421,7 @@ function CasePage({ id }) {
       </nav>
 
       {!hasDiagnosis && log}
+      {incident.inconclusive && <Notice>Inconclusive investigation · These are tentative explanations. No action was proposed. Check missing or conflicting evidence before reviewing.</Notice>}
       <ServiceBlastRadius key={incident.id} incident={incident} onSelectExhibit={exId => {
         loadExhibit(exId);
         setDrawerOpen(true);

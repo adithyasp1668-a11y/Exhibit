@@ -17,7 +17,10 @@ export function checkAnswer(response, sources) {
   if (!answer || !cited.length || invalid) {
     return { answer: "", cited, warning: "Answer withheld. The response lacks matching citations from this investigation." };
   }
-  // A vocabulary check can flag a weak match. It cannot establish causation or detect negation.
+  // Treat negative assertions conservatively until a reviewer checks the source.
+  if (/\b(?:never|not|no|without|unrelated|ruled out)\b|n['’]t\b/i.test(answer)) {
+    return { answer: "", cited, warning: "Negative claim withheld. Inspect the cited evidence to check what can be ruled out." };
+  }
   const words = answer.replace(reference, "").toLowerCase().match(/[a-z0-9_.]+/g) ?? [];
   const weak = cited.filter(id => {
     const step = sources.get(id);
@@ -28,8 +31,8 @@ export function checkAnswer(response, sources) {
     .map(value => value.replace(/\s/g, "").toLowerCase());
   const recorded = new Set(measurements(cited.map(id => sources.get(id).summary).join(" ")));
   const missing = measurements(answer).filter(value => !recorded.has(value));
-  if (missing.length) return { answer, cited, warning: "Measurements absent from cited summaries · " + [...new Set(missing)].join(", ") };
-  return { answer, cited, warning: weak.length ? "No clear term match in " + weak.join(", ") + ". Inspect the source before relying on this answer." : "" };
+  if (missing.length) return { answer: "", cited, warning: "Measurements absent from cited summaries · " + [...new Set(missing)].join(", ") };
+  return { answer: weak.length ? "" : answer, cited, warning: weak.length ? "No clear term match in " + weak.join(", ") + ". Inspect the source before relying on this answer." : "" };
 }
 
 export function evidenceIssue(item, id) {

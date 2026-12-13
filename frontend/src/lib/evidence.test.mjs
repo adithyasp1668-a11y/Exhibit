@@ -26,10 +26,12 @@ test("a real ID can cite unrelated content", () => {
   assert.equal(result.warning, "");
 });
 
-test("term overlap alone cannot detect reversed meaning", () => {
+test("withhold reversed meaning and unsupported claims", () => {
   const result = ask("checkout latency never reached 950ms");
-  assert.equal(result.warning, "");
-  assert.equal(result.verified, undefined);
+  assert.match(result.warning, /withheld/);
+  assert.equal(result.answer, "");
+  assert.equal(ask("Redis evicted keys").answer, "");
+  assert.equal(ask("checkout hit 800ms").answer, "");
 });
 
 test("evidence records reject mismatches, missing payloads and malformed samples", () => {

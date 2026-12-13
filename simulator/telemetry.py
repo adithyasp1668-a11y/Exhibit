@@ -20,7 +20,11 @@ def prometheus_range(c: Cluster, query: str, start: float, end: float, step: flo
     if service not in SERVICES:
         return []
     if "duration_milliseconds_bucket" in query:
-        read = lambda t: c.latency_ms(service, t)
+        if (c.scenario or {}).get("id") == "V04" and service == "productcatalogservice":
+            # A stale, healthy-looking metric disagrees with the actual slow trace.
+            read = lambda t: SERVICES[service].latency_ms
+        else:
+            read = lambda t: c.latency_ms(service, t)
     elif "STATUS_CODE_ERROR" in query:
         read = lambda t: c.error_share(service, t) * 100
     elif "calls_total" in query:
