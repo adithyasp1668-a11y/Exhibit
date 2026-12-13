@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 0.2 Windows setup. Next is 0.3, frontend build and sample-mode screen review.
+2026-12-13 · Phase 0.3 production build and [sample UI audit](baseline/README.md) passed. Next is 0.4, backend tests and simulator API verification.
 
 The [CODE RED FAQ](https://www.codered26.xyz/) permits development of the selected track from Round 1 onward and excludes pre-existing projects. Retain team history to establish project origin.
 
@@ -29,6 +29,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.0.0-baseline | Original main at 816733a |
 | exhibit-v0.0.1-planning | Phase 0.1 tracking documents |
 | exhibit-v0.0.2-environment | Windows setup instructions and verification notes |
+| exhibit-v0.0.3-ui-baseline | Sample screenshots and redesign checks |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
