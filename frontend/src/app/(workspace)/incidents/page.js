@@ -11,7 +11,9 @@ import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
 import { useBackend } from "@/lib/backend";
 import { ALERT_PRESETS, BOUTIQUE_SERVICES } from "@/lib/constants";
-import { matchesQueue, needsAttention, pendingAction, priority } from "@/lib/queues.mjs";
+import InvestigationHistory from "@/components/InvestigationHistory";
+import { defaults, useInboxFilters } from "@/components/InboxProvider";
+import { matchesFilters, matchesQueue, needsAttention, pendingAction, priority } from "@/lib/queues.mjs";
 import { fmtClock, fmtDateTime, timeAgo } from "@/lib/format";
 
 const STATUS_FILTERS = ["all", "new", "investigating", "diagnosed", "confirmed", "rejected", "failed"];
@@ -178,8 +180,12 @@ function Inbox() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [demoError, setDemoError] = useState(null);
-  const [filter, setFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const [filters, update] = useInboxFilters();
+  const { queue: filter, query, from, to, service, severity, history } = filters;
+  const invalidRange = from && to && from > to;
+  const active = [service, severity, from, to].filter(Boolean).length;
+  const [expanded, setExpanded] = useState(Boolean(active));
+  const clear = () => update({ ...defaults, history });
   const showForm = useSearchParams().get("new") === "1";
   const setShowForm = (open) => router.replace(open ? "/incidents?new=1" : "/incidents", { scroll: false });
   const [showGuide, setShowGuide] = useState(false);
@@ -213,38 +219,32 @@ function Inbox() {
     return () => clearInterval(t);
   }, [anyRunning, load]);
 
-  const counts = useMemo(() => {
-    const c = { all: incidents.length };
-    [...STATUS_FILTERS.slice(1), "critical", "decisions"].forEach(key => {
-      c[key] = incidents.filter(incident => matchesQueue(incident, key)).length;
-    });
-    return c;
-  }, [incidents]);
+  const scope = useMemo(() => incidents.filter(inc =>
+    matchesFilters(inc, { queue: "all", query, from, to, service, severity })
+  ), [incidents, query, from, to, service, severity]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return incidents.filter(
-      (inc) =>
-        matchesQueue(inc, filter) &&
-        (!q ||
-          [inc.id, inc.alert_name, inc.service, inc.summary, inc.causes?.[0]?.service]
-            .filter(Boolean)
-            .some((v) => v.toLowerCase().includes(q)))
-    ).sort((a, b) => priority(a) - priority(b));
-  }, [incidents, filter, query]);
+  const counts = useMemo(() => {
+    const c = { all: scope.length };
+    for (const key of [...STATUS_FILTERS.slice(1), "critical", "decisions"]) {
+      c[key] = scope.filter(inc => matchesQueue(inc, key)).length;
+    }
+    return c;
+  }, [scope]);
+
+  const filtered = useMemo(() => scope.filter(inc => matchesQueue(inc, filter))
+    .sort((a, b) => priority(a) - priority(b)), [scope, filter]);
 
   const services = useMemo(() => {
     const totals = new Map();
-    for (const inc of incidents.filter(needsAttention)) {
+    for (const inc of scope.filter(needsAttention)) {
       totals.set(inc.service, (totals.get(inc.service) || 0) + 1);
     }
     return [...totals].sort((a, b) => b[1] - a[1]);
-  }, [incidents]);
+  }, [scope]);
   const canSimulate = IS_MOCK_MODE || config?.data_source === "simulated";
 
   const handleReset = async () => {
-    setFilter("all");
-    setQuery("");
+    clear();
     resetMockData();
     setLoading(true);
     await load();
@@ -360,7 +360,7 @@ function Inbox() {
         </section>
       )}
 
-      {updated && !loading && (
+      {updated && !loading && !invalidRange && (
         <section aria-label="Incident overview" className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
             {[
@@ -370,7 +370,7 @@ function Inbox() {
               ["decisions", "Decisions", "Review or action", "text-review"],
             ].map(([key, label, hint, color]) => (
               <button key={key} aria-pressed={filter === key}
-                onClick={() => { setQuery(""); setFilter(filter === key ? "all" : key); }}
+                onClick={() => { update({ queue: filter === key ? "all" : key }); }}
                 className="ex-panel min-w-0 rounded-xl p-3 sm:p-4 text-left transition-colors hover:border-strong aria-pressed:border-accent aria-pressed:bg-accent/10">
                 <span className="flex items-center justify-between gap-1 text-xs sm:text-sm font-medium">
                   {label}<span aria-hidden="true" className={color}>↗</span>
@@ -415,8 +415,40 @@ function Inbox() {
       )}
 
       <ErrorNotice error={error} onRetry={load} />
+      <div className="space-y-3">
+        <div className="flex items-center flex-wrap gap-2">
+          {["Inbox", "History"].map((name, i) => (
+            <button key={name} aria-pressed={history === Boolean(i)} onClick={() => update({ history: Boolean(i) })}
+              className="ex-btn min-h-10 px-3 text-sm rounded-lg aria-pressed:bg-accent/15 aria-pressed:text-ice aria-pressed:border-accent">{name}</button>
+          ))}
+          <button className="ex-btn min-h-10 rounded-lg px-3 text-sm" aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}>Filters{active ? " · " + active : ""}</button>
+          {(active > 0 || query || filter !== "all") && <button onClick={clear} className="text-ice text-sm py-2">Clear all</button>}
+          {updated && !invalidRange && <span role="status" className="ml-auto text-xs text-muted">{filtered.length} of {incidents.length} cases</span>}
+        </div>
+        {expanded && (
+          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 ex-panel p-3 rounded-xl">
+            {[["service", "Alert service"], ["severity", "Severity"]].map(([key, label]) => (
+              <label key={key} className="text-xs text-muted min-w-0">{label}
+                <select value={filters[key]} onChange={e => update({ [key]: e.target.value })}
+                  className="ex-well block mt-1 w-full min-h-10 rounded-lg px-2 text-sm text-foreground">
+                  <option value="">Any</option>
+                  {[...new Set([...incidents.map(inc => inc[key]), filters[key]].filter(Boolean))].sort().map(value =>
+                    <option key={value} value={value}>{value}</option>)}
+                </select>
+              </label>
+            ))}
+            {[["from", "Fired from (UTC)"], ["to", "Through (UTC)"]].map(([key, label]) => (
+              <label key={key} className="text-xs text-muted min-w-0">{label}
+                <input type="date" value={filters[key]} onChange={e => update({ [key]: e.target.value })}
+                  className="ex-well block mt-1 w-full min-h-10 rounded-lg px-2 text-sm text-foreground [color-scheme:dark]" />
+              </label>
+            ))}
+          </div>
+        )}
+        {invalidRange && <p role="alert" className="text-critical text-sm">Choose an end date on or after the start date.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Incident queue" value={filter} onChange={event => setFilter(event.target.value)}
+        <select aria-label="Incident queue" value={filter} onChange={event => update({ queue: event.target.value })}
           className="ex-well min-h-10 max-w-full rounded-lg px-3 text-sm text-foreground">
           {[...STATUS_FILTERS, "critical", "decisions"].map(key => (
             <option key={key} value={key}>
@@ -433,8 +465,8 @@ function Inbox() {
             id="inbox-search"
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Service, alert or ID"
+            onChange={(e) => update({ query: e.target.value })}
+            placeholder="Search cases, causes or reviewers"
             className="flex-1 min-w-0 w-full"
           />
           {IS_MOCK_MODE && (
@@ -445,7 +477,8 @@ function Inbox() {
         </div>
       </div>
 
-      {loading ? (
+      </div>
+      {invalidRange ? null : loading ? (
         <LoadingPanel>Loading incidents…</LoadingPanel>
       ) : error && !incidents.length ? null : filtered.length === 0 ? (
         <EmptyState
@@ -456,8 +489,7 @@ function Inbox() {
             <button
               type="button"
               onClick={() => {
-                setFilter("all");
-                setQuery("");
+                clear();
               }}
               className="ex-btn px-3 py-1.5 rounded-md text-xs"
             >
@@ -469,6 +501,8 @@ function Inbox() {
             </button>
           )}
         </EmptyState>
+      ) : history ? (
+        <InvestigationHistory incidents={filtered} />
       ) : (
         <ul className="space-y-3 [overflow-wrap:anywhere]">
           {filtered.map((inc) => {
