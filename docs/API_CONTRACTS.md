@@ -1,6 +1,6 @@
 # Exhibit API guide
 
-Use NEXT_PUBLIC_MOCK=0 and NEXT_PUBLIC_API_URL pointing at FastAPI. Restart the frontend after changing these settings and rebuild production bundles. Sample mode bypasses the API. See /openapi.json for request schemas. Below, CASE means /api/incidents/{incident_id}.
+Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changing this setting and rebuild production bundles. See /openapi.json for request schemas. Below, CASE means /api/incidents/{incident_id}.
 
 | Method and path | Frontend contract |
 |---|---|
@@ -16,11 +16,8 @@ Use NEXT_PUBLIC_MOCK=0 and NEXT_PUBLIC_API_URL pointing at FastAPI. Restart the 
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
-| GET /api/sim/state | Simulator only. Lists scenarios, injected fault and down_sources. |
-| POST /api/sim/inject | Send scenario_id. Returns alert, incidents (IDs) and state. If webhook delivery fails, the fault may remain active. Check state before retrying. |
-| POST /api/sim/clear, POST /api/sim/outage | Clear ends faults but retains history. Outage requires source and boolean down. Restore disabled sources separately. |
 
-Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation, 502 simulator failures and 503 unavailable dependencies. Show the returned detail without exposing credentials.
+Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
 
 ## Verified locally
 

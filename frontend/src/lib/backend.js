@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { getConfig, IS_MOCK_MODE, whoAmI } from "@/api";
+import { getConfig, whoAmI } from "@/api";
 import { getReviewerToken, onReviewerChange, setReviewer } from "./reviewer";
 
 // What the backend is connected to, shared by the navbar and pages.
@@ -21,7 +21,7 @@ async function refresh() {
     const config = await getConfig();
     if (id !== sequence) return;
     next = { status: "online", config };
-    const token = !IS_MOCK_MODE && getReviewerToken();
+    const token = getReviewerToken();
     if (token && config.reviewers_configured) {
       try {
         const { reviewer } = await whoAmI(token);

@@ -1,4 +1,4 @@
-.PHONY: help setup demo demo-offline demo-reset test eval ui up down faults
+.PHONY: help setup test eval ui up down faults
 
 PY := backend/.venv/bin/python
 CHAOS := $(wildcard faults/chaos/*.yaml)
@@ -10,15 +10,6 @@ setup:           ## Install backend and frontend dependencies
 	test -d backend/.venv || python3 -m venv backend/.venv
 	$(PY) -m pip install -r backend/requirements.txt
 	npm --prefix frontend install
-
-demo:            ## Full demo on this machine: real Gemini, simulated cluster, no Docker
-	./demo.sh
-
-demo-offline:    ## UI only, on built-in sample data (no backend, no Gemini, no network)
-	NEXT_PUBLIC_MOCK=1 npm --prefix frontend run dev
-
-demo-reset:      ## Delete the demo's incidents (stop the demo first)
-	rm -f backend/demo.db backend/demo.db-shm backend/demo.db-wal
 
 test:            ## Backend tests and frontend lint
 	cd backend && .venv/bin/pytest -q

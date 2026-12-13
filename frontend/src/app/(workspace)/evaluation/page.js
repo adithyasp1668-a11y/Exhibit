@@ -5,7 +5,7 @@ import { LoadingPanel } from "@/components/Controls";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLatestEvaluation } from "@/api";
 import { ComparisonBar } from "@/components/charts";
-import { ErrorNotice, Notice, PanelHeading, SampleDataNotice } from "@/components/ui";
+import { ErrorNotice, Notice, PanelHeading } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 
 const FAULT_LABEL = { latency: "Slow service", pod_crash: "Crashed pod", oom: "Out of memory", bad_config: "Bad setting" };
@@ -72,7 +72,7 @@ export default function EvaluationPage() {
           <ErrorNotice error={error} onRetry={load} />
         ) : (
           <div className="ex-panel rounded-xl p-6 text-xs text-muted">
-            No evaluation run yet. Run <code className="font-mono text-foreground">python eval/evaluate.py --scenarios faults/scenarios/ --runs 3</code> to create one.
+            No evaluation run yet. Run <code className="font-mono text-foreground">python eval/evaluate.py --target cluster --scenarios faults/scenarios/ --runs 3</code> to create one.
           </div>
         )}
       </div>
@@ -112,10 +112,6 @@ export default function EvaluationPage() {
         </button>
       </div>
 
-      <SampleDataNotice>
-        These numbers are sample data for the UI, not measured results. Real results come from eval/evaluate.py once the cluster
-        and backend are running.
-      </SampleDataNotice>
       {data.data_source === "simulated" && (
         <Notice>
           Measured with real Gemini calls, on telemetry from the local cluster simulator. Simulated faults are cleaner than real ones,

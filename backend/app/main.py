@@ -17,7 +17,6 @@ from .cases import CaseError, CaseService
 from .gemini_client import GeminiClient, GeminiUnavailable, configured_models
 from .orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
 from .schemas import AlertIn, AlertmanagerWebhook, AskIn, AskOut, BlockIn, Incident, ProposedAction, ReviewIn
-from .simulator_api import router as simulator_router
 from .store import CaseStore
 from .tools.redact import redact_text
 
@@ -44,8 +43,6 @@ store = CaseStore()
 cases = CaseService(store)
 cases.recover_interrupted()
 orchestrator = InvestigationOrchestrator(store)
-if simulator_url():
-    app.include_router(simulator_router)
 
 
 @app.exception_handler(CaseError)
@@ -60,7 +57,7 @@ def health() -> Dict[str, str]:
 
 @app.get("/api/config")
 def get_config() -> Dict[str, Any]:
-    """What this backend is connected to, so the UI can label simulated telemetry. No secrets."""
+    """What this backend is connected to. No secrets."""
     return {
         "data_source": "simulated" if simulator_url() else "cluster",
         "models": configured_models(),

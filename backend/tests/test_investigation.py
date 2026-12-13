@@ -415,10 +415,10 @@ def api(tmp_path, monkeypatch):
     return start
 
 
-def test_simulator_controls_exist_only_in_simulator_mode(api, simulator, monkeypatch):
+def test_simulator_controls_are_not_mounted(api, simulator, monkeypatch):
     http = api()
     assert http.get("/api/config").json()["data_source"] == "simulated"
-    assert len(http.get("/api/sim/state").json()["scenarios"]) == 12
+    assert http.get("/api/sim/state").status_code == 404
 
     # An explicit empty value prevents load_dotenv from restoring a local simulator URL.
     monkeypatch.setenv("EXHIBIT_SIMULATOR_URL", "")

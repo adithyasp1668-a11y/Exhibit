@@ -18,7 +18,7 @@ export function fmtDateTime(iso) {
 export function timeAgo(iso, now = Date.now()) {
   const diff = Math.round((now - Date.parse(iso)) / 1000);
   if (Number.isNaN(diff)) return "";
-  if (diff < -60) return `at ${fmtDateTime(iso)}`; // clock skew or future-dated sample data
+  if (diff < -60) return `at ${fmtDateTime(iso)}`; // clock skew
   if (diff < 45) return "just now";
   const mins = Math.round(diff / 60);
   if (mins < 60) return `${mins} min ago`;

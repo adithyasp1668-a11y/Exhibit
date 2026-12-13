@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import ExhibitBrand from "@/components/ExhibitBrand";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { IS_MOCK_MODE, injectFault, listIncidents, submitAlert } from "@/api";
+import { usePathname } from "next/navigation";
 import { AlertIcon, CloseIcon, EvaluationIcon, InboxIcon } from "@/components/Icons";
 import WorkspaceShortcuts from "./WorkspaceShortcuts";
 import ReviewerSignIn from "@/components/ReviewerSignIn";
@@ -16,7 +15,6 @@ const NAV_ITEMS = [
 ];
 
 const CONNECTION = {
-  sample: { label: "Sample data", led: "bg-warning", title: "Built-in sample data (NEXT_PUBLIC_MOCK=1)" },
   simulated: { label: "Simulated cluster", led: "bg-warning", title: "Backend online · simulator configured" },
   cluster: { label: "Cluster mode", led: "bg-positive", title: "Backend online · Kubernetes configured" },
   offline: { label: "Backend offline", led: "bg-critical", title: "Exhibit backend is not answering" },
@@ -25,7 +23,6 @@ const CONNECTION = {
 
 export default function Sidebar({ children }) {
   const pathname = usePathname();
-  const router = useRouter();
   const backend = useBackend();
   const { status, config, reviewer } = backend;
   const [accessOpen, setAccessOpen] = useState(false);
@@ -45,47 +42,14 @@ export default function Sidebar({ children }) {
     desktop.addEventListener("change", dismiss);
     return () => desktop.removeEventListener("change", dismiss);
   }, []);
-  const [demoBusy, setDemoBusy] = useState(false);
-
-  const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config?.data_source : status] ?? CONNECTION.loading;
-  const identity = IS_MOCK_MODE ? "Demo reviewer" : reviewer || (status !== "online" || backend.unverified ? "Unverified" : config?.reviewers_configured ? "Sign in" : "Reviews disabled");
-
-  const handleQuickDemo = async () => {
-    if (!IS_MOCK_MODE && connection !== CONNECTION.simulated) return;
-    setDemoBusy(true);
-    closeMenu();
-    try {
-      if (config?.data_source === "simulated") {
-        await injectFault("S01");
-        const fresh = await listIncidents();
-        if (fresh[0]) {
-          router.push(`/incidents/${fresh[0].id}?autorun=1`);
-          return;
-        }
-      }
-      const created = await submitAlert({
-        alert_name: "FrontendHighLatency",
-        service: "frontend",
-        metric: "http_request_duration_p95_ms",
-        threshold: "> 250ms for 2m",
-        observed_value: "892ms",
-        severity: "critical",
-        summary: "Storefront pages loading slowly (demo incident)",
-        firing_time: new Date().toISOString(),
-      });
-      router.push(`/incidents/${created.id}?autorun=1`);
-    } catch {
-      router.push("/incidents");
-    } finally {
-      setDemoBusy(false);
-    }
-  };
+  const connection = CONNECTION[status === "online" ? config?.data_source : status] ?? CONNECTION.loading;
+  const identity = reviewer || (status !== "online" || backend.unverified ? "Unverified" : config?.reviewers_configured ? "Sign in" : "Reviews disabled");
 
   const navContent = (
     <div className="flex flex-col min-h-full p-4 gap-6">
       {/* Brand Header */}
       <div className="flex items-center justify-between gap-2 pb-4 border-b border-line">
-        <Link href="/" onClick={closeMenu} className="flex items-center gap-3 min-w-0">
+        <Link href="/incidents" onClick={closeMenu} className="flex items-center gap-3 min-w-0">
           <ExhibitBrand />
         </Link>
 
@@ -144,16 +108,6 @@ export default function Sidebar({ children }) {
             <AlertIcon className="w-4 h-4 shrink-0" />
             <span>Submit New Alert</span>
           </Link>
-          <button
-            type="button"
-            title="Available with sample data or a configured simulator"
-            disabled={demoBusy || (!IS_MOCK_MODE && connection !== CONNECTION.simulated)}
-            onClick={handleQuickDemo}
-            className="ex-btn w-full min-h-11 px-3 py-2 rounded-lg text-sm font-medium justify-start"
-          >
-            <span>▶</span>
-            <span>{demoBusy ? "Launching…" : "Simulate Incident"}</span>
-          </button>
         </div>
       </div>
 
@@ -215,7 +169,7 @@ export default function Sidebar({ children }) {
             </svg>
           </button>
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
-            <Link href={incidentId ? "/incidents" : "/"} className="text-muted hover:text-foreground shrink-0">
+            <Link href="/incidents" className="text-muted hover:text-foreground shrink-0">
               {incidentId ? "Inbox" : "Exhibit"}
             </Link>
             <span className="text-subtle" aria-hidden="true">/</span>
@@ -225,7 +179,7 @@ export default function Sidebar({ children }) {
           <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn min-h-11 shrink-0 rounded-lg px-2 text-xs">
             <span className={`ex-led ${connection.led}`} aria-hidden="true" />
             <span className="hidden sm:inline">{connection.label}</span>
-            <span className="sm:hidden">{IS_MOCK_MODE ? "Sample" : connection.label}</span>
+            <span className="sm:hidden">{connection.label}</span>
             <span className="hidden sm:inline truncate max-w-36 border-l border-line pl-2 text-ice">{identity}</span>
             <span aria-hidden="true">⌄</span>
           </button>
