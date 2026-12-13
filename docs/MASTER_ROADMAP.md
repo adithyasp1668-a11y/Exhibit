@@ -1,0 +1,30 @@
+# Exhibit development plan
+
+Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MATRIX with evidence before marking a step verified. Apply privacy, human approval and failure handling throughout. Keep presentation planning separate.
+
+## 0 · Audit
+
+- [x] 0.1 Preserve original checkout, isolate development, create tracking documents.
+- [ ] 0.2 Verify Windows tools and install isolated dependencies. Check event rules on prior work before product changes.
+- [ ] 0.3 Run frontend checks and capture existing screens in sample mode.
+- [ ] 0.4 Run backend tests, simulator and API checks. Record contracts, bugs and credential availability without printing secrets.
+- [ ] 0.5 Verify a real Gemini investigation against simulated telemetry. Document blockers separately from passes.
+
+## Product milestones
+
+- [ ] 1 · Build wordmark, favicon, obsidian and blue tokens, typography, responsive primitives, accessible states and reduced motion.
+- [ ] 2 · Landing page with interactive service network, investigation preview, evidence, approval, sourced benchmarks and direct launch.
+- [ ] 3 · App shell, environment and reviewer identity, search, shortcuts, overview, health, filters, history and alert form.
+- [ ] 4 · Stream real tool activity, attempts, retries and timing. Connect dynamic topology, ranked findings, uncertainty and timeline.
+- [ ] 5 · Link evidence drawer, charts, logs, waterfalls, event and change diffs. Check relevance and ground Copilot answers in citations.
+- [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.
+- [ ] 7 · Fault Lab with 12 scenarios, cleanup and blind reveal. Add unseen, misleading, healthy, conflicting and incomplete cases.
+- [ ] 8 · Review decisions, correction, dry run, approve or block, recovery metrics, audit endpoint and case export.
+- [ ] 9 · Repeat matched trials, compare raw-log and equal-input Gemini, consider rule baseline. Include misses, replay, cost, human effort and scale.
+- [ ] 10 · Exercise outages, timeouts, retries, interrupted streams, isolation, redaction and permission boundaries.
+- [ ] 11 · Run component, API and end-to-end tests covering success, correction, rejection, blocked changes, recovery and failure.
+- [ ] 12 · Polish accessibility, layouts and performance. Verify clean setup, README, reproducibility, original contributions, licences and limitations.
+
+## Proposed targets
+
+On repeated standard cases aim for top-1 ≥90%, top-3 ≥95%, citation coverage ≥95%, reviewed semantic support ≥90%, median diagnosis ≤10 s, mean tokens ≤10,000 and estimated mean cost ≤$0.01. Require zero unauthorized changes and invalid displayed references, and all defined failure checks passing. These are team goals, not organiser thresholds or measured results.
