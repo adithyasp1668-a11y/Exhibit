@@ -142,3 +142,9 @@ Run python frontend/tests/telemetry_check.py <output.json> from the repo with ba
 ## Phase 5.2b · exhibit-v0.5.2b-outages
 
 The configured simulator was offline. No local kubectl, kind, Docker command or default kubeconfig was available. Real cluster checks remain open. An isolated simulator reported unavailable for all five adapters during a simultaneous Prometheus, Jaeger, Loki and Kubernetes outage. No exhibits were returned. All simulated sources were restored. Log pattern counts vary with the query window, so the browser assertion now reads the saved count.
+
+## Phase 5.3 · exhibit-v0.5.3-copilot
+
+Local case INC-20261213-BDFEBB at c6c72d3, 13 December 2026. The running API used real gemini-3.5-flash-lite with synthetic S01 telemetry. The injection response identified the case. The top diagnosis matched productcatalogservice latency at 85% model confidence. 12.2 seconds, 9 tools, 4 requests, 9,399 tokens, estimated $0.005532 excluding follow-ups. Simulator fault cleared. No remediation.
+
+Three live follow-ups were manually compared with evidence. The peak answer matched MET-1 (826.01 ms, baseline 12.38 ms). The unsupported disk question returned no evidence and no citations. The frontend withholds uncited answers. The challenge about email correctly identified ListProducts and GetProduct above 840 ms (843.8 and 842.5 ms self time). TRACE-1 and TRACE-2 describe the same trace. CHG-1 shows LOG_LEVEL changed to debug. Calling this definitively unrelated overstates causality. All five citation occurrences resolved. One case cannot establish general accuracy.

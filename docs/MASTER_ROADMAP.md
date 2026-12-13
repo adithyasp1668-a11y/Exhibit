@@ -38,7 +38,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 5.1 · Browser-check populated evidence interactions with isolated fixture responses on desktop, tablet and mobile.
 - [x] 5.2a · Check adapter payloads, log grouping and viewer provenance with isolated synthetic telemetry.
 - [ ] 5.2b · Verify real cluster records and missing-source behavior when telemetry is available.
-- [ ] 5.3 · Check real Gemini answers against cited records, including unsupported and contradictory questions. Record misses.
+- [x] 5.3 · Check real Gemini answers against cited records, including unsupported and contradictory questions. Record misses.
 - [ ] 5.4 · Rehearse the full live investigation and evidence workflow at demo resolution and on mobile.
 - [ ] 6 · Validate Gemini tools, structured output, model fallback, context, confidence and adversarial checks. Fix concurrent case selection, persistence and stream recovery.
 - [ ] 7 · Fault Lab with 12 scenarios, cleanup and blind reveal. Add unseen, misleading, healthy, conflicting and incomplete cases.
