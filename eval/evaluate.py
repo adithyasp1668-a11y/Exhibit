@@ -269,7 +269,7 @@ def main() -> int:
         os.environ["GEMINI_MODEL"] = args.model
     # Both systems must use the same model, so no silent switch to another one here.
     os.environ["GEMINI_FALLBACK_MODELS"] = ""
-    model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     scenarios = [yaml.safe_load(f.read_text()) for f in sorted(args.scenarios.glob("*.yaml"))]
     wanted = {s.strip().upper() for s in args.only.split(",") if s.strip()}

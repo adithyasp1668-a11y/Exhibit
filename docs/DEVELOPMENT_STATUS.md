@@ -1,0 +1,93 @@
+# Development status
+
+2026-12-13 · Phase 3 complete. Phase 4 begins with live investigation activity and timing. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+
+At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
+
+The [desktop network](brand/network.jpg) and [mobile network](brand/network-phone.jpg) display four spans from seeded TRACE-2. The schematic replay slows short calls for readability. Durations are sample values. Hover or focus to inspect, select to pin, or stop playback to retain the active service. Checked production build, lint, mouse, keyboard, stop, full playback and narrow layouts. No live cluster or model requests.
+
+The landing page at / uses a labeled case from sample data. The inbox moved to /incidents. Original case URLs and /evaluation remain valid. /?new=1 redirects to /incidents?new=1. Direct sample-case links are limited to mock builds.
+
+Production sample build and lint passed. Checked headline and viewport widths at 320, 390, 768, 820, 992 and 1440 px. Verified navigation to the inbox, new alert, sample case, benchmark and home. See [desktop](brand/landing.jpg) and [phone](brand/landing-phone.jpg).
+
+Windows backend suite initially passed 98 of 101 tests. Explicit SQLite connection closure fixed two locked-file failures. An empty simulator URL in the cluster-mode test prevents dotenv reloading the local simulator setting. All 101 passed on rerun.
+
+The [CODE RED FAQ](https://www.codered26.xyz/) permits development of the selected track from Round 1 onward and excludes pre-existing projects. Retain team history to establish project origin.
+
+## Windows setup
+
+From the repository root in Windows PowerShell with Node 24.14.0, npm 11.9.0 and Python 3.14.2, use a fresh sibling environment. Leave the tracked macOS backend/.venv intact.
+
+~~~powershell
+python -m venv ../.exhibit-win
+../.exhibit-win/Scripts/python.exe -m pip install -r backend/requirements.txt
+../.exhibit-win/Scripts/python.exe -m pip check
+npm.cmd --prefix frontend ci --ignore-scripts --no-audit --no-fund
+npm.cmd --prefix frontend run lint
+~~~
+
+ESLint peer warnings appeared during install. Lint passed. Docker, kind and kubectl were absent from the host PATH and are unnecessary for sample mode and the Python simulator.
+
+Local overrides are ignored by Git and must be recreated separately after a fresh clone. In frontend/.env.local set NEXT_PUBLIC_MOCK=1 for samples or 0 for API mode and NEXT_PUBLIC_API_URL=http://127.0.0.1:8000. Restart Next after switching.
+
+In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL to http://127.0.0.1:9900. Set KUBECONFIG to the absolute simulator/kubeconfig.yaml path and EXHIBIT_DB_PATH to a separate backend/demo.db. Configure two distinct local EXHIBIT_REVIEWERS tokens privately. Keep GEMINI_API_KEY in the ignored local file for live testing. Shell variables can override dotenv, so check /api/config before exercising simulator controls.
+
+## Local checkpoints
+
+| Tag | Contents |
+|---|---|
+| exhibit-v0.0.0-baseline | Original main at 816733a |
+| exhibit-v0.0.1-planning | Phase 0.1 tracking documents |
+| exhibit-v0.0.2-environment | Windows setup instructions and verification notes |
+| exhibit-v0.0.3-ui-baseline | Sample screenshots and redesign checks |
+| exhibit-v0.0.4-backend | SQLite cleanup, test isolation, simulator check and API guide |
+| exhibit-v0.0.5-gemini | Verified default model and recorded full and degraded investigations |
+| exhibit-v0.1.1-brand | Exhibit symbol, wordmark, browser icons, Geist typography and responsive header |
+| exhibit-v0.1.2-visual-system | Shared theme, responsive spacing, status colors and desktop previews |
+| exhibit-v0.1.3-controls | Shared controls, evidence drawer and keyboard-friendly postmortem |
+| exhibit-v0.1.4-motion | Page and overlay entrances, confidence bars and reduced-motion rules |
+| exhibit-v0.2.1-landing | Landing hero, shared branding and workspace routes |
+| exhibit-v0.2.2-network | Interactive sample spans and trace replay |
+| exhibit-v0.2.3-walkthrough | Six-stage investigation walkthrough and review handoff |
+| exhibit-v0.2.4-review | Local payment evidence review and simulated rollback approval |
+| exhibit-v0.2.5-benchmark | Recorded S01 comparison with downloadable notes |
+| exhibit-v0.2.6-landing | Responsive landing page and keyboard navigation |
+| exhibit-v0.3.1-workspace | Collapsible sidebar, mobile dialog and shared breadcrumb |
+| exhibit-v0.3.2-access | Environment and reviewer access panel with session rechecks |
+| exhibit-v0.3.3-dashboard | Priority queues, inbox freshness and alert service counts |
+| exhibit-v0.3.4-history | Filtered inbox and retained investigation events |
+| exhibit-v0.3.5-alerts | Validated manual alerts and opt-in investigation |
+| exhibit-v0.3.6-shortcuts | Workspace keyboard navigation and shortcut guide |
+
+Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
+
+## Recover without overwriting current work
+
+From the repository root, choose an unused folder and branch name. For example:
+
+~~~powershell
+git worktree add -b recovery/baseline ../Exhibit-recovery exhibit-v0.0.0-baseline
+git -C ../Exhibit-recovery status -sb
+~~~
+
+Use the desired tag in place of the baseline. Keep the original checkout until recovery is verified. For shared history, use a reviewed revert commit. Tags protect committed files only. Local databases, credentials and untracked data need separate backups before migrations. Local tags do not protect against disk loss.
+
+Verification on Windows passed for pip check and imports of google.genai, simulator.app and app.main with a separate check database. The API configuration returned simulated mode with reviewers configured. No live model requests were made.
+
+Phase 2.4 uses INC-2026-040 fixtures in browser memory only. Lint and production build passed. Browser checks covered accept, correct, reject, block, simulated dry run, approve and reset, with width checks at 320 and 1280 px.
+
+Phase 2.5 displays a fixed snapshot of LIVE_CHECK.md. Keep Benchmark.js and public/gemini-s01.md in sync when refreshing measurements. Lint, production build and browser checks of four metrics and evidence passed. No horizontal overflow at 320, 390 or 1280 px.
+
+Phase 2.6 passed frontend lint and production build. Browser checks covered navigation height and page width at 320, 390, 768, 815, 1024 and 1440 px, review focus on Enter and the return link.
+
+Phase 3.1 passed lint and production build. Sample browser checks covered desktop collapse, mobile menu Escape and focus return, evaluation navigation and the incident breadcrumb.
+
+Phase 3.2 passed build and lint. Sample browser checks covered desktop and mobile entry and dismissal. Stubbed config and identity checks covered verified, rejected, unavailable, offline and unconfigured states. Live sign-in remains untested. Quick simulation is available only in sample or simulator mode.
+
+Phase 3.3 passed production build, lint and node --test frontend/src/lib/queues.test.mjs. Sample browser checks covered desktop and phone, queue counts and service breakdown. Services count outstanding incident work, not live uptime. Critical cases can overlap the other queues.
+
+Phase 3.4 passed build, lint and four queue tests. Sample browser checks covered combined search, severity, alert service, inclusive UTC dates, invalid ranges, history, case return, clear and phone width. Filters survive workspace navigation until reload. History counts retained timeline, review and action records separately, so a decision can appear in multiple records. Reruns can replace older findings.
+
+Phase 3.5 passed build, lint and seven alert and queue tests. Sample browser checks covered invalid services, generated and custom names, create-only and mobile opt-in investigation startup. No live submission or remediation was tested.
+
+Phase 3.6 passed build, lint and nine frontend tests. Sample browser checks covered all eight shortcuts, typing, Escape, disabled shortcuts, dialog isolation and the mobile header. Open the keyboard icon or press ? for the guide. Single-key shortcuts can be disabled in this browser.

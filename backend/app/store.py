@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import closing, contextmanager
+from typing import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -19,11 +21,14 @@ class CaseStore:
         self.db_path = str(db_path or os.getenv("EXHIBIT_DB_PATH") or DEFAULT_DB_PATH)
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        return conn
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        # SQLite's transaction context commits or rolls back but leaves the handle open.
+        with closing(sqlite3.connect(self.db_path, check_same_thread=False)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            with conn:
+                yield conn
 
     def _init_db(self) -> None:
         with self._connect() as conn:

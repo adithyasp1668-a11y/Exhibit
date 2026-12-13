@@ -414,7 +414,8 @@ def test_simulator_controls_exist_only_in_simulator_mode(api, simulator, monkeyp
     assert http.get("/api/config").json()["data_source"] == "simulated"
     assert len(http.get("/api/sim/state").json()["scenarios"]) == 12
 
-    monkeypatch.delenv("EXHIBIT_SIMULATOR_URL")
+    # An explicit empty value prevents load_dotenv from restoring a local simulator URL.
+    monkeypatch.setenv("EXHIBIT_SIMULATOR_URL", "")
     http = api()
     assert http.get("/api/config").json()["data_source"] == "cluster"
     assert http.post("/api/sim/inject", json={"scenario_id": "S10"}).status_code == 404

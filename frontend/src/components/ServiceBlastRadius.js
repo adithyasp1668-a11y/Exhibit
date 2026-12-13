@@ -86,33 +86,33 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
   };
 
   return (
-    <section className="skeuo-panel rounded-xl p-4 space-y-3" aria-label="Service blast radius">
+    <section className="ex-panel rounded-xl p-4 space-y-3" aria-label="Service blast radius">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-[#eceef2]">
+          <h2 className="text-sm font-semibold text-foreground">
             Service Blast-Radius Map
           </h2>
-          <p className="text-[11px] text-[#9aa2b1]">
+          <p className="text-caption text-muted">
             Click any service to jump to its telemetry evidence.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono text-[#9aa2b1]">
+        <div className="flex flex-wrap items-center gap-3 text-label font-mono text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="skeuo-led bg-[#ef4444]" /> Root cause
+            <span className="ex-led bg-critical" /> Root cause
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="skeuo-led bg-[#f59e0b]" /> Alerting
+            <span className="ex-led bg-warning" /> Alerting
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="skeuo-led bg-[#10b981]" /> Healthy
+            <span className="ex-led bg-positive" /> Healthy
           </span>
         </div>
       </div>
 
-      <div className="skeuo-well rounded-lg p-3 space-y-3">
+      <div className="ex-well rounded-lg p-3 space-y-3">
         {tiersToRender.map((tier) => (
           <div key={tier.name} className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#64748b]">
+            <div className="text-label font-mono uppercase tracking-wider text-subtle">
               {tier.name}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
@@ -128,13 +128,13 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
                   ? "border-[#d69e2e] bg-[#241e14]"
                   : isFocused
                   ? "border-[#5485e2] bg-[#171d2c]"
-                  : "border-[#232a3a] bg-[#141821]";
+                  : "border-line bg-surface";
 
                 const ledCls = isRoot
-                  ? "bg-[#ef4444]"
+                  ? "bg-critical"
                   : isAlert
-                  ? "bg-[#f59e0b]"
-                  : "bg-[#10b981]";
+                  ? "bg-warning"
+                  : "bg-positive";
 
                 return (
                   <button
@@ -144,17 +144,17 @@ export default function ServiceBlastRadius({ incident, onSelectExhibit }) {
                     className={`rounded-lg border px-2.5 py-2 text-left transition-colors hover:border-[#5485e2] cursor-pointer ${borderCls}`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-mono text-[11px] font-semibold text-[#eceef2] truncate">
+                      <span className="font-mono text-caption font-semibold text-foreground truncate">
                         {node.label}
                       </span>
-                      <span className={`skeuo-led shrink-0 ${ledCls}`} />
+                      <span className={`ex-led shrink-0 ${ledCls}`} />
                     </div>
                     <div className="flex items-center justify-between gap-1 mt-1">
-                      <span className="text-[10px] text-[#9aa2b1] truncate">
+                      <span className="text-label text-muted truncate">
                         {isRoot ? "Root cause" : isAlert ? "Alerting" : node.role}
                       </span>
                       {exCount > 0 && (
-                        <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-[#1c2230] text-[#93c5fd] border border-[#2e364a]">
+                        <span className="font-mono text-[9px] px-1 py-0.5 rounded bg-raised text-ice border border-edge">
                           {exCount} ex
                         </span>
                       )}

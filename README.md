@@ -265,7 +265,7 @@ cp .env.example .env
  
 ```dotenv
 GEMINI_API_KEY=your-key-here          # never commit this
-GEMINI_MODEL=gemini-flash-latest      # confirm the current model name in the Gemini docs
+GEMINI_MODEL=gemini-3.5-flash-lite      # confirm the current model name in the Gemini docs
 PROMETHEUS_URL=http://localhost:9090
 JAEGER_URL=http://localhost:16686
 LOKI_URL=http://localhost:3100

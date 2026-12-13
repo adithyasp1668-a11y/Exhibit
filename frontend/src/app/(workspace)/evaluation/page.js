@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingPanel } from "@/components/Controls";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getLatestEvaluation } from "@/api";
 import { ComparisonBar } from "@/components/charts";
@@ -9,8 +11,8 @@ import { fmtDateTime } from "@/lib/format";
 const FAULT_LABEL = { latency: "Slow service", pod_crash: "Crashed pod", oom: "Out of memory", bad_config: "Bad setting" };
 
 function Pass({ ok, partial }) {
-  const cls = ok ? "bg-[#064e3b] text-[#6ee7b7]" : partial ? "bg-[#78350f] text-[#fde68a]" : "bg-[#7f1d1d] text-[#fecaca]";
-  return <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${cls}`}>{ok ? "hit" : "miss"}</span>;
+  const cls = ok ? "bg-[#064e3b] text-positive" : partial ? "bg-[#78350f] text-warning" : "bg-[#7f1d1d] text-critical";
+  return <span className={`px-1.5 py-0.5 rounded text-label font-bold ${cls}`}>{ok ? "hit" : "miss"}</span>;
 }
 
 function toCsv(rows) {
@@ -58,21 +60,19 @@ export default function EvaluationPage() {
 
   if (loading && !data) {
     return (
-      <div className="skeuo-panel rounded-xl p-8 text-center text-xs font-mono text-[#98a0ad]" aria-busy="true">
-        Loading evaluation results…
-      </div>
+      <LoadingPanel>Loading evaluation results…</LoadingPanel>
     );
   }
 
   if (!data?.scenarios_count) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold text-[#eceef2] tracking-tight">Evaluation</h1>
+        <h1 className="text-xl font-semibold text-foreground tracking-tight">Evaluation</h1>
         {error ? (
           <ErrorNotice error={error} onRetry={load} />
         ) : (
-          <div className="skeuo-panel rounded-xl p-6 text-xs text-[#98a0ad]">
-            No evaluation run yet. Run <code className="font-mono text-[#eceef2]">python eval/evaluate.py --scenarios faults/scenarios/ --runs 3</code> to create one.
+          <div className="ex-panel rounded-xl p-6 text-xs text-muted">
+            No evaluation run yet. Run <code className="font-mono text-foreground">python eval/evaluate.py --scenarios faults/scenarios/ --runs 3</code> to create one.
           </div>
         )}
       </div>
@@ -96,18 +96,18 @@ export default function EvaluationPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="ex-route space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[#eceef2] tracking-tight">Exhibit compared with the baseline</h1>
-          <p className="text-xs text-[#98a0ad] mt-0.5">
-            Run <span className="font-mono text-[#eceef2]">{data.run_id}</span>, model{" "}
-            <span className="font-mono text-[#eceef2]">{data.model}</span>, {data.scenarios_count} scenarios with {data.runs_per_scenario}{" "}
+          <h1 className="text-xl font-semibold text-foreground tracking-tight">Exhibit compared with the baseline</h1>
+          <p className="text-xs text-muted mt-0.5">
+            Run <span className="font-mono text-foreground">{data.run_id}</span>, model{" "}
+            <span className="font-mono text-foreground">{data.model}</span>, {data.scenarios_count} scenarios with {data.runs_per_scenario}{" "}
             {data.runs_per_scenario === 1 ? "run" : "runs"} each
             {data.generated_at ? `, ${fmtDateTime(data.generated_at)}` : ""}. Same faults, telemetry window and token budget for both.
           </p>
         </div>
-        <button type="button" onClick={downloadCsv} className="skeuo-btn px-3.5 py-1.5 rounded-md text-xs font-semibold shrink-0">
+        <button type="button" onClick={downloadCsv} className="ex-btn px-3.5 py-1.5 rounded-md text-xs font-semibold shrink-0">
           Download CSV
         </button>
       </div>
@@ -126,13 +126,13 @@ export default function EvaluationPage() {
         </Notice>
       )}
 
-      <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-4" aria-labelledby="summary-heading">
+      <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-4" aria-labelledby="summary-heading">
         <PanelHeading
           title={<span id="summary-heading">Summary</span>}
           hint="Plain takeaway: Exhibit inspects real system clues step-by-step instead of guessing from raw logs."
           right={
-            <span className="skeuo-well px-3 py-1.5 rounded-md text-xs font-mono text-[#cbd2dd]">
-              Unsafe actions blocked: <strong className="text-[#6ee7b7]">{ex.unsafe_actions_blocked}</strong>
+            <span className="ex-well px-3 py-1.5 rounded-md text-xs font-mono text-copy">
+              Unsafe actions blocked: <strong className="text-positive">{ex.unsafe_actions_blocked}</strong>
             </span>
           }
         />
@@ -151,37 +151,37 @@ export default function EvaluationPage() {
             higherIsBetter={false}
           />
         </div>
-        <p className="text-[11px] font-mono text-[#98a0ad]">
+        <p className="text-caption font-mono text-muted">
           m$ = thousandths of a dollar. Free-tier usage is shown as its equivalent paid cost.
         </p>
       </section>
 
-      <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="fault-heading">
+      <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="fault-heading">
         <PanelHeading title={<span id="fault-heading">By fault type</span>} hint="Scenarios where the correct cause ranked first, then in the top 3." />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {byFault.map((g) => (
-            <div key={g.type} className="skeuo-panel-flat rounded-lg p-3 space-y-2">
+            <div key={g.type} className="ex-panel-flat rounded-lg p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#eceef2]">{FAULT_LABEL[g.type] || g.type}</span>
-                <span className="text-[10px] font-mono text-[#98a0ad]">{g.n} scenarios</span>
+                <span className="text-xs font-semibold text-foreground">{FAULT_LABEL[g.type] || g.type}</span>
+                <span className="text-label font-mono text-muted">{g.n} scenarios</span>
               </div>
-              <dl className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                <div className="skeuo-well rounded px-2 py-1.5">
-                  <dt className="text-[#60a5fa]">Exhibit</dt>
-                  <dd className="text-[#eceef2]">
-                    {g.ex1}/{g.n} <span className="text-[#98a0ad]">top-1</span>
+              <dl className="grid grid-cols-2 gap-2 font-mono text-caption">
+                <div className="ex-well rounded px-2 py-1.5">
+                  <dt className="text-ice">Exhibit</dt>
+                  <dd className="text-foreground">
+                    {g.ex1}/{g.n} <span className="text-muted">top-1</span>
                   </dd>
-                  <dd className="text-[#cbd2dd]">
-                    {g.ex3}/{g.n} <span className="text-[#98a0ad]">top-3</span>
+                  <dd className="text-copy">
+                    {g.ex3}/{g.n} <span className="text-muted">top-3</span>
                   </dd>
                 </div>
-                <div className="skeuo-well rounded px-2 py-1.5">
-                  <dt className="text-[#98a0ad]">Baseline</dt>
-                  <dd className="text-[#eceef2]">
-                    {g.b1}/{g.n} <span className="text-[#98a0ad]">top-1</span>
+                <div className="ex-well rounded px-2 py-1.5">
+                  <dt className="text-muted">Baseline</dt>
+                  <dd className="text-foreground">
+                    {g.b1}/{g.n} <span className="text-muted">top-1</span>
                   </dd>
-                  <dd className="text-[#cbd2dd]">
-                    {g.b3}/{g.n} <span className="text-[#98a0ad]">top-3</span>
+                  <dd className="text-copy">
+                    {g.b3}/{g.n} <span className="text-muted">top-3</span>
                   </dd>
                 </div>
               </dl>
@@ -190,23 +190,23 @@ export default function EvaluationPage() {
         </div>
       </section>
 
-      <section className="skeuo-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="scenario-heading">
+      <section className="ex-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="scenario-heading">
         <PanelHeading
           title={<span id="scenario-heading">Every scenario, including misses</span>}
           hint={`${misses} of ${scenarios.length} scenarios missed at top-1. Rows in red are misses.`}
           right={
-            <label className="flex items-center gap-2 text-xs text-[#cbd2dd] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-copy cursor-pointer">
               <input type="checkbox" checked={missesOnly} onChange={(e) => setMissesOnly(e.target.checked)} className="accent-[#3b82f6]" />
               Show misses only
             </label>
           }
         />
 
-        <div className="skeuo-well rounded-lg overflow-x-auto">
+        <div className="ex-well rounded-lg overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs font-mono min-w-[660px]">
             <caption className="sr-only">Per-scenario results for Exhibit and the baseline</caption>
             <thead>
-              <tr className="border-b border-[#2a2e38] text-[#98a0ad] text-[11px]">
+              <tr className="border-b border-[#2a2e38] text-muted text-caption">
                 <th scope="col" className="py-2.5 px-2.5">ID</th>
                 <th scope="col" className="py-2.5 px-2.5">Scenario</th>
                 <th scope="col" className="py-2.5 px-2.5">Fault</th>
@@ -221,24 +221,24 @@ export default function EvaluationPage() {
             <tbody className="divide-y divide-[#20242c]">
               {rows.map((s) => (
                 <tr key={s.id} className={!s.exhibit_top1 ? "bg-[#2a1518]" : "hover:bg-[#171a20]"}>
-                  <th scope="row" className="py-2.5 px-3 font-semibold text-[#eceef2]">
+                  <th scope="row" className="py-2.5 px-3 font-semibold text-foreground">
                     {s.id}
                   </th>
-                  <td className="py-2.5 px-3 font-sans text-[#eceef2]">
+                  <td className="py-2.5 px-3 font-sans text-foreground">
                     <div>{s.name}</div>
-                    {s.note && <div className="text-[11px] font-mono text-[#fda4af] mt-0.5">{s.note}</div>}
+                    {s.note && <div className="text-caption font-mono text-[#fda4af] mt-0.5">{s.note}</div>}
                   </td>
-                  <td className="py-2.5 px-3 text-[#cbd2dd]">{FAULT_LABEL[s.fault_type] || s.fault_type}</td>
-                  <td className="py-2.5 px-3 text-[#60a5fa]">{s.target_service}</td>
+                  <td className="py-2.5 px-3 text-copy">{FAULT_LABEL[s.fault_type] || s.fault_type}</td>
+                  <td className="py-2.5 px-3 text-ice">{s.target_service}</td>
                   <td className="py-2.5 px-3 space-x-1">
                     <Pass ok={s.exhibit_top1} partial={s.exhibit_top3} /> <Pass ok={s.exhibit_top3} />
                   </td>
                   <td className="py-2.5 px-3 space-x-1">
                     <Pass ok={s.baseline_top1} partial={s.baseline_top3} /> <Pass ok={s.baseline_top3} />
                   </td>
-                  <td className="py-2.5 px-3 text-right text-[#cbd2dd]">{s.time_s}s</td>
-                  <td className="py-2.5 px-3 text-right text-[#cbd2dd]">{s.tokens?.toLocaleString("en-US")}</td>
-                  <td className="py-2.5 px-3 text-right text-[#cbd2dd]">{s.evidence_pct}%</td>
+                  <td className="py-2.5 px-3 text-right text-copy">{s.time_s}s</td>
+                  <td className="py-2.5 px-3 text-right text-copy">{s.tokens?.toLocaleString("en-US")}</td>
+                  <td className="py-2.5 px-3 text-right text-copy">{s.evidence_pct}%</td>
                 </tr>
               ))}
             </tbody>
