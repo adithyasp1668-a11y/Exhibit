@@ -106,7 +106,7 @@ export function Confidence({ value }) {
       </div>
       <div role="meter" aria-label="Model confidence" aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={percent} className="h-1.5 rounded-full bg-edge overflow-hidden">
-        <div className="h-full bg-ice rounded-full" style={{ width: percent + "%" }} />
+        <div className="ex-meter-fill h-full bg-ice rounded-full" style={{ width: percent + "%" }} />
       </div>
     </div>
   );

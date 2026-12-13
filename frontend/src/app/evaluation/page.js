@@ -96,7 +96,7 @@ export default function EvaluationPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="ex-route space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground tracking-tight">Exhibit compared with the baseline</h1>

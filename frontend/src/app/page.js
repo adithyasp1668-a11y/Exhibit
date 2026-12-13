@@ -59,7 +59,7 @@ function SubmitAlertForm({ onCancel, onCreated }) {
   const label = "block text-caption font-mono text-muted mb-1";
 
   return (
-    <form onSubmit={handleSubmit} className="ex-panel rounded-xl p-5 space-y-4" aria-labelledby="submit-heading">
+    <form onSubmit={handleSubmit} className="ex-enter ex-panel rounded-xl p-5 space-y-4" aria-labelledby="submit-heading">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div>
           <h2 id="submit-heading" className="text-sm font-semibold text-foreground">
@@ -262,7 +262,7 @@ export default function InboxPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="ex-route space-y-6">
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">

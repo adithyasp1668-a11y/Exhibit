@@ -105,7 +105,6 @@
     color: var(--color-foreground);
     font-weight: 550;
     cursor: pointer;
-    transition: background-color 120ms, border-color 120ms;
   }
   .ex-btn:hover:not(:disabled) {
     border-color: var(--color-strong);
@@ -130,4 +129,50 @@
     height: .5rem;
     border-radius: 50%;
   }
+}
+
+/* The resting layout is always usable, including when motion is disabled. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --ex-fast: 130ms;
+    --ex-enter: 200ms;
+    --ex-slide: 260ms;
+    --ex-ease: cubic-bezier(.2, .75, .25, 1);
+  }
+
+  .ex-route { animation: ex-fade var(--ex-enter) ease-out; }
+  .ex-btn, .ex-well:is(input, select, textarea), .ex-workspace .transition-colors {
+    transition-property: background-color, color, border-color, transform;
+    transition-duration: var(--ex-fast);
+    transition-timing-function: var(--ex-ease);
+  }
+  .ex-btn:active:not(:disabled) { transform: translateY(1px); }
+  .ex-btn:disabled { transition: none; }
+  .ex-modal[open], .ex-enter, .ex-steps > li {
+    animation: ex-rise var(--ex-enter) var(--ex-ease);
+  }
+  .ex-menu-backdrop, :is(.ex-modal, .ex-drawer)[open]::backdrop {
+    animation: ex-fade var(--ex-fast) ease-out;
+  }
+  .ex-menu-panel, .ex-drawer[open] {
+    animation: ex-slide-in var(--ex-slide) var(--ex-ease);
+  }
+  .ex-menu-panel { --entry-offset: -100%; }
+  .ex-drawer[open] { --entry-offset: 100%; }
+  .ex-meter-fill {
+    transform-origin: left;
+    animation: ex-fill 420ms var(--ex-ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ex-workspace a.ex-panel:hover { transform: translateY(-2px); }
+  }
+}
+
+@keyframes ex-fade { from { opacity: 0; } }
+@keyframes ex-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ex-slide-in { from { transform: translateX(var(--entry-offset)); } }
+@keyframes ex-fill { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .transition-colors { transition: none; }
 }

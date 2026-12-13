@@ -74,7 +74,7 @@ export default function InvestigationLog({ entries = [], streaming, letters, sel
         hint="Each tool call Gemini made, and what it returned."
         right={
           <div className="flex items-center gap-2 text-caption font-mono text-muted" aria-live="polite">
-            <span className={`ex-led ${streaming ? "bg-warning animate-pulse" : "bg-positive"}`} />
+            <span className={`ex-led ${streaming ? "bg-warning motion-safe:animate-pulse" : "bg-positive"}`} />
             <span>{streaming ? "Live" : `${tools} tool call${tools === 1 ? "" : "s"}`}</span>
           </div>
         }
@@ -89,7 +89,7 @@ export default function InvestigationLog({ entries = [], streaming, letters, sel
             : "Nothing collected yet. Start the investigation to let Gemini fetch metrics, traces, logs, events and recent changes for this alert."}
         </div>
       ) : (
-        <ol className="ex-well rounded-lg p-3 space-y-2.5" aria-live="polite">
+        <ol className="ex-steps ex-well rounded-lg p-3 space-y-2.5" aria-live="polite">
           {entries.map((entry) =>
             entry.kind === "attempt" ? (
               <AttemptEntry key={entry.step} entry={entry} />
@@ -106,7 +106,7 @@ export default function InvestigationLog({ entries = [], streaming, letters, sel
             )
           )}
           {streaming && (
-            <li className="px-2.5 py-2 rounded border border-line bg-[#16191f] text-caption font-mono text-muted animate-pulse">
+            <li className="px-2.5 py-2 rounded border border-line bg-[#16191f] text-caption font-mono text-muted">
               Gemini is working…
             </li>
           )}

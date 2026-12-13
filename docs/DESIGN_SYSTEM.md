@@ -36,3 +36,11 @@ Specialized chart and evidence colors still include local values. Component acce
 Mount Overlay only when open, with an accessible label and visible close button. Narrow screens open evidence on explicit selection. Desktop keeps an inline viewer. See [phone evidence](brand/mobile-evidence.jpg) and [report](brand/report-phone.jpg).
 
 Production build and lint passed. At 390 × 844, checked mobile alert form opening and cancellation, empty search recovery, confidence help, MET-3 to TRACE-2 switching and Escape focus return for evidence and report. At 1440 × 900, verified inline evidence. No live submission, clipboard write, assistive technology audit or forced error testing in this pass.
+
+## Phase 1.4 motion
+
+Use CSS in globals.css. Controls respond in 130 ms. Main views fade in over 200 ms. Forms, reports and new log steps rise 6 px over 200 ms. The menu enters from the left and evidence from the right over 260 ms. Dismiss immediately to restore focus. Confidence bars scale from the left over 420 ms with the numeric result always present. Keep reading text steady. Only loading placeholders and activity indicators pulse.
+
+Default styles show the final state. Enable animation only under prefers-reduced-motion: no-preference or Tailwind motion-safe. The reduce override disables remaining transition-colors utilities.
+
+Build and lint passed. Checked computed timings, mobile menu, alert form, evidence and report Escape return at 390 px and evaluation at 1440 px. Verified the reduced-motion guards in compiled CSS. An OS-level reduced-motion session and frame-rate profiling remain untested.

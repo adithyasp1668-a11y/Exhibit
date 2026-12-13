@@ -4,7 +4,7 @@ import { IS_MOCK_MODE } from "@/api";
 
 export const STATUS_STYLE = {
   new: { led: "bg-accent", badge: "bg-accent/10 border-accent/30 text-ice", label: "New" },
-  investigating: { led: "bg-warning animate-pulse", badge: "bg-warning/10 border-warning/30 text-warning", label: "Investigating" },
+  investigating: { led: "bg-warning motion-safe:animate-pulse", badge: "bg-warning/10 border-warning/30 text-warning", label: "Investigating" },
   diagnosed: { led: "bg-review", badge: "bg-review/10 border-review/30 text-review", label: "Awaiting review" },
   confirmed: { led: "bg-positive", badge: "bg-positive/10 border-positive/30 text-positive", label: "Confirmed" },
   rejected: { led: "bg-critical", badge: "bg-critical/10 border-critical/30 text-critical", label: "Rejected" },

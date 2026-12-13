@@ -192,11 +192,11 @@ export default function Sidebar() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70"
+            className="ex-menu-backdrop fixed inset-0 bg-black/70"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-64 max-w-[85vw] bg-surface border-r border-line h-full z-10 overflow-y-auto">
+          <aside className="ex-menu-panel relative w-64 max-w-[85vw] bg-surface border-r border-line h-full z-10 overflow-y-auto">
             {navContent}
           </aside>
         </div>
