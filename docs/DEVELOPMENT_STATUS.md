@@ -172,3 +172,7 @@ The evaluation view checks aggregate trial counts before displaying comparisons,
 ## exhibit-v0.10.0-resilience
 
 22 targeted backend tests passed across review permissions, redaction, quota and failures. Chrome recovery-browser.cjs intercepted a dropped stream, replay, failed run, partial evidence click and reload. Four case reads, two stream connections and zero investigation starts. Local test coverage cannot establish production account separation.
+
+## exhibit-v0.11.0-review
+
+frontend/tests/review_check.py served isolated FastAPI and S10 simulator instances. Three seeded diagnoses passed reason validation, rejection, correction, blocking, acceptance, dry run, cancel and explicit approval in Chrome. The test proxy supplied a disposable reviewer token. Reopened SQLite verified tester identity, decisions, action status and audit. The immediate simulated checkout error share was 96.1% after rollback. Three readings below 5% two seconds apart took 33.2 seconds from fault end. This is simulator-model recovery, not a cluster measurement. No changes to the saved Gemini case.
