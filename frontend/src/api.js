@@ -150,7 +150,7 @@ export async function askIncident(id, question) {
 
 /** What the backend is connected to: { data_source: "cluster" | "simulated" | "sample", models, reviewers_configured }. */
 export function getConfig() {
-  return IS_MOCK_MODE ? Promise.resolve({ data_source: "sample", models: [], reviewers_configured: true }) : request("/api/config");
+  return IS_MOCK_MODE ? Promise.resolve({ data_source: "sample", models: [], reviewers_configured: true }) : request("/api/config", { signal: AbortSignal.timeout(4500) });
 }
 
 // Cluster simulator controls. The backend serves these only when it runs against the simulator.
@@ -162,7 +162,7 @@ export const setSourceDown = (source, down) => post("/api/sim/outage", { source,
 /** Check a reviewer token with the backend. Resolves to { reviewer }. */
 export function whoAmI(token) {
   if (IS_MOCK_MODE) return Promise.resolve({ reviewer: "you (on-call)" });
-  return request("/api/me", { headers: { Authorization: `Bearer ${token}` } });
+  return request("/api/me", { signal: AbortSignal.timeout(4500), headers: { Authorization: `Bearer ${token}` } });
 }
 
 /** Mock mode only: restore the sample case files. */

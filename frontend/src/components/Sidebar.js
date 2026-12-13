@@ -16,8 +16,8 @@ const NAV_ITEMS = [
 
 const CONNECTION = {
   sample: { label: "Sample data", led: "bg-warning", title: "Built-in sample data (NEXT_PUBLIC_MOCK=1)" },
-  simulated: { label: "Simulated cluster", led: "bg-warning", title: "Real backend + Gemini + local simulator" },
-  cluster: { label: "Live cluster", led: "bg-positive", title: "Connected to Exhibit backend & Kubernetes" },
+  simulated: { label: "Simulated cluster", led: "bg-warning", title: "Backend online · simulator configured" },
+  cluster: { label: "Cluster mode", led: "bg-positive", title: "Backend online · Kubernetes configured" },
   offline: { label: "Backend offline", led: "bg-critical", title: "Exhibit backend is not answering" },
   loading: { label: "Connecting…", led: "bg-subtle", title: "Looking for Exhibit backend" },
 };
@@ -25,7 +25,13 @@ const CONNECTION = {
 export default function Sidebar({ children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { status, config } = useBackend();
+  const backend = useBackend();
+  const { status, config, reviewer } = backend;
+  const [accessOpen, setAccessOpen] = useState(false);
+  const showAccess = () => {
+    drawer.current?.close();
+    setAccessOpen(true);
+  };
   const [collapsed, setCollapsed] = useState(false);
   const drawer = useRef(null);
   const closeMenu = () => drawer.current?.close();
@@ -40,9 +46,11 @@ export default function Sidebar({ children }) {
   }, []);
   const [demoBusy, setDemoBusy] = useState(false);
 
-  const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config.data_source : status];
+  const connection = CONNECTION[IS_MOCK_MODE ? "sample" : status === "online" ? config?.data_source : status] ?? CONNECTION.loading;
+  const identity = IS_MOCK_MODE ? "Demo reviewer" : reviewer || (status !== "online" || backend.unverified ? "Unverified" : config?.reviewers_configured ? "Sign in" : "Reviews disabled");
 
   const handleQuickDemo = async () => {
+    if (!IS_MOCK_MODE && connection !== CONNECTION.simulated) return;
     setDemoBusy(true);
     closeMenu();
     try {
@@ -137,7 +145,8 @@ export default function Sidebar({ children }) {
           </Link>
           <button
             type="button"
-            disabled={demoBusy}
+            title="Available with sample data or a configured simulator"
+            disabled={demoBusy || (!IS_MOCK_MODE && connection !== CONNECTION.simulated)}
             onClick={handleQuickDemo}
             className="ex-btn w-full min-h-11 px-3 py-2 rounded-lg text-sm font-medium justify-start"
           >
@@ -161,10 +170,12 @@ export default function Sidebar({ children }) {
           <span className={`ex-led shrink-0 ${connection.led}`} />
           <div className="min-w-0">
             <div className="font-mono text-caption text-foreground truncate">{connection.label}</div>
-            <div className="text-label text-subtle truncate">Read-only by default</div>
+            <div className="text-label text-subtle truncate">{identity}</div>
           </div>
         </div>
-        <ReviewerSignIn up fullWidth />
+        <button className="ex-btn w-full min-h-11 rounded-lg text-sm" onClick={showAccess} aria-haspopup="dialog">
+          Environment &amp; access
+        </button>
       </div>
     </div>
   );
@@ -183,6 +194,7 @@ export default function Sidebar({ children }) {
         onClick={event => { if (event.target === event.currentTarget) closeMenu(); }}>
         {navContent}
       </dialog>
+      {accessOpen && <ReviewerSignIn backend={backend} connection={connection} onDismiss={() => setAccessOpen(false)} />}
       <div className="flex-1 min-w-0">
         <header className="flex items-center gap-3 border-b border-line bg-surface/70 px-4 sm:px-6 min-h-15">
           <button type="button" aria-controls="desktop-navigation" aria-expanded={!collapsed}
@@ -208,11 +220,13 @@ export default function Sidebar({ children }) {
             <span className="text-subtle" aria-hidden="true">/</span>
             <span aria-current="page" className="truncate font-medium">{incidentId || current?.label}</span>
           </nav>
-          <span title={connection.title} className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+          <button onClick={showAccess} aria-haspopup="dialog" title="Environment and access" className="ex-btn ml-auto min-h-11 shrink-0 rounded-lg px-2 text-xs">
             <span className={`ex-led ${connection.led}`} aria-hidden="true" />
             <span className="hidden sm:inline">{connection.label}</span>
             <span className="sm:hidden">{IS_MOCK_MODE ? "Sample" : connection.label}</span>
-          </span>
+            <span className="hidden sm:inline truncate max-w-36 border-l border-line pl-2 text-ice">{identity}</span>
+            <span aria-hidden="true">⌄</span>
+          </button>
         </header>
         <main id="workspace" tabIndex={-1} className="ex-workspace focus:outline-none">{children}</main>
       </div>

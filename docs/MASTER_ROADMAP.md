@@ -23,7 +23,7 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 2.5 · Interactive benchmarks with sources and limitations.
 - [x] 2.6 · Responsive refinement and final polish.
 - [x] 3.1 · Workspace layout, sidebar and navigation.
-- [ ] 3.2 · Environment status and reviewer identity.
+- [x] 3.2 · Environment status and reviewer identity.
 - [ ] 3.3 · Incident dashboard and health metrics.
 - [ ] 3.4 · Search, filters and investigation history.
 - [ ] 3.5 · New alert creation and validation.

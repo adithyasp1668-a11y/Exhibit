@@ -1,6 +1,6 @@
 # Development status
 
-2026-12-13 · Phase 3.1 workspace navigation complete. Next is Phase 3.2, environment status and reviewer identity. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
+2026-12-13 · Phase 3.2 environment and reviewer access complete. Next is Phase 3.3, incident dashboard and health metrics. See [sample audit](baseline/README.md), [API checks](API_CONTRACTS.md) and [live Gemini results](LIVE_CHECK.md). Carry the Jaeger outage miss into phases 4, 6 and 9.
 
 At /#walkthrough, six stages use the INC-2026-041 fixture. The five-second reading interval is independent of the original timings. No live AI, review submission or cluster change occurs. Production build and lint passed. Tested play, pause, resume, restart, stage selection, stopping at review and the sample case link. See [metric chart](brand/walkthrough.jpg) and [mobile rankings](brand/walkthrough-phone.jpg).
 
@@ -53,6 +53,7 @@ In root .env set EXHIBIT_SIMULATOR_URL, PROMETHEUS_URL, JAEGER_URL and LOKI_URL 
 | exhibit-v0.2.5-benchmark | Recorded S01 comparison with downloadable notes |
 | exhibit-v0.2.6-landing | Responsive landing page and keyboard navigation |
 | exhibit-v0.3.1-workspace | Collapsible sidebar, mobile dialog and shared breadcrumb |
+| exhibit-v0.3.2-access | Environment and reviewer access panel with session rechecks |
 
 Develop on codex/exhibit-development. Before each step verify the previous tag and working tree. Stage only intended files, review diffs, run relevant checks, update this log, commit and create a unique local tag. Never move an existing tag. Review the full diff and verify recovery before any authorized push. Do not publish automatically.
 
@@ -76,3 +77,5 @@ Phase 2.5 displays a fixed snapshot of LIVE_CHECK.md. Keep Benchmark.js and publ
 Phase 2.6 passed frontend lint and production build. Browser checks covered navigation height and page width at 320, 390, 768, 815, 1024 and 1440 px, review focus on Enter and the return link.
 
 Phase 3.1 passed lint and production build. Sample browser checks covered desktop collapse, mobile menu Escape and focus return, evaluation navigation and the incident breadcrumb.
+
+Phase 3.2 passed build and lint. Sample browser checks covered desktop and mobile entry and dismissal. Stubbed config and identity checks covered verified, rejected, unavailable, offline and unconfigured states. Live sign-in remains untested. Quick simulation is available only in sample or simulator mode.
