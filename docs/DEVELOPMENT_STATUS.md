@@ -152,3 +152,7 @@ Three live follow-ups were manually compared with evidence. The peak answer matc
 ## exhibit-v0.5.4-rehearsal
 
 Real API case INC-20261213-BDFEBB, simulated telemetry, no browser interception. All seven records opened at 1440 and 390 px and the findings survived reload. Run node frontend/tests/live-case.cjs INCIDENT_ID with playwright-core and the local servers. Alert and investigation ran through the API. The UI portion began at saved findings. No review or mutation performed.
+
+## exhibit-v0.6.0-isolation
+
+44 investigation tests passed, including tool limits, malformed output repair, fallback, source confidence caps, interrupted runs and partial evidence. frontend/tests/case_isolation.py ran 12 distinct case starts with four threads and checked unique exhibit IDs, services, audit records and sequential duplicate rejection across SQLite reopen. This does not establish atomic simultaneous starts for one case. The service reads and writes separately. Token accounting checks the budget before adding each result and can exceed it by the last result. Backend owner follow-up remains open.
