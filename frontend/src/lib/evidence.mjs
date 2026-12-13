@@ -46,6 +46,10 @@ export function supportIssue(answer, cited, sources) {
         && measurements(answer).includes((match[1]+match[2]).toLowerCase()))
       return "The denial conflicts with a recorded peak. Inspect the metric.";
   }
+  // Treat negative assertions conservatively until a reviewer checks the source.
+  if (/\b(?:never|not|no|without|unrelated|ruled out)\b|n['’]t\b/i.test(answer)) {
+    return "Negative claim withheld. Inspect the cited evidence to check what can be ruled out.";
+  }
   const words = answer.replace(reference, "").toLowerCase().match(/[a-z0-9_.]+/g) ?? [];
   const weak = cited.filter(id => {
     const step = sources.get(id);

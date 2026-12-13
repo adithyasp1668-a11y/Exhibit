@@ -175,6 +175,7 @@ class CaseService:
             inc.proposed_action = None
             inc.corrected_cause = None
             inc.adversarial_check = None
+            inc.inconclusive = False
             inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
             inc.metrics = None
         return inc

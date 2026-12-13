@@ -227,6 +227,7 @@ def test_repeated_call_is_not_run_twice(lab):
 def test_unavailable_source_caps_confidence_and_is_listed(lab):
     lab.sim.cluster.down_sources = ["jaeger"]
     inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"]))
+    assert inc.inconclusive and inc.proposed_action is None
     assert inc.causes[0].confidence == 0.65
     assert any("jaeger" in u for u in inc.unknowns)
     assert inc.tool_log[0].status == "unavailable"
@@ -522,3 +523,50 @@ def test_trace_edges_require_explicit_cross_service_parent():
     assert _trace_edges(trace) == [{"caller": "web", "callee": "catalog"}]
     trace["spans"][1]["references"] = [dict(ref, traceID="other"), dict(ref, refType="FOLLOWS_FROM")]
     assert _trace_edges(trace) == []
+
+
+def test_lab_flow(api, simulator, monkeypatch):
+    import secrets
+    token = secrets.token_hex(20)
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "operator:" + token)
+    http = api()
+    assert http.post("/api/lab/start/blind").status_code == 401
+    http.headers["Authorization"] = "Bearer " + token
+    options = http.get("/api/lab").json()["options"]
+    assert len(options) == 17
+    assert http.post("/api/lab/start/unknown").status_code == 422
+    from app import main
+    from app.schemas import Cause
+    for key in [*options, "blind"]:
+        created = http.post("/api/lab/start/" + key)
+        assert created.status_code == 200, created.text
+        case = created.json()["incident"]
+        path = "/api/lab/" + case
+        try:
+            assert http.post("/api/lab/start/blind").status_code == 409
+            assert http.get(path + "/result").status_code == 409
+            assert http.get("/api/lab").json()["incident"] == case
+            inc = main.cases.get(case)
+            assert simulator.cluster.scenario["id"] not in inc.alert_fingerprint
+            assert "ground_truth" not in inc.model_dump_json()
+            assert simulator.cluster.scenario["name"] not in inc.model_dump_json()
+            assert "truth" not in simulator.lab_state()
+            assert not any("truth" in row for row in main.store.list_audit(case))
+            if key == "V03":
+                assert not simulator.cluster.faults
+            if key == "V05":
+                assert "jaeger" in simulator.cluster.down_sources
+            if key == "V04":
+                assert "no anomaly" in get_metrics("productcatalogservice", "p95_latency",
+                    *window_for(inc.firing_time), "MET-1")["summary"]
+            inc.status = "diagnosed"
+            inc.causes = [Cause(rank=1, service="frontend", cause_type="latency", confidence=.8, summary="test")]
+            main.store.update_incident(inc)
+            truth = http.get(path + "/result").json()
+            assert truth["service"] == simulator.cluster.scenario["ground_truth"]["service"]
+            if key == "V01":
+                assert truth["rank"] == 1
+        finally:
+            assert http.post(path + "/clear").status_code == 200
+            assert not simulator.cluster.faults and not simulator.cluster.down_sources
+            assert http.get(path + "/result").status_code == 409

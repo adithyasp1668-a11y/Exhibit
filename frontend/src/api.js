@@ -49,6 +49,13 @@ async function request(path, options = {}) {
 const post = (path, body) =>
   request(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
+export const serviceHealth = service => request("/api/health/" + encodeURIComponent(service), {signal: AbortSignal.timeout(12000)});
+
+export const labStatus = () => request("/api/lab");
+export const startLab = choice => post("/api/lab/start/" + encodeURIComponent(choice));
+export const revealLab = id => request("/api/lab/" + encodeURIComponent(id) + "/result");
+export const clearLab = id => post("/api/lab/" + encodeURIComponent(id) + "/clear");
+
 export function listIncidents() {
   return request("/api/incidents");
 }

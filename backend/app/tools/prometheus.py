@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import math
 from datetime import datetime, timezone
 from statistics import median
 from typing import Any, Dict, List, NamedTuple, Optional
@@ -101,7 +102,7 @@ def get_metrics(
             value = float(raw)
         except ValueError:
             continue
-        if value == value:  # drop NaN (no traffic in that step)
+        if math.isfinite(value):  # drop NaN (no traffic in that step)
             points.append((float(ts), round(value, 2)))
 
     if not points:
@@ -129,6 +130,7 @@ def get_metrics(
         "title": f"{service} {name}",
         "service": service,
         "unit": spec.unit,
+        "sampled_at": datetime.fromtimestamp(points[-1][0], timezone.utc).isoformat(),
         "baseline": f"{baseline}{spec.unit}",
         "anomaly_peak": f"{peak}{spec.unit}",
         "threshold": threshold,

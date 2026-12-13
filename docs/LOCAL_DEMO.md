@@ -1,6 +1,6 @@
 # Local demo and verification
 
-The current frontend opens the incident inbox. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. It is optional and has no in-app fault controls. Never present these records as a production cluster.
+The homepage contains labeled static examples. Open /incidents for the workspace. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. In local simulator mode, sign in as a reviewer and open Fault Lab in the inbox. Select Blind or a named exercise, approve the start, open the returned case and run its investigation. Return to the inbox and reveal the result before clearing. Clearing resets the dedicated simulator including history. Use one simulator per operator. Never present these records as a production cluster.
 
 ## Local rehearsal on Windows
 
@@ -85,3 +85,24 @@ From the repository root run `.venv/Scripts/python.exe -m pytest -q backend/test
 From the repository root run `.venv/Scripts/python.exe -m eval.blind --seed 15`. Omit the seed for a shuffled order. Enter a service and fault type separated by a space, or enter healthy, unsure or quit. Fault types are latency, pod_crash, oom and bad_config. The answer appears only after a prediction or abstention. Use quit to stop without revealing the answer.
 
 The exercise uses a fresh in-memory simulator with a fixed clock per case. It includes the 12 standard injections and five separate challenges. A held-out delay affects shipping, a stale metric conflicts with trace duration, one case omits traces, another includes an unrelated rollout, and one has no fault. These are training exercises for human review. They do not run Gemini, save cases, alter the running simulator or count toward benchmark results.
+
+## Fault Lab verification
+
+Use a dedicated loopback simulator and the same simulator for all telemetry URLs and kubeconfig. The backend and simulator are single-process local services. The simulator control port is trusted and should remain private. An exercise resets simulator history and clears its synthetic source outage on cleanup. Saved Exhibit cases remain in SQLite. The lab does not operate on an external application.
+
+Blind selection draws uniformly from the 17 entries. Only the symptom, time window and telemetry enter the investigation. Prior incident memory is disabled for lab cases. The answer key stays outside exported cases. Reveal after a completed investigation, before resetting. If an injection is interrupted, refresh the lab to inspect or clear the active exercise.
+
+| Exercise | Expected observation |
+|---|---|
+| S01–S12 | Standard definitions and answer keys in faults/scenarios |
+| V01 | Frontend delay outside the standard latency service set |
+| V02 | Catalog delay with a nearby unrelated frontend rollout |
+| V03 | False alert on healthy services. Look for insufficient evidence |
+| V04 | Slow catalog spans conflict with a flat latency metric |
+| V05 | Catalog delay with Jaeger offline |
+
+Run backend tests with the backend Python environment from the repository root using `python -m pytest -q backend/tests eval/test_offline_compare.py`. Run `node frontend/tests/lab-browser.cjs` with playwright-core and Chrome against the local frontend. QA_BASE overrides the default frontend address. The browser test supplies isolated API responses. The backend test uses seeded findings to check reveal and reset.
+
+## Real application boundary
+
+CustomWorks was inspected read-only via its repository listing and backend dependency names. Express and PostgreSQL are present. The repository URL alone supplies no running staging measurements. To connect without app edits, use existing team-owned test telemetry with service labels matching the alert and the metric names in backend/app/tools/prometheus.py. Check the configured trace, log and metric endpoints against a known staging request before collecting results. Keep simulator mode off for that run. External verification remains open.

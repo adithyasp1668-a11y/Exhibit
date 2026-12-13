@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import List, Optional, Set, Tuple
 
@@ -15,6 +16,22 @@ def _verified(cited: List[str], known: Set[str]) -> List[str]:
         if ex in known and ex not in out:
             out.append(ex)
     return out
+
+
+def evidence_gap(text: str, ids: List[str], steps: List[ToolLogEntry]) -> Optional[str]:
+    """Reject checkable mismatches. Passing these checks does not prove causality."""
+    records = {ex: t.summary for t in steps if t.kind == "tool" and t.status == "ok" for ex in t.exhibits}
+    refs = re.findall(r"\b(?:MET|TRACE|LOG|CHG|EVT)-\d+\b", text, re.I)
+    if not ids or any(i not in records for i in ids) or any(i not in ids for i in refs):
+        return "Missing or mismatched citation"
+    if re.search(r"\b(never|not|no|without|unrelated|ruled out)\b|n['’]t\b", text, re.I):
+        return "Negative claim needs human review"
+    def values(s):
+        return {re.sub(r"\s+", "", v.lower()) for v in re.findall(
+            r"\b\d+(?:\.\d+)?\s*(?:ms\b|s\b|%|MiB\b|GiB\b|MB\b|rps\b)", s, re.I)}
+    if values(text) - values(" ".join(records[i] for i in ids)):
+        return "Measurement missing from cited evidence"
+    return None
 
 
 def link_proofs(

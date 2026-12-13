@@ -30,6 +30,13 @@ test("a denied peak is withheld even with vocabulary overlap", () => {
   const result = ask("checkout latency never reached 950ms");
   assert.equal(result.answer, ""); assert.match(result.warning, /peak/);
 });
+test("withhold reversed meaning and unsupported claims", () => {
+  const result = ask("checkout latency never reached 950ms");
+  assert.match(result.warning, /withheld/);
+  assert.equal(result.answer, "");
+  assert.equal(ask("Redis evicted keys").answer, "");
+  assert.equal(ask("checkout hit 800ms").answer, "");
+});
 
 test("evidence records reject mismatches, missing payloads and malformed samples", () => {
   for (const [type, field] of Object.entries({ metric:"series", trace:"spans", log:"lines", event:"events", change:"diff" })) {

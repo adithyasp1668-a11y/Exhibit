@@ -2,7 +2,37 @@
 
 ## Local handoff · 14 December 2026
 
-Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The current workspace opens the inbox, serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+Start with the [two-laptop guide](LOCAL_DEMO.md) and [roadmap](MASTER_ROADMAP.md). The earlier entries below describe specific revisions. The homepage offers a sample walkthrough. The incident inbox includes Fault Lab and service health. The backend serializes investigation starts, bounds model evidence, supports blind exercises, flags duplicate traces and provides reviewer-requested simulator recovery observations. The evaluation screen separates historical replay from current paired results. Repeated model benchmarks, timed user comparisons and deployment validation remain open.
+
+## Current local verification through phase 7
+
+Working tree based on 675db7b. Steps below cover local functionality. Repeated quality targets, reviewed semantic accuracy and real application telemetry remain open.
+
+### 2026-12-13 · Phase 2 follow-up
+
+Restored the historical landing experience with two static examples isolated from the workspace. Lint passed. Local Chrome checked overflow at 320, 390, 768 and 1440 px, network selection, replay navigation, simulated review through approval and benchmark switching. No live action occurred.
+
+### 2026-12-13 · Phase 3.3 follow-up
+
+Added a 30-second refresh for six Prometheus readings on the selected or latest alert service. test_health passed for zero, stale and unavailable readings. Lint and 33 frontend tests passed. External telemetry still unverified.
+
+### 2026-12-13 · Phase 4 follow-up
+
+104 backend tests and 33 frontend tests passed, including simulator tool events, dependency links, findings, timeline and recovery. This checks the local flow only. The recorded Jaeger miss remains relevant.
+
+### 2026-12-13 · Phase 5 follow-up
+
+Six evidence frontend tests and six backend checks (milestones and test_backend) passed. Copilot withholds weak matches, reversed wording and missing measurements. Diagnosis checks downgrade suspect claims. These conservative rules can withhold valid negative findings and do not measure the ≥90% human-reviewed support goal.
+
+### 2026-12-13 · Phase 6 follow-up
+
+107 backend tests passed. Eight simultaneous starts on one SQLite case yielded one start and one audit event. Oversized compact results are omitted before storage or model delivery. This budget estimates unique tool payloads, not total billed tokens. Degraded evidence now marks findings inconclusive, disables proposals and scores as a miss. Live Gemini quality remains unmeasured.
+
+### 2026-12-13 · Phase 7 follow-up
+
+Local Fault Lab verified with 108 backend tests plus one offline comparison test. test_lab_flow exercised S01–S12, V01–V05 and random blind selection through the reviewer API, blocked early reveal, checked case identity and reset each run. A seeded ranking tested reveal, not Gemini accuracy. Answers live separately in SQLite. Chrome lab-browser.cjs checked fixture-based health, reveal and cleanup at 390 and 1440 px. Production build, lint and 33 frontend tests passed. No CustomWorks changes, real cluster trials or paid benchmarks. See LOCAL_DEMO.md for limits.
+
+## Prior audit and implementation history
 
 ## Phase 0–7 recheck
 

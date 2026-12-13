@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from .cases import build_proposed_action
 from .gemini_client import GeminiClient, GeminiUnavailable
-from .proof_linker import link_proofs, link_timeline, proof_gap, run_adversarial_check
+from .proof_linker import evidence_gap, link_proofs, link_timeline, proof_gap, run_adversarial_check
 from .runbooks import match_runbook
 from .schemas import (
     GeminiDiagnosisOut,
@@ -170,7 +170,7 @@ def window_for(firing_time: str) -> Tuple[str, str]:
 
 
 def _estimate_tokens(text: str) -> int:
-    return (len(text) + 3) // 4
+    return (len(text.encode("utf-8")) + 3) // 4
 
 
 # ---------------------------------------------------------------------------
@@ -208,7 +208,7 @@ class Evidence:
 
     def _window(self, args: Dict[str, Any]) -> Tuple[str, str]:
         start, end = parse_time(args.get("start", "")), parse_time(args.get("end", ""))
-        if start and end and start < end:
+        if start and end and parse_time(self.start) <= start < end <= parse_time(self.end):
             return start.isoformat(), end.isoformat()
         return self.start, self.end
 
@@ -261,13 +261,21 @@ class Evidence:
             source = str(res.get("source", name))
             if source not in self.unavailable:
                 self.unavailable.append(source)
+        summary = redact_text(str(res.get("summary") or res.get("detail") or "Completed"))
+        compact = {"status": status, "exhibit_id": res.get("exhibit_id"), "summary": summary}
+        size = _estimate_tokens(json.dumps(compact))
+        if not res.get("exhibit") and size > self.context_budget - self.context_used:
+            self.omitted = True
+            self.unavailable.append("evidence context limit")
+            self.log(ToolLogEntry(step=0, tool=name, args=shown, status="budget_exhausted",
+                                  duration_ms=duration, summary="Result omitted at context limit."))
+            return {"status": "budget_exhausted"}
         exhibits: List[str] = []
         if res.get("exhibit_id") and res.get("exhibit"):
             self.store.save_exhibit(res["exhibit_id"], self.incident.id, res["exhibit"])
 
             exhibits.append(res["exhibit_id"])
 
-        summary = str(res.get("summary") or res.get("detail") or "Completed")
         self.log(ToolLogEntry(step=0, tool=name, args=shown, status=status, duration_ms=duration, summary=summary,
                               exhibits=exhibits, edges=res.get("edges", [])))
 
@@ -317,10 +325,12 @@ class InvestigationOrchestrator:
         incident.tool_log, incident.causes, incident.unknowns = [], [], []
         incident.proposed_action = None
         incident.corrected_cause = None
+        incident.inconclusive = False
         incident.adversarial_check = None
         rb = match_runbook(incident.alert_name, incident.metric)
         incident.runbook_used = f"{rb['id']}: {rb['title']}"
-        incident.similar_incidents = self.store.find_similar_incidents(
+        # Prior reviewed exercises can inadvertently disclose the answer to a blind case.
+        incident.similar_incidents = [] if self.store.lab_answer(incident.id) else self.store.find_similar_incidents(
             incident.service, incident.metric, incident.id
         )
         incident.metrics = None
@@ -359,6 +369,12 @@ class InvestigationOrchestrator:
                 incident.causes, incident.unknowns = link_proofs(diagnosis, evidence.known, evidence.unavailable)
                 if evidence.omitted:
                     incident.unknowns.append("The evidence budget excluded a tool result from the diagnosis. Review the saved activity.")
+                for candidate in incident.causes:
+                    for claim in candidate.claims:
+                        issue = evidence_gap(claim.text, claim.exhibits, incident.tool_log)
+                        if issue and claim.exhibits:
+                            claim.status = "hypothesis"
+                            incident.unknowns.append(f"{issue} ({', '.join(claim.exhibits)})")
                 found = link_timeline(diagnosis.timeline, evidence.known)
                 incident.timeline = [t for t in incident.timeline if t.source != "gemini"] + found
                 # Commands outside the action gate's allowlist are dropped here, never stored as runnable.
@@ -374,7 +390,14 @@ class InvestigationOrchestrator:
                 incident.causes, incident.tool_log, incident.service
             )
             incident.status = "diagnosed"
-            self._note(incident, f"Diagnosed: {top.service} {top.cause_type} ({round(top.confidence * 100)}%)")
+            incident.inconclusive = bool(gap or incident.adversarial_check.status == "warning")
+            if incident.inconclusive:
+                incident.proposed_action = None
+                reason = gap or incident.adversarial_check.note
+                incident.unknowns.insert(0, "Inconclusive. " + reason)
+                self._note(incident, "Inconclusive investigation. Review the evidence before proceeding.")
+            else:
+                self._note(incident, f"Diagnosed: {top.service} {top.cause_type} ({round(top.confidence * 100)}%)")
         except Exception as exc:
             # An API that does not answer is expected now and then; anything else is a bug worth a traceback.
             log.error("investigation %s failed: %s", incident_id, exc, exc_info=not isinstance(exc, GeminiUnavailable))
@@ -512,11 +535,11 @@ class InvestigationOrchestrator:
             return GeminiDiagnosisOut.model_validate_json(raw)
         except ValidationError as first:
             repair = f"{prompt}\n\nYour previous answer was invalid:\n{raw[:4000]}\n\nProblem: {str(first)[:800]}\nReturn corrected JSON only."
-            raw = gemini.generate(repair, config).text or ""
+            raw = gemini.generate(redact_text(repair), config).text or ""
             try:
                 return GeminiDiagnosisOut.model_validate_json(raw)
             except ValidationError as second:
-                self.store.append_audit(incident.id, "invalid_model_output", {"raw": redact_text(raw[:20000]), "error": str(second)[:2000]})
+                self.store.append_audit(incident.id, "invalid_model_output", {"raw": redact_text(raw[:20000]), "error": redact_text(str(second)[:2000])})
                 raise RuntimeError("the model returned invalid output twice; the raw output is in the audit log") from second
 
 

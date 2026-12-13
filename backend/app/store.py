@@ -39,6 +39,10 @@ class CaseStore:
                     created_at TEXT NOT NULL,
                     data TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS lab_answers (
+                    incident_id TEXT PRIMARY KEY,
+                    truth TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS exhibits (
                     id TEXT PRIMARY KEY,
                     incident_id TEXT NOT NULL,
@@ -150,6 +154,16 @@ class CaseStore:
                 (incident.model_dump_json(), incident.id),
             )
         return incident
+
+    def save_lab_answer(self, incident_id: str, truth: Dict[str, str]) -> None:
+        # Isolated from case exports, tool logs, reviewer history and model input.
+        with self._connect() as conn:
+            conn.execute("INSERT INTO lab_answers VALUES (?, ?)", (incident_id, json.dumps(truth)))
+
+    def lab_answer(self, incident_id: str) -> Optional[Dict[str, str]]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT truth FROM lab_answers WHERE incident_id=?", (incident_id,)).fetchone()
+        return json.loads(row["truth"]) if row else None
 
     def next_exhibit_id(self, prefix: str) -> str:
         """The next unused ID such as MET-17. Numbers run across all incidents, so an ID names one exhibit only."""

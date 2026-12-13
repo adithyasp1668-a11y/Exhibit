@@ -5,6 +5,8 @@ import { EmptyState, Field, LoadingPanel } from "@/components/Controls";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import FaultLab from "@/components/FaultLab";
+import Health from "@/components/Health";
 import { listIncidents } from "@/api";
 import { AlertIcon } from "@/components/Icons";
 import { ErrorNotice, SeverityBadge, STATUS_STYLE, StatusBadge } from "@/components/ui";
@@ -121,6 +123,7 @@ function Inbox() {
         </div>
       </div>
 
+      <FaultLab onChange={load} />
       {showGuide && (
         <section aria-label="How Exhibit works" className="ex-panel rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
@@ -174,6 +177,7 @@ function Inbox() {
               </button>
             ))}
           </div>
+          <Health key={service || incidents[0]?.service} service={service || incidents[0]?.service} />
           <details className="ex-well px-4 rounded-xl text-xs text-muted">
             <summary className="cursor-pointer py-3 text-copy">
               {services.length} {services.length === 1 ? "service" : "services"} with cases needing attention

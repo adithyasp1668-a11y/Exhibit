@@ -4,6 +4,7 @@ from eval.offline_compare import compare, inputs
 def test_blind_and_missing():
     case = dict(id="test",data_source="simulated",tool_log=[],causes=[dict(service="cart",cause_type="latency")])
     truth = case["causes"][0]
+    assert not compare(dict(case, inconclusive=True), truth)["exhibit"]["top3"]
     assert inputs(case) == []
     assert compare(case, truth)["abstained"]
     case["tool_log"] = [dict(tool="get_metrics",args={"service":"cart","metric":"p95_latency"},

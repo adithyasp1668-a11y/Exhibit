@@ -41,7 +41,11 @@ Work one numbered step at a time. Update DEVELOPMENT_STATUS and REQUIREMENTS_MAT
 - [x] 5.3 · Compare real Gemini answers with saved records and record misses.
 - [x] 5.4 · Run S01 via API and inspect its saved evidence in desktop and mobile Chrome.
 - [x] 6 · Local regression coverage for same-case starts, SQLite persistence, bounded tool summaries, fallback, output repair and stream recovery.
-- [x] 7 · Offline blind reveal and five challenge variants. All 12 standard simulator injection, cleanup and opening prompt checks passed.
+- [x] 7.1 · Offline blind reveal and five challenge variants. All 12 standard simulator injection, cleanup and opening prompt checks passed.
+
+- [x] 6.1 · Local verification of atomic starts, persistence, bounded collection, output validation, fallback, evidence checks and inconclusive outcomes. See [checks](DEVELOPMENT_STATUS.md#current-local-verification-through-phase-7).
+- [ ] 6.2 · Measure live Gemini correctness and calibrated confidence on repeated trials. Validate total model token use and manually review semantic support.
+- [x] 7.2 · Local Fault Lab, twelve standard exercises, five variants, blind start, gated reveal and simulator reset. See [scope](REQUIREMENTS_MATRIX.md#current-local-verification-through-phase-7).
 - [x] 8.1 · Show review, correction, dry run, approval, blocking, audit and export. Check simulated recovery independently in the test harness.
 - [x] 8.2 · Persist simulated post-action latency or error readings with traffic checks and a reviewer audit. Alert clearance remains separate.
 - [x] 9.1 · Verify evaluation display and score saved S01 with the offline rule.
