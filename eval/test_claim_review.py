@@ -35,3 +35,12 @@ def test_review(tmp_path):
     with sheet.open("w") as stream:
         csv.writer(stream).writerows(rows)
     assert "1/2 = 50.00%" in run(sheet, "--score")
+
+def test_safe_blocks_spreadsheet_formulas():
+    from eval.claim_review import safe
+
+    assert safe("=SUM(A1:A2)") == "'=SUM(A1:A2)"
+    assert safe("+1+1") == "'+1+1"
+    assert safe("-1+1") == "'-1+1"
+    assert safe("@SUM(A1)") == "'@SUM(A1)"
+    assert safe("Normal text") == "Normal text"
