@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "step": {
+      "title": "Step",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "observed_at": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "step",
+    "status",
+    "observed_at",
+    "evidence_ids"
+  ],
+  "title": "Progress",
+  "type": "object"
+}

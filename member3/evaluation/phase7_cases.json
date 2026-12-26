@@ -1,0 +1,10 @@
+{
+  "comparison-6a21c748-2ffd-4844-b0d7-03ba5faade9c/healthy": ["healthy","d337b5d26317cab67a248c5335004140bf20e2002d96727876e5feff86892c52"],
+  "comparison-6a21c748-2ffd-4844-b0d7-03ba5faade9c/rejection": ["rejection","863165845ce2db3906722029c9b81e003a29b9eef55f126bfe51d45d89ab35a2"],
+  "comparison-6a21c748-2ffd-4844-b0d7-03ba5faade9c/missing": ["missing","9ff7e161f87ef58310bcfb6728aa39da8cea91c6b8a7811adca21c74363a8e3d"],
+  "phase3-c639e39e-eb15-479a-ba7e-d8e32e3b8ba3": ["payment-down",null],
+  "phase3-8ba7795e-57ab-404f-9ddb-601e8d3c46e7": ["ambiguous",null],
+  "phase3-09731514-ced3-4e59-ab67-95d5de863f57": ["slow-payment",null],
+  "phase3-a0f40157-ed7f-4211-bc68-d9d01afec2fb": ["slow-shipping",null],
+  "phase3-778da3d0-a801-4b1f-ac12-3d35178cb038": ["bad-route",null]
+}
