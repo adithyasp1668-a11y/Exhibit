@@ -4,6 +4,7 @@ import {
   alertTitle,
   approvalLock,
   average,
+  canCheckRecovery,
   canCompare,
   canRunFix,
   caseState,
@@ -213,4 +214,11 @@ test("a compared fix says what it did to the worst reading", () => {
   const failed = (error) => optionResult({ title: "x", command: "x", proposed: false, simulation: null, error });
   assert.equal(failed('$ kubectl\nerror: no rollout history found for deployment "x"').detail, "There is no earlier version to go back to.");
   assert.equal(failed("$ kubectl\nsomething else").detail, "something else");
+});
+
+test("a person checks recovery when Exibit cannot measure it", () => {
+  const practice = { data_source: "simulated" };
+  assert.equal(canCheckRecovery(make({ ...practice, metric: "error_rate_pct" })), true);
+  assert.equal(canCheckRecovery(make({ ...practice, metric: "kube_pod_container_status_restarts_total" })), false);
+  assert.equal(canCheckRecovery(make({ data_source: "cluster", metric: "error_rate_pct" })), false);
 });

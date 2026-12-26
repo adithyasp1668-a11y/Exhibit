@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "@/lib/live/client";
 import {
   approvalLock,
+  canCheckRecovery,
   improving,
   reading as show,
   recovered,
@@ -355,7 +356,7 @@ export function FixPanel({ item }: { item: Case }) {
           </div>
         </form>
       )}
-      {fix.status === "approved" && reviewer && simulated && (
+      {fix.status === "approved" && reviewer && canCheckRecovery(item) && (
         <button
           className={recovered(fix) ? "control" : "control strong"}
           disabled={Boolean(busy)}
@@ -375,7 +376,7 @@ export function FixPanel({ item }: { item: Case }) {
       {reviewer && open && open.reason !== "stuck" && (
         <details
           className="more"
-          open={!simulated || open.reason === "outcome_unknown"}
+          open={!canCheckRecovery(item) || open.reason === "outcome_unknown"}
         >
           <summary>Record what you found yourself</summary>
           <SettleForm open={open} />

@@ -117,6 +117,17 @@ export function canCompare(item: Case): boolean {
   );
 }
 
+const MEASURABLE = [
+  "error_rate_pct",
+  "error_rate",
+  "http_request_duration_p95_ms",
+  "p95_latency",
+];
+/** Exibit can only measure recovery for these alerts. For others, such as restarts, a person looks. */
+export function canCheckRecovery(item: Case): boolean {
+  return item.data_source === "simulated" && MEASURABLE.includes(item.metric);
+}
+
 /** What one compared fix did, in a few words. */
 export function optionResult({ simulation: trial, error }: FixOption): {
   tone: "good" | "bad" | "quiet";
