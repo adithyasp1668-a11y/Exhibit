@@ -9,7 +9,9 @@ directly and every endpoint gets them the same way:
           pending | dry_run_ready --block--> blocked
           pending | dry_run_ready --trial run--> unchanged, with a prediction
           no trial run, dry run or approval while its diagnosis stands rejected or corrected
-          back to pending if the outcome of an approved command is unknown
+          approving after a failed trial run needs a reason
+          back to pending if the outcome of an approved command is unknown,
+          then approved if a reviewer records that it ran
 
 Trial runs, dry runs, approved commands and recovery checks are transactions:
 recorded as running before they start and closed with their outcome. Only one
@@ -37,8 +39,10 @@ from .schemas import (
     Incident,
     IncompleteTransaction,
     ProposedAction,
+    RecoveryConfirmation,
     ReviewEntry,
     ReviewIn,
+    SettleIn,
     TimelineEntry,
     Transaction,
     TransactionKind,
@@ -481,8 +485,9 @@ class CaseService:
             raise CaseError(f"Dry run failed:\n{failure}") from failure
         return inc.proposed_action
 
-    def approve(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+    def approve(self, incident_id: str, action_id: str, actor: str, reason: str = "") -> ProposedAction:
         self._close_stuck(incident_id)
+        reason = reason.strip()
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status != "dry_run_ready":
@@ -490,8 +495,16 @@ class CaseService:
             self._refuse_if_overruled(inc)
             if inc.submitted_by and inc.submitted_by == actor:
                 raise Forbidden("You submitted this alert, so another reviewer must approve its action")
+            trial = action.simulation
+            against_trial = trial is not None and trial.verdict in simulation.FAILED
+            if against_trial and not reason:
+                raise CaseError(f"{trial.summary} Say why you are approving it anyway")
             cmd = self._command(action)
             tx = self._open(unit, inc, action, "execute", actor)
+            if reason:
+                # Saved before the command starts, so that nothing that happens to it can lose the reason.
+                given = {"actor": actor, "transaction_id": tx.id, "reason": reason, "trial_run": trial.verdict if trial else None}
+                unit.audit(incident_id, "approval_reason", given)
 
         output, failure = self._attempt(tx, lambda: self.runner.execute(cmd), RuntimeError)
 
@@ -506,12 +519,19 @@ class CaseService:
                     unit.finish_transaction(tx.id, "failed", str(failure))
                 else:
                     inc.proposed_action = action.model_copy(
-                        update={"status": "approved", "approved_by": actor, "executed_at": self.now(), "execution_output": output}
+                        update={
+                            "status": "approved",
+                            "approved_by": actor,
+                            "approval_reason": reason or None,
+                            "executed_at": self.now(),
+                            "execution_output": output,
+                        }
                     )
                     simulated = inc.data_source == "simulated"
                     ran_on = "Executed on the simulated cluster" if simulated else "Executed with the scoped remediation account"
-                    self._log(inc, "approved", actor, ran_on)
-                    inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {actor} and run: {action.command}"))
+                    why = f". Approved although its trial run failed: {reason}" if against_trial else f". Reason: {reason}" if reason else ""
+                    self._log(inc, "approved", actor, ran_on + why)
+                    inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {actor} and run: {action.command}{why}"))
                     unit.audit(
                         incident_id,
                         "action_approved",
@@ -557,6 +577,47 @@ class CaseService:
         if failure:
             raise Conflict(str(failure)) from failure
         return inc.proposed_action
+
+    def settle(self, transaction_id: int, settlement: SettleIn, actor: str) -> Incident:
+        """Record what a reviewer found out about a command: whether it ran, or whether the service recovered."""
+        incident_id = self.transaction(transaction_id).incident_id
+        self._close_stuck(incident_id)
+        result, note = settlement.result, settlement.note.strip()
+        if not note:
+            raise CaseError("Say how you know")
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            self._refuse_if_investigating(inc)
+            self._refuse_if_running(unit, incident_id)
+            last = incomplete.last_command(self.store.list_audit(incident_id))
+            unknown_outcome = last is not None and last.reason == "outcome_unknown"
+            # Whether the service recovered can be answered again: it may fail again, or the first answer was wrong.
+            if last is None or last.transaction_id != transaction_id or (unknown_outcome and last.settled):
+                raise Conflict("There is nothing to record about this step. Only an incident's latest command can be settled")
+            fitting = ("ran", "did_not_run") if unknown_outcome else ("recovered", "not_recovered")
+            if result not in fitting:
+                raise Conflict(f"This step can only be settled with {' or '.join(fitting)}")
+
+            tx = self.transaction(transaction_id)
+            action = inc.proposed_action if last.on_case else None
+            if action and result == "ran":
+                # A trial run made since then started from a cluster on which the command had already run.
+                inc.proposed_action = action.model_copy(
+                    update={"status": "approved", "approved_by": tx.actor, "executed_at": tx.started_at, "simulation": None}
+                )
+            elif action and result in ("recovered", "not_recovered"):
+                found = RecoveryConfirmation(recovered=result == "recovered", note=note, confirmed_by=actor, confirmed_at=self.now())
+                inc.proposed_action = action.model_copy(update={"recovery_confirmation": found})
+            text = {
+                "ran": "recorded that the approved command ran",
+                "did_not_run": "recorded that the approved command did not run",
+                "recovered": "confirmed that the service recovered",
+                "not_recovered": "recorded that the service has not recovered",
+            }[result]
+            inc.timeline.append(TimelineEntry(time=self.now(), text=f"{actor} {text}: {note}"))
+            unit.save_incident(inc)
+            unit.audit(incident_id, "step_settled", {"actor": actor, "transaction_id": transaction_id, "result": result, "note": note})
+        return inc
 
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
         self._close_stuck(incident_id)

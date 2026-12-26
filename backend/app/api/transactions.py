@@ -1,16 +1,17 @@
-"""Steps Exhibit took on an action: dry runs, approved commands and recovery checks. Read only."""
+"""Steps Exhibit took on an action: trial runs, dry runs, approved commands and recovery checks."""
 
 from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
+from ..auth import require_reviewer
 from ..cases import CaseService
-from ..schemas import IncompleteTransaction, Transaction, TransactionKind, TransactionStatus
+from ..schemas import Incident, IncompleteTransaction, SettleIn, Transaction, TransactionKind, TransactionStatus
 from ..store import CaseStore
 from .deps import get_cases, get_store
-from .errors import errors
+from .errors import REVIEWER_ERRORS, errors
 
 router = APIRouter(prefix="/api", tags=["transactions"])
 
@@ -42,6 +43,21 @@ def list_incomplete_transactions(
 @router.get("/transactions/{transaction_id}", response_model=Transaction, responses=errors(404))
 def get_transaction(transaction_id: int, cases: CaseService = Depends(get_cases)) -> Transaction:
     return cases.transaction(transaction_id)
+
+
+@router.post("/transactions/{transaction_id}/settle", response_model=Incident, responses=errors(400, 404, 409, *REVIEWER_ERRORS))
+def settle_transaction(
+    transaction_id: int,
+    body: SettleIn,
+    background_tasks: BackgroundTasks,
+    reviewer: str = Depends(require_reviewer),
+    cases: CaseService = Depends(get_cases),
+) -> Incident:
+    """Answers the open question about an incomplete transaction, by hand. The note must say how the reviewer knows."""
+    settled = cases.settle(transaction_id, body, reviewer)
+    if body.result == "recovered":
+        background_tasks.add_task(cases.refresh_impact, settled.id)
+    return settled
 
 
 @router.get("/incidents/{incident_id}/transactions", response_model=List[Transaction], responses=errors(404))

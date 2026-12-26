@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, BackgroundTasks, Depends
 
 from ..auth import require_reviewer
 from ..cases import CaseService
-from ..schemas import BlockIn, ProposedAction
+from ..schemas import ApproveIn, BlockIn, ProposedAction
 from .deps import get_cases
 from .errors import REVIEWER_ERRORS, errors
 
@@ -32,10 +34,17 @@ def dry_run_incident_action(
 
 @router.post("/approve", response_model=ProposedAction, responses=errors(400, 403))
 def approve_incident_action(
-    incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer), cases: CaseService = Depends(get_cases)
+    incident_id: str,
+    action_id: str,
+    body: Optional[ApproveIn] = None,
+    reviewer: str = Depends(require_reviewer),
+    cases: CaseService = Depends(get_cases),
 ) -> ProposedAction:
-    """Runs the action. Needs a passing dry run and a reviewer other than the one who submitted the alert."""
-    return cases.approve(incident_id, action_id, reviewer)
+    """Runs the action. Needs a passing dry run and a reviewer other than the one who submitted the alert.
+
+    If the latest trial run failed, it also needs a reason.
+    """
+    return cases.approve(incident_id, action_id, reviewer, body.reason if body else "")
 
 
 @router.post("/block", response_model=ProposedAction, responses=errors(400))

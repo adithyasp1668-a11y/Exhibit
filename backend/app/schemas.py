@@ -96,9 +96,19 @@ class ActionSimulation(BaseModel):
     readings: List[SimulatedReading]  # the alert's own metric first
 
 
+class RecoveryConfirmation(BaseModel):
+    """What a reviewer found when they looked at the service themselves."""
+
+    recovered: bool
+    note: str
+    confirmed_by: str
+    confirmed_at: str
+
+
 class ProposedAction(BaseModel):
     simulation: Optional[ActionSimulation] = None  # the newest trial run
     recovery: Optional[RecoveryCheck] = None
+    recovery_confirmation: Optional[RecoveryConfirmation] = None
     id: str
     description: str
     command: Optional[str] = None
@@ -108,6 +118,7 @@ class ProposedAction(BaseModel):
     rejected_reason: Optional[str] = None  # why a proposed command was refused by the parser
     dry_run_by: Optional[str] = None
     approved_by: Optional[str] = None
+    approval_reason: Optional[str] = None
     blocked_by: Optional[str] = None
     executed_at: Optional[str] = None
     execution_output: Optional[str] = None
@@ -126,8 +137,18 @@ class ReviewIn(BaseModel):
     corrected_cause: Optional[CorrectedCause] = None
 
 
+class ApproveIn(BaseModel):
+    reason: str = Field(default="", max_length=2000)  # required when the trial run failed
+
+
 class BlockIn(BaseModel):
     reason: str = Field(default="", max_length=2000)
+
+
+class SettleIn(BaseModel):
+    # ran and did_not_run answer an unknown outcome; the other two say whether the service recovered.
+    result: Literal["ran", "did_not_run", "recovered", "not_recovered"]
+    note: str = Field(default="", max_length=2000)  # how the reviewer knows
 
 
 class ReviewEntry(BaseModel):

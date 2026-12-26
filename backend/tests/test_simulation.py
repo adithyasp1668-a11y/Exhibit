@@ -49,7 +49,7 @@ class Desk:
 
     def fix(self, case):
         self.svc.dry_run(case, ACTION, "alice")
-        self.svc.approve(case, ACTION, "bob")
+        self.svc.approve(case, ACTION, "bob", "To see what it really does")  # some of these fail their trial run
 
     def really(self, reading):
         """What the cluster itself shows over the five minutes that the trial run covered."""

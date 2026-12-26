@@ -24,6 +24,8 @@ STEP_S = 10
 SETTLED_S = 60  # the end of the run, by which time a fix has taken effect
 TIMEOUT_S = 10
 
+FAILED = ("does_not_recover", "makes_worse")  # verdicts that a reviewer may only override with a reason
+
 _NAMES = {"error_rate": "error rate", "p95_latency": "p95 latency", "restarts": "restart count"}
 
 
