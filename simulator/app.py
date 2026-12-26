@@ -145,7 +145,8 @@ class Kubectl(BaseModel):
     argv: List[str] = Field(..., min_length=2, max_length=20)
 
 
-class Trial(Kubectl):
+class Trial(BaseModel):
+    commands: List[List[str]] = Field(..., min_length=1, max_length=10)  # one argv each, as for /sim/kubectl
     queries: List[str] = Field(..., min_length=1, max_length=10)  # PromQL, as for /api/v1/query_range
     seconds: int = Field(300, ge=60, le=3600)
     step: int = Field(10, ge=5, le=60)
@@ -239,9 +240,9 @@ def kubectl(body: Kubectl) -> Dict[str, Any]:
 
 @app.post("/sim/trial")
 def try_kubectl(body: Trial) -> Dict[str, Any]:
-    """Run a command on a copy of the cluster and read the metrics that would follow."""
-    with lab_lock:  # nothing may change the cluster between the two copies
-        return trial.run(cluster, body.argv, body.queries, body.seconds, body.step)
+    """Run each command on its own copy of the cluster and read the metrics that would follow."""
+    with lab_lock:  # nothing may change the cluster between the copies
+        return trial.run(cluster, body.commands, body.queries, body.seconds, body.step)
 
 
 @app.get("/health")

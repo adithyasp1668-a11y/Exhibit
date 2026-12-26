@@ -224,7 +224,7 @@ exhibit/
 │   ├── app/
 │   │   ├── main.py               # entry point for uvicorn
 │   │   ├── factory.py            # builds the app and the services it owns
-│   │   ├── api/                  # routes: system, alerts, incidents, actions, transactions, evaluation
+│   │   ├── api/                  # routes: system, alerts, incidents, fixes, actions, transactions, evaluation
 │   │   ├── services/             # copilot, service health, evaluation results
 │   │   ├── cases.py              # incident lifecycle, review and approval rules
 │   │   ├── orchestrator.py       # Gemini tool-calling investigation loop
@@ -232,7 +232,8 @@ exhibit/
 │   │   ├── tools/                # prometheus.py, jaeger.py, logs.py, k8s.py, changes.py
 │   │   ├── proof_linker.py       # validates citations, labels hypotheses
 │   │   ├── action_gate.py        # dry run, approval, block, audit
-│   │   ├── simulation.py         # tries a command on a copy of the simulated cluster
+│   │   ├── simulation.py         # tries commands on copies of the simulated cluster
+│   │   ├── comparison.py         # picks the fixes worth trying and ranks them
 │   │   ├── recovery.py           # fresh readings after an approved action
 │   │   ├── impact.py             # failed requests during an incident
 │   │   ├── incomplete.py         # steps that were started but never finished

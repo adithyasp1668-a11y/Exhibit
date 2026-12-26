@@ -4,6 +4,7 @@ import {
   alertTitle,
   approvalLock,
   average,
+  canCompare,
   canRunFix,
   caseState,
   edgesNear,
@@ -15,6 +16,7 @@ import {
   mergeSteps,
   minutesToFix,
   needsPerson,
+  optionResult,
   plainCauses,
   recovered,
   serviceEdges,
@@ -180,4 +182,35 @@ test("times and averages leave out what is not known", () => {
 test("codes are shown as words", () => {
   assert.equal(alertTitle("CheckoutHighErrorRate"), "Checkout high error rate");
   assert.equal(plainCauses("speaks against x (bad_config)."), "speaks against x (wrong setting).");
+});
+
+test("fixes can be compared until one has run or was blocked", () => {
+  const practice = { data_source: "simulated" };
+  assert.equal(canCompare(make(practice)), true, "no fix was suggested");
+  assert.equal(canCompare(make({ ...practice, status: "confirmed", proposed_action: fix() })), true);
+  assert.equal(canCompare(make({ data_source: "cluster" })), false);
+  assert.equal(canCompare(make({ ...practice, status: "new", causes: [] })), false);
+  assert.equal(canCompare(make({ ...practice, status: "rejected" })), false);
+  assert.equal(canCompare(make({ ...practice, status: "confirmed", corrected_cause: cause })), false);
+  for (const status of ["approved", "blocked"])
+    assert.equal(canCompare(make({ ...practice, proposed_action: fix({ status }) })), false);
+});
+
+test("a compared fix says what it did to the worst reading", () => {
+  const line = (service, without_command, with_command) => ({
+    service, metric: "error_rate", unit: "%", limit: 5, without_command, with_command,
+  });
+  const option = (verdict, readings, recovers_after_s = null) => ({
+    title: "x", command: "x", proposed: false, error: null, simulation: { verdict, readings, recovers_after_s },
+  });
+  const both = [line("frontend", 8.5, 0.6), line("checkoutservice", 100, 0.82)];
+  assert.deepEqual(optionResult(option("recovers", both, 30)), {
+    tone: "good", label: "Works in 30 seconds", detail: "Failed requests on checkoutservice go from 100% to 0.8%.",
+  });
+  assert.equal(optionResult(option("recovers", both)).label, "Works");
+  const same = optionResult(option("does_not_recover", [line("checkoutservice", 100, 100)]));
+  assert.deepEqual([same.tone, same.detail], ["bad", "Failed requests on checkoutservice stay at 100%."]);
+  const failed = (error) => optionResult({ title: "x", command: "x", proposed: false, simulation: null, error });
+  assert.equal(failed('$ kubectl\nerror: no rollout history found for deployment "x"').detail, "There is no earlier version to go back to.");
+  assert.equal(failed("$ kubectl\nsomething else").detail, "something else");
 });

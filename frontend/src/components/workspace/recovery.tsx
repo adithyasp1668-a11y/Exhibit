@@ -19,6 +19,7 @@ import { Blank, Heading, Panel } from "./common";
 
 const KIND: Record<RunStep["kind"], string> = {
   simulation: "Trial on a copy",
+  comparison: "Fixes compared",
   dry_run: "Safety check",
   execute: "Fix run",
   recovery_check: "Recovery check",
@@ -74,7 +75,10 @@ function Fixes() {
             {alertTitle(item.alert_name)}
           </Link>
         </h3>
-        <FixPanel key={item.id} item={item} />
+        <FixPanel
+          key={`${item.id}${item.proposed_action?.id}`}
+          item={item}
+        />
       </div>
     </>
   );
@@ -110,7 +114,7 @@ function Steps() {
   // Listed again whenever a case changes, since every step belongs to one.
   const { cases } = useLive();
   const key = (cases ?? [])
-    .map((item) => `${item.id}${item.proposed_action?.status}${item.action_log.length}${item.proposed_action?.recovery?.checked_at}${item.proposed_action?.simulation?.simulated_at}`)
+    .map((item) => `${item.id}${item.proposed_action?.status}${item.action_log.length}${item.proposed_action?.recovery?.checked_at}${item.proposed_action?.simulation?.simulated_at}${item.fix_comparison?.compared_at}`)
     .join();
   const { data, error } = useLoad(cases ? key : null, api.steps);
   if (error) return <Problem>{error}</Problem>;

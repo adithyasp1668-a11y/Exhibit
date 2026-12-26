@@ -8,12 +8,13 @@ directly and every endpoint gets them the same way:
   action: pending --dry run--> dry_run_ready --approve--> approved
           pending | dry_run_ready --block--> blocked
           pending | dry_run_ready --trial run--> unchanged, with a prediction
-          no trial run, dry run or approval while its diagnosis stands rejected or corrected
+          none | pending | dry_run_ready --choose a compared fix--> another action, pending
+          no trial run, comparison, dry run or approval while its diagnosis stands rejected or corrected
           approving after a failed trial run needs a reason
           back to pending if the outcome of an approved command is unknown,
           then approved if a reviewer records that it ran
 
-Trial runs, dry runs, approved commands and recovery checks are transactions:
+Trial runs, comparisons, dry runs, approved commands and recovery checks are transactions:
 recorded as running before they start and closed with their outcome. Only one
 can run on an incident at a time.
 """
@@ -27,13 +28,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
-from . import impact, incomplete, simulation
+from . import comparison, impact, incomplete, simulation
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
     ActionLogEntry,
     AlertIn,
     AlertmanagerAlert,
+    FixComparison,
     GeminiActionOut,
     Impact,
     Incident,
@@ -49,6 +51,7 @@ from .schemas import (
     is_valid_service_name,
 )
 from .store import CaseStore, Unit
+from .tools.k8s import memory_limit_mib
 from .tools.prometheus import MetricsUnavailable
 
 log = logging.getLogger("exhibit")
@@ -231,6 +234,7 @@ class CaseService:
             inc.error = None
             inc.tool_log, inc.causes, inc.unknowns = [], [], []
             inc.proposed_action = None
+            inc.fix_comparison = None
             inc.corrected_cause = None
             inc.adversarial_check = None
             inc.inconclusive = False
@@ -330,6 +334,7 @@ class CaseService:
         for tx in unit.running_transactions(incident_id):
             step = {
                 "simulation": "A trial run",
+                "comparison": "A comparison of fixes",
                 "dry_run": "A dry run",
                 "execute": "The approved command",
                 "recovery_check": "A recovery check",
@@ -391,6 +396,7 @@ class CaseService:
         # The command may have run, and running `rollout undo` twice restores the bad revision. Start the gate over.
         # An earlier prediction started from a cluster on which the command had not run.
         inc.proposed_action = action.model_copy(update={"status": "pending", "simulation": None})
+        inc.fix_comparison = None
         note = f"Outcome unknown: {reason}. Check the cluster before running this again"
         self._log(inc, "failed", tx.actor, note)
         inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {tx.actor} may have run. {note}"))
@@ -452,6 +458,92 @@ class CaseService:
         if failure:
             raise CaseError(f"Trial run failed:\n{failure}") from failure
         return inc.proposed_action
+
+    def _undecided(self, inc: Incident) -> Optional[ProposedAction]:
+        """The action on the case, if there is one. Refuses once it has run or was blocked: then only a rerun starts over."""
+        action = inc.proposed_action
+        if action and action.status in ("approved", "blocked"):
+            raise Conflict(f"Action is {action.status}. Rerun the investigation to look for another fix")
+        return action
+
+    def compare_fixes(self, incident_id: str, actor: str) -> FixComparison:
+        """Try the fixes that fit the diagnosis on copies of the simulated cluster, and save them ranked. Nothing is chosen or run."""
+        self._close_stuck(incident_id)
+        base = simulator_url()
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            if inc.status not in REVIEWABLE or not inc.causes:
+                raise Conflict("There is no diagnosis to compare fixes for yet")
+            if not base or inc.data_source != "simulated":
+                raise Conflict("Comparing fixes needs the cluster simulator. A real cluster cannot be copied")
+            self._refuse_if_overruled(inc)
+            action = self._undecided(inc)
+            proposed = self._command(action) if action and action.command else None
+            reason = simulation.why_not(inc)
+            if reason:
+                raise Conflict(reason)
+            self._refuse_if_running(unit, incident_id)
+            # No single command: the audit entry lists every one that was tried.
+            tx = unit.start_transaction(incident_id, action.id if action else f"ACT-{incident_id}", "comparison", actor, None)
+
+        now = datetime.fromisoformat(self.now())
+        found, failure = self._attempt(
+            tx,
+            lambda: comparison.compare(base, inc, proposed, self.namespace, memory_limit_mib, actor, now),
+            simulation.TrialFailed,
+        )
+
+        with self.store.unit() as unit:
+            if failure:
+                unit.finish_transaction(tx.id, "failed", str(failure))
+            else:
+                inc = self._load(unit, incident_id)
+                inc.fix_comparison = found
+                tried = next((o.simulation for o in found.options if o.proposed), None)
+                if inc.proposed_action and tried:
+                    # The proposed fix has just had a trial run, so approving it follows this result.
+                    inc.proposed_action = inc.proposed_action.model_copy(update={"simulation": tried})
+                unit.save_incident(inc)
+                unit.audit(incident_id, "fixes_compared", {"actor": actor, "transaction_id": tx.id, "comparison": found.model_dump()})
+                unit.finish_transaction(tx.id, "succeeded", found.summary)
+        if isinstance(failure, simulation.SimulatorDown):
+            raise Unavailable(str(failure)) from failure
+        if failure:
+            raise CaseError(f"The fixes could not be tried:\n{failure}") from failure
+        return found
+
+    def choose_fix(self, incident_id: str, command: str, actor: str) -> ProposedAction:
+        """Make a compared fix the case's action. It starts at the beginning of the gate, with the trial run it already had."""
+        self._close_stuck(incident_id)
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            self._refuse_if_investigating(inc)
+            self._refuse_if_running(unit, incident_id)
+            self._refuse_if_overruled(inc)
+            old = self._undecided(inc)
+            option = next((o for o in (inc.fix_comparison.options if inc.fix_comparison else []) if o.command == command), None)
+            if not option:
+                raise Conflict("Only a fix from the newest comparison can be chosen. Compare the fixes first")
+            if not option.simulation:
+                raise Conflict("This fix does not work on a copy of the cluster, so it cannot be chosen")
+            if old and old.command == option.command:
+                return old  # keeps its dry run
+            # A new ID: someone who still sees the old action must not dry run or approve this one by mistake.
+            chosen = ProposedAction(
+                id=f"ACT-{incident_id}-{uuid.uuid4().hex[:6].upper()}", description=f"{option.title}.", command=option.command,
+                status="pending", simulation=option.simulation, chosen_by=actor,
+            )
+            self._command(chosen)
+            inc.proposed_action = chosen
+            instead = f" instead of: {old.command}" if old and old.command else ""
+            inc.timeline.append(TimelineEntry(time=self.now(), text=f"{actor} chose another fix: {option.command}{instead}"))
+            unit.save_incident(inc)
+            unit.audit(
+                incident_id,
+                "fix_chosen",
+                {"actor": actor, "action": chosen.model_dump(), "replaced": old.model_dump() if old else None},
+            )
+        return chosen
 
     def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
         self._close_stuck(incident_id)
@@ -611,6 +703,7 @@ class CaseService:
                 inc.proposed_action = action.model_copy(
                     update={"status": "approved", "approved_by": tx.actor, "executed_at": tx.started_at, "simulation": None}
                 )
+                inc.fix_comparison = None
             elif action and result in ("recovered", "not_recovered"):
                 found = RecoveryConfirmation(recovered=result == "recovered", note=note, confirmed_by=actor, confirmed_at=self.now())
                 inc.proposed_action = action.model_copy(update={"recovery_confirmation": found})

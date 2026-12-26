@@ -1,6 +1,6 @@
-"""Predicts what a command would do, by running it on a copy of the simulated cluster.
+"""Predicts what commands would do, by running each on its own copy of the simulated cluster.
 
-The copy runs a few minutes ahead twice, with and without the command, and both runs are read
+One more copy runs ahead without a command. Every copy runs a few minutes ahead and is read
 with the queries Exhibit uses everywhere else. A real cluster cannot be copied like this.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import datetime
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple, Union
 
 import httpx
 
@@ -57,9 +57,9 @@ def _at_end(metric: str, points: List[Tuple[float, float]]) -> float:
     return max(value for at, value in points if at >= points[-1][0] - SETTLED_S)
 
 
-def why_not(incident: Incident, command: RemediationCommand) -> Optional[str]:
-    """Why a trial run would tell nothing about this action, or None if it would."""
-    if command.verb == "scale":
+def why_not(incident: Incident, command: Optional[RemediationCommand] = None) -> Optional[str]:
+    """Why a trial run would tell nothing about this action, or about any action on this incident. None if it would."""
+    if command and command.verb == "scale":
         return "The simulator does not model the number of replicas, so a trial run cannot show what scaling does"
     try:
         _limit(incident)
@@ -75,25 +75,40 @@ def _limit(incident: Incident) -> AlertLimit:
     return alert_limit(incident)
 
 
-def _run(base: str, command: RemediationCommand, watched: Dict[Tuple[str, str], AlertLimit]) -> List[_Watched]:
+def _points(answer: Any, count: int) -> List[List[Tuple[float, float]]]:
+    """The readings for each query. Raises ValueError unless every query is answered with real numbers."""
+    run = [[(float(at), float(value)) for at, value in points] for points in answer]
+    if len(run) != count or any(not math.isfinite(value) for points in run for _, value in points):
+        raise ValueError("incomplete readings")
+    return run
+
+
+def _run(
+    base: str, commands: List[RemediationCommand], watched: Dict[Tuple[str, str], AlertLimit]
+) -> List[Union[List[_Watched], TrialFailed]]:
+    """What each command did on its own copy, or why it did not work there. Raises TrialFailed if no command can be tried."""
     queries = [METRICS[metric].query.format(s=service) for service, metric in watched]
-    request = {"argv": command.argv(), "queries": queries, "seconds": DURATION_S, "step": STEP_S}
+    request = {"commands": [c.argv() for c in commands], "queries": queries, "seconds": DURATION_S, "step": STEP_S}
     try:
         response = httpx.post(f"{base}/sim/trial", json=request, timeout=TIMEOUT_S)
         response.raise_for_status()
         body = response.json()
-        code, output = int(body["exit_code"]), str(body["output"])
-        runs = [[[(float(at), float(value)) for at, value in points] for points in body[key]] for key in ("without_command", "with_command")]
-        if any(len(run) != len(queries) or any(not math.isfinite(value) for points in run for _, value in points) for run in runs):
-            raise ValueError("incomplete readings")
+        without = _points(body["without_command"], len(queries))
+        trials = [(int(t["exit_code"]), str(t["output"]), _points(t["with_command"], len(queries))) for t in body["trials"]]
+        if len(trials) != len(commands):
+            raise ValueError("incomplete trials")
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
         raise SimulatorDown(f"The cluster simulator did not answer: {exc}") from exc
-    if code != 0:
-        raise TrialFailed(f"$ {command.display()}\n{output or f'kubectl exited with code {code}'}")
-    found = [_Watched(service, limit, *points) for ((service, _), limit), *points in zip(watched.items(), *runs)]
-    for item in found:
-        if not item.without_command or not item.with_command:
-            raise TrialFailed(f"The simulator has no {_NAMES[item.limit.metric]} for {item.service}")
+    found: List[Union[List[_Watched], TrialFailed]] = []
+    for command, (code, output, with_) in zip(commands, trials):
+        if code != 0:
+            found.append(TrialFailed(f"$ {command.display()}\n{output or f'kubectl exited with code {code}'}"))
+            continue
+        items = [_Watched(service, limit, *points) for ((service, _), limit), *points in zip(watched.items(), without, with_)]
+        for item in items:
+            if not item.without_command or not item.with_command:
+                raise TrialFailed(f"The simulator has no {_NAMES[item.limit.metric]} for {item.service}")
+        found.append(items)
     return found
 
 
@@ -146,8 +161,13 @@ def _summary(verdict: str, readings: List[SimulatedReading], after: Optional[int
     return f"In the trial run the command fixed this {when}: {changes([r for r in readings if r.without_command >= r.limit])}."
 
 
-def predict(base: str, incident: Incident, command: RemediationCommand, actor: str, now: datetime) -> ActionSimulation:
-    """Raises TrialFailed if the command or the simulator does not work. Call why_not first."""
+def predict_all(
+    base: str, incident: Incident, commands: List[RemediationCommand], actor: str, now: datetime
+) -> List[Union[ActionSimulation, TrialFailed]]:
+    """One answer per command, in the same order: a prediction, or why the command does not work.
+
+    Raises TrialFailed if none can be tried. Call why_not first.
+    """
     alert = _limit(incident)
     errors = AlertLimit("error_rate", METRICS["error_rate"].unit, ALERT_LIMIT_PCT)
     # The alert's own metric can look fine while requests fail: a call that is refused at once is not slow.
@@ -155,11 +175,21 @@ def predict(base: str, incident: Incident, command: RemediationCommand, actor: s
     for service in (incident.service, STOREFRONT):
         watched.setdefault((service, "error_rate"), errors)
 
-    found = _run(base, command, watched)
-    readings = [item.reading() for item in found]
-    verdict = _verdict(readings)
-    after = _healthy_after(found) if verdict == "recovers" else None
-    return ActionSimulation(
-        verdict=verdict, summary=_summary(verdict, readings, after), simulated_at=now.isoformat(), simulated_by=actor,
-        duration_s=DURATION_S, recovers_after_s=after, readings=readings,
-    )
+    def prediction(found: List[_Watched]) -> ActionSimulation:
+        readings = [item.reading() for item in found]
+        verdict = _verdict(readings)
+        after = _healthy_after(found) if verdict == "recovers" else None
+        return ActionSimulation(
+            verdict=verdict, summary=_summary(verdict, readings, after), simulated_at=now.isoformat(), simulated_by=actor,
+            duration_s=DURATION_S, recovers_after_s=after, readings=readings,
+        )
+
+    return [found if isinstance(found, TrialFailed) else prediction(found) for found in _run(base, commands, watched)]
+
+
+def predict(base: str, incident: Incident, command: RemediationCommand, actor: str, now: datetime) -> ActionSimulation:
+    """Raises TrialFailed if the command or the simulator does not work. Call why_not first."""
+    found = predict_all(base, incident, [command], actor, now)[0]
+    if isinstance(found, TrialFailed):
+        raise found
+    return found

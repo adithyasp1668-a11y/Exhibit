@@ -96,6 +96,30 @@ class ActionSimulation(BaseModel):
     readings: List[SimulatedReading]  # the alert's own metric first
 
 
+class FixOption(BaseModel):
+    """One fix that was tried on its own copy of the simulated cluster."""
+
+    title: str
+    command: str
+    proposed: bool  # whether it is the action that was on the case at the time
+    simulation: Optional[ActionSimulation] = None  # None if the command does not work, see error
+    error: Optional[str] = None
+
+
+class FixComparison(BaseModel):
+    """Several fixes tried from the same moment, best first. Advice: a reviewer chooses."""
+
+    summary: str
+    compared_at: str
+    compared_by: str
+    options: List[FixOption]
+    left_out: List[str] = Field(default_factory=list)  # fixes that were not tried, and why
+
+
+class ChooseFixIn(BaseModel):
+    command: str = Field(..., min_length=1, max_length=300)  # as in one of the compared options
+
+
 class RecoveryConfirmation(BaseModel):
     """What a reviewer found when they looked at the service themselves."""
 
@@ -113,6 +137,7 @@ class ProposedAction(BaseModel):
     description: str
     command: Optional[str] = None
     status: Literal["none", "pending", "dry_run_ready", "approved", "blocked"] = "none"
+    chosen_by: Optional[str] = None  # reviewer who picked it from a comparison; None for the investigation's own proposal
     dry_run_output: Optional[str] = None
     block_reason: Optional[str] = None
     rejected_reason: Optional[str] = None  # why a proposed command was refused by the parser
@@ -273,6 +298,7 @@ class Incident(BaseModel):
     unknowns: List[str] = Field(default_factory=list)
     timeline: List[TimelineEntry] = Field(default_factory=list)
     proposed_action: Optional[ProposedAction] = None
+    fix_comparison: Optional[FixComparison] = None  # the newest one
     action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)
     corrected_cause: Optional[CorrectedCause] = None
@@ -294,7 +320,7 @@ class AuditEntry(BaseModel):
     timestamp: str
 
 
-TransactionKind = Literal["simulation", "dry_run", "execute", "recovery_check"]
+TransactionKind = Literal["simulation", "comparison", "dry_run", "execute", "recovery_check"]
 # interrupted: Exhibit cannot tell whether the step took effect.
 TransactionStatus = Literal["running", "succeeded", "failed", "interrupted"]
 

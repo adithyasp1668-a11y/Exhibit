@@ -10,6 +10,7 @@ import {
 } from "@/lib/live/cases";
 import type { Case, Fix, OpenStep, Settlement } from "@/lib/live/types";
 import { Problem, SignInFirst, Tag } from "./bits";
+import { FixOptions } from "./fix-options";
 import { useAction, useLive, useSignIn } from "./provider";
 
 const VERDICT = {
@@ -138,11 +139,14 @@ export function FixPanel({ item }: { item: Case }) {
   const fix = item.proposed_action;
   if (!fix)
     return (
-      <p className="quiet-note">
-        {item.status === "new" || item.status === "investigating"
-          ? "A fix may be suggested once the cause is known."
-          : "No safe automatic fix was suggested. This one needs a person."}
-      </p>
+      <div className="stack">
+        <p className="quiet-note">
+          {item.status === "new" || item.status === "investigating"
+            ? "A fix may be suggested once the cause is known."
+            : "No safe automatic fix was suggested. This one needs a person."}
+        </p>
+        <FixOptions item={item} />
+      </div>
     );
 
   const trial = fix.simulation;
@@ -176,7 +180,10 @@ export function FixPanel({ item }: { item: Case }) {
 
   return (
     <div className="stack">
-      <p>{fix.description}</p>
+      <p>
+        {fix.description}
+        {fix.chosen_by ? ` Chosen by ${fix.chosen_by}.` : ""}
+      </p>
       {fix.command && <pre className="command">{fix.command}</pre>}
       {fix.rejected_reason && (
         <Problem>
@@ -364,6 +371,7 @@ export function FixPanel({ item }: { item: Case }) {
         </button>
       )}
       <Problem>{error}</Problem>
+      <FixOptions item={item} />
       {reviewer && open && open.reason !== "stuck" && (
         <details
           className="more"
