@@ -18,6 +18,7 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
 | POST CASE/impact | Reviewer required. Counts the failed requests again and returns the result. See Business impact below. |
 | GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
+| GET /api/transactions/incomplete | Steps that need attention, newest first. Accepts incident_id. See Incomplete transactions below. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
 
 Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
@@ -67,6 +68,18 @@ A transaction is one step Exhibit takes on an action. Refused requests and human
 - On startup, steps still marked running are closed as interrupted. Run one backend per database.
 
 Audit entries for these steps carry the matching transaction_id. Databases from earlier versions open as they are, and the transactions table is added.
+
+### Incomplete transactions
+
+`GET /api/transactions/incomplete` returns the steps that need someone's attention. Each entry holds the `transaction`, a `reason` and a `next_step` to show the engineer.
+
+| reason | Meaning | What settles it |
+|---|---|---|
+| stuck | Still marked running after 2 minutes. No step may take that long, so its result was never saved. | The next step on the incident, which closes it as interrupted. |
+| outcome_unknown | An approved command was cut off and may have run. | A later approved command, or blocking the action. |
+| recovery_not_confirmed | The command ran, but the latest recovery check is missing or still above the limit. | A recovery check below the limit. |
+
+An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
 
 ## Verified locally
 

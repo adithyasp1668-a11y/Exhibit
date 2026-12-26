@@ -39,6 +39,7 @@ CONTRACT = {
     "POST /api/incidents/{incident_id}/actions/{action_id}/recovery",
     "GET /api/incidents/{incident_id}/transactions",
     "GET /api/transactions",
+    "GET /api/transactions/incomplete",
     "GET /api/transactions/{transaction_id}",
     "GET /api/exhibits/{exhibit_id}",
     "GET /api/eval/latest",

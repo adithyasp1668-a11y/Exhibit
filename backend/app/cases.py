@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
-from . import impact
+from . import impact, incomplete
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -34,6 +34,7 @@ from .schemas import (
     GeminiActionOut,
     Impact,
     Incident,
+    IncompleteTransaction,
     ProposedAction,
     ReviewEntry,
     ReviewIn,
@@ -147,6 +148,12 @@ class CaseService:
         self.get(incident_id)
         return self.store.list_transactions(incident_id=incident_id)[0][::-1]
 
+    def incomplete_transactions(self, incident_id: Optional[str] = None) -> List[IncompleteTransaction]:
+        """Steps that need attention, for one case or for all of them."""
+        if incident_id is not None:
+            self.get(incident_id)
+        return incomplete.find(self.store, datetime.fromisoformat(self.now()), incident_id)
+
     # -- alerts and investigation -----------------------------------------
 
     def create_incident(
@@ -209,6 +216,7 @@ class CaseService:
         return len(stuck)
 
     def start_investigation(self, incident_id: str) -> Incident:
+        self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc = self._load(unit, incident_id)
             if inc.status == "investigating":
@@ -380,9 +388,18 @@ class CaseService:
                 self._interrupt(unit, tx, "The backend stopped before this step finished")
         return len(cut_off)
 
+    def _close_stuck(self, incident_id: str) -> None:
+        """Free a case whose last step never saved its result. Committed on its own, so a refusal afterwards cannot undo it."""
+        now = datetime.fromisoformat(self.now())
+        with self.store.unit() as unit:
+            for tx in unit.running_transactions(incident_id):
+                if incomplete.is_stuck(tx, now):
+                    self._interrupt(unit, tx, "The result of this step was never saved")
+
     # -- steps ----------------------------------------------------------------
 
     def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status not in ("pending", "dry_run_ready"):
@@ -419,6 +436,7 @@ class CaseService:
         return inc.proposed_action
 
     def approve(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status != "dry_run_ready":
@@ -464,6 +482,7 @@ class CaseService:
     def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
         from .recovery import observe
 
+        self._close_stuck(incident_id)
         base = simulator_url()
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
@@ -494,6 +513,7 @@ class CaseService:
         return inc.proposed_action
 
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
+        self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status in ("approved", "blocked"):

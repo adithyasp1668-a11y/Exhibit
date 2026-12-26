@@ -233,6 +233,7 @@ exhibit/
 │   │   ├── action_gate.py        # dry run, approval, block, audit
 │   │   ├── recovery.py           # fresh readings after an approved action
 │   │   ├── impact.py             # failed requests during an incident
+│   │   ├── incomplete.py         # steps that were started but never finished
 │   │   ├── schemas.py            # Pydantic models + Gemini response schema
 │   │   ├── store.py              # reads and writes case files, evidence, audit and transactions
 │   │   └── db.py                 # SQLite tables and connections (SQLAlchemy)
@@ -499,6 +500,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/impact` | Count the failed requests again. The result is `impact` in the case file |
 | `GET` | `/api/incidents/{id}/transactions` | Every dry run, approved command and recovery check on this incident, with its outcome |
 | `GET` | `/api/transactions`, `/api/transactions/{transaction_id}` | The same for all incidents, newest first. Optional `status`, `kind`, `limit`, `offset` |
+| `GET` | `/api/transactions/incomplete` | Stuck steps, commands with an unknown outcome and fixes nobody confirmed. Optional `incident_id` |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
 | `GET` | `/health`, `/ready` | The process is up; the case database also answers |
  

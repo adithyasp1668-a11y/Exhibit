@@ -269,6 +269,17 @@ class Transaction(BaseModel):
     detail: Optional[str] = None  # what the step returned, or why it did not succeed
 
 
+IncompleteReason = Literal["stuck", "outcome_unknown", "recovery_not_confirmed"]
+
+
+class IncompleteTransaction(BaseModel):
+    """A step that needs someone's attention before the incident can be called fixed."""
+
+    transaction: Transaction
+    reason: IncompleteReason
+    next_step: str
+
+
 class ConfigOut(BaseModel):
     data_source: Literal["cluster", "simulated"]
     models: List[str]

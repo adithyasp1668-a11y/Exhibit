@@ -7,7 +7,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Response
 
 from ..cases import CaseService
-from ..schemas import Transaction, TransactionKind, TransactionStatus
+from ..schemas import IncompleteTransaction, Transaction, TransactionKind, TransactionStatus
 from ..store import CaseStore
 from .deps import get_cases, get_store
 from .errors import errors
@@ -28,6 +28,15 @@ def list_transactions(
     rows, total = store.list_transactions(status=status, kind=kind, limit=limit, offset=offset)
     response.headers["X-Total-Count"] = str(total)
     return rows
+
+
+@router.get("/transactions/incomplete", response_model=List[IncompleteTransaction], responses=errors(404))
+def list_incomplete_transactions(
+    incident_id: Optional[str] = Query(None, max_length=100, description="Only this incident"),
+    cases: CaseService = Depends(get_cases),
+) -> List[IncompleteTransaction]:
+    """Steps that got stuck, commands whose outcome is unknown, and fixes that no check has confirmed. Newest first."""
+    return cases.incomplete_transactions(incident_id)
 
 
 @router.get("/transactions/{transaction_id}", response_model=Transaction, responses=errors(404))
