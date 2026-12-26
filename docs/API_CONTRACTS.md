@@ -5,10 +5,11 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | Method and path | Frontend contract |
 |---|---|
 | GET /health, /api/config | Check reachability and read data_source, models and reviewers_configured. Health alone does not test Gemini. |
+| GET /ready | Returns 200 when the case database answers, otherwise 503. Telemetry and Gemini are not checked. |
 | GET /api/me | Send Authorization Bearer token to resolve reviewer identity. |
 | POST /api/alerts | Provide alert_name and service, optionally metric, threshold, observed_value, firing_time, severity and summary. Use the returned incident id. |
 | POST /api/alerts/alertmanager | Webhook returns created IDs in created. |
-| GET /api/incidents, GET CASE | Newest first list or one case. Status moves from new to investigating then diagnosed or failed. Corrections and acceptances both produce confirmed, so inspect review history. |
+| GET /api/incidents, GET CASE | Newest first list or one case. Status moves from new to investigating then diagnosed or failed. Corrections and acceptances both produce confirmed, so inspect review history. The list accepts status, service, severity, limit (1 to 200) and offset. Without them it returns every case. The X-Total-Count header holds the number of matches before paging. |
 | POST CASE/investigate | Launches background work. Do not launch twice on reconnect. |
 | GET CASE/stream | EventSource JSON messages. Deduplicate replayed steps by step number. Close on complete or error and refresh CASE. A complete event can also mean no investigation is running. |
 | GET /api/exhibits/{exhibit_id}, GET CASE/audit | Evidence payload or case audit list. Missing IDs return 404. |
@@ -18,6 +19,16 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
 
 Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
+
+## Where backend code goes
+
+- `api/` holds one module per resource. A route reads the request, calls one service and returns the result.
+- `cases.py` and `services/` hold the rules. They do not import FastAPI.
+- `factory.py` creates the services and puts them on `app.state`. Routes receive them through `api/deps.py`.
+- To refuse a request, raise a `CaseError` subclass from the service. `api/errors.py` turns it into the status and a `detail` message.
+- To replace a service in a test or demo, pass it to `create_app()`. `demo/offline.py` is an example.
+
+`backend/tests/test_api.py` lists every public path. Add new paths there.
 
 ## Verified locally
 

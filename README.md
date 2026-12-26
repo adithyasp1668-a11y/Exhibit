@@ -221,7 +221,11 @@ exhibit/
 │   └── scenarios/                # scenario definitions with the known cause (answer key)
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               # FastAPI app and routes
+│   │   ├── main.py               # entry point for uvicorn
+│   │   ├── factory.py            # builds the app and the services it owns
+│   │   ├── api/                  # routes: system, alerts, incidents, actions, evaluation
+│   │   ├── services/             # copilot, service health, evaluation results
+│   │   ├── cases.py              # incident lifecycle, review and approval rules
 │   │   ├── orchestrator.py       # Gemini tool-calling investigation loop
 │   │   ├── gemini_client.py      # SDK wrapper, retries, backoff, token accounting
 │   │   ├── tools/                # prometheus.py, jaeger.py, logs.py, k8s.py, changes.py
@@ -478,7 +482,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/alerts` | Submit an alert (or receive one from the Alertmanager webhook) and create an incident |
-| `GET` | `/api/incidents` | List incidents with status |
+| `GET` | `/api/incidents` | List incidents, newest first. Optional `status`, `service`, `severity`, `limit`, `offset` |
 | `GET` | `/api/incidents/{id}` | Full case file: causes, exhibits, history, metrics |
 | `GET` | `/api/incidents/{id}/audit` | Append-only audit trail of alert receipt, investigation, review and action events |
 | `POST` | `/api/incidents/{id}/investigate` | Start or rerun the investigation |
@@ -490,6 +494,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
+| `GET` | `/health`, `/ready` | The process is up; the case database also answers |
  
 ## Frontend
  
