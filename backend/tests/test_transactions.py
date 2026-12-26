@@ -57,12 +57,14 @@ def svc(tmp_path, cluster):
 
 
 def diagnosed(svc, submitted_by=None):
+    """An incident whose diagnosis was accepted, so that its action can be approved."""
     inc = svc.create_incident(AlertIn(alert_name="CheckoutErrors", service="checkoutservice"), submitted_by=submitted_by)
     inc.status = "diagnosed"
     inc.causes = [Cause(rank=1, service="paymentservice", cause_type="bad_config", summary="Bad port", confidence=0.9)]
     proposal = GeminiActionOut(description="Roll back", command="kubectl rollout undo deployment/paymentservice")
     inc.proposed_action = build_proposed_action(ACTION, proposal, "default")
     svc.store.update_incident(inc)
+    svc.record_review(inc.id, ReviewIn(decision="accept", reason="Matches the change"), "alice")
     return inc.id
 
 

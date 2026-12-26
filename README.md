@@ -497,7 +497,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/review` | `{decision: accept \| correct \| reject, reason, corrected_cause?}` |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/simulate` | Predict the effect of a proposed action on a copy of the simulated cluster |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/dry-run` | Server-side dry run of a proposed action |
-| `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account). `{reason}` is required if the latest trial run failed |
+| `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account). The diagnosis must be accepted first. `{reason}` is required if the latest trial run failed |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
 | `POST` | `/api/incidents/{id}/impact` | Count the failed requests again. The result is `impact` in the case file |

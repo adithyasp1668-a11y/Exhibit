@@ -1,4 +1,4 @@
-"""A person decides: approving against a failed trial run, and settling by hand what Exhibit cannot find out."""
+"""A person decides: accepting the diagnosis, approving against a failed trial run, and settling by hand what Exhibit cannot find out."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from app import recovery
 from app.action_gate import ActionRunner, OutcomeUnknown
 from app.cases import CaseError, CaseService, Conflict, NotFound, build_proposed_action
 from app.factory import create_app
-from app.schemas import ActionSimulation, AlertIn, Cause, GeminiActionOut, RecoveryCheck, SettleIn, SimulatedReading
+from app.schemas import ActionSimulation, AlertIn, Cause, GeminiActionOut, RecoveryCheck, ReviewIn, SettleIn, SimulatedReading
 from app.store import CaseStore, Unit
 
 ACTION = "ACT-1"
@@ -50,14 +50,17 @@ class Desk:
         self.svc.store.update_incident(inc.model_copy(update=changes))
         return case
 
-    def ready(self, trial=None):
-        case = self.case(trial)
+    def accept(self, case):
+        self.svc.record_review(case, ReviewIn(decision="accept", reason="Matches the change"), "alice")
+
+    def ready(self, trial=None, **changes):
+        case = self.case(trial, **changes)
         self.svc.dry_run(case, ACTION, "alice")
+        self.accept(case)
         return case
 
     def fixed(self, **changes):
-        case = self.case(**changes)
-        self.svc.dry_run(case, ACTION, "alice")
+        case = self.ready(**changes)
         self.svc.approve(case, ACTION, "bob")
         return case
 
@@ -85,6 +88,32 @@ class Desk:
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
     return Desk(tmp_path / "t.db", monkeypatch)
+
+
+# -- the diagnosis comes first ------------------------------------------------------------
+
+
+def test_an_action_waits_for_an_accepted_diagnosis(desk):
+    case = desk.case()
+    desk.svc.dry_run(case, ACTION, "alice")  # changes nothing, so it need not wait
+    with pytest.raises(Conflict, match="Nobody has accepted the diagnosis"):
+        desk.svc.approve(case, ACTION, "bob", "It is urgent")
+    assert desk.executed == 0 and [t.kind for t in desk.svc.transactions(case)] == ["dry_run"]
+    assert desk.events(case, "approval_reason") == []
+    desk.accept(case)
+    assert desk.executed == 0  # accepting a diagnosis never approves its action
+    assert desk.svc.approve(case, ACTION, "bob").status == "approved" and desk.executed == 1
+
+
+def test_a_rerun_needs_its_own_review(desk):
+    case = desk.ready()
+    desk.svc.start_investigation(case)
+    desk.propose(case)
+    desk.svc.dry_run(case, ACTION, "alice")
+    assert desk.svc.get(case).reviews  # the old review is kept, but it was about the old diagnosis
+    with pytest.raises(Conflict, match="Nobody has accepted the diagnosis"):
+        desk.svc.approve(case, ACTION, "bob")
+    assert desk.executed == 0
 
 
 # -- approving against a trial run ------------------------------------------------------
@@ -259,10 +288,13 @@ def test_over_http(desk):
     measured = []
     desk.monkeypatch.setattr(app.state.cases, "refresh_impact", measured.append)
 
-    plain, doubted = desk.ready(), desk.ready("makes_worse")
+    unread, plain, doubted = desk.case(), desk.ready(), desk.ready("makes_worse")
+    desk.svc.dry_run(unread, ACTION, "alice")
     # The frontend sends a JSON content type and no body.
     headers = {**signed_in, "Content-Type": "application/json"}
     assert http.post(f"/api/incidents/{plain}/actions/{ACTION}/approve", headers=headers).json()["status"] == "approved"
+    waiting = http.post(f"/api/incidents/{unread}/actions/{ACTION}/approve", headers=headers)
+    assert waiting.status_code == 409 and "Accept it before approving" in waiting.json()["detail"]
     url = f"/api/incidents/{doubted}/actions/{ACTION}/approve"
     refused = http.post(url, headers=headers)
     assert refused.status_code == 400 and "Say why" in refused.json()["detail"]

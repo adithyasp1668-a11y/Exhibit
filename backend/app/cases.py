@@ -346,6 +346,11 @@ class CaseService:
             return
         raise Conflict(f"The diagnosis behind this action was {verdict}. Accept the diagnosis or rerun the investigation first")
 
+    def _refuse_unless_accepted(self, inc: Incident) -> None:
+        """A dry run changes nothing, so it can come first. A rerun starts over: its new diagnosis needs its own review."""
+        if inc.status != "confirmed":
+            raise Conflict("Nobody has accepted the diagnosis behind this action yet. Accept it before approving the action")
+
     def _command(self, action: ProposedAction) -> RemediationCommand:
         if not action.command:
             raise Conflict("This action has no command to run")
@@ -495,6 +500,7 @@ class CaseService:
             self._refuse_if_overruled(inc)
             if inc.submitted_by and inc.submitted_by == actor:
                 raise Forbidden("You submitted this alert, so another reviewer must approve its action")
+            self._refuse_unless_accepted(inc)
             trial = action.simulation
             against_trial = trial is not None and trial.verdict in simulation.FAILED
             if against_trial and not reason:
