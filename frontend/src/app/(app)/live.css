@@ -714,6 +714,41 @@ a.case-link:hover strong {
 .trial td {
   overflow-wrap: anywhere;
 }
+.fix-options {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.fix-options > .control {
+  justify-self: start;
+}
+.fix-options small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.fix-options ol {
+  display: grid;
+  gap: 8px;
+}
+.fix-options li {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.fix-options li[data-best] {
+  border-color: var(--foreground);
+}
+.fix-options li strong {
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fix-options li p {
+  overflow-wrap: anywhere;
+}
 .confirm {
   display: grid;
   gap: 12px;

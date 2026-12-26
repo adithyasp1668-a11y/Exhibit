@@ -184,8 +184,9 @@ def test_a_command_that_fails_on_the_copy(desk):
 @pytest.mark.parametrize("answer", [
     None,
     {},
-    {"exit_code": 0, "output": "", "with_command": [], "without_command": []},
-    {"exit_code": 0, "output": "", "with_command": [[[1, "NaN"]]] * 2, "without_command": [[[1, "1"]]] * 2},
+    {"without_command": [], "trials": [{"exit_code": 0, "output": "", "with_command": []}]},
+    {"without_command": [[[1, "1"]]] * 2, "trials": [{"exit_code": 0, "output": "", "with_command": [[[1, "NaN"]]] * 2}]},
+    {"without_command": [[[1, "1"]]] * 2, "trials": []},
 ])
 def test_no_usable_answer_is_not_a_prediction(desk, answer):
     case = desk.case()

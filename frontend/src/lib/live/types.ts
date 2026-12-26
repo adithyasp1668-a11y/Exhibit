@@ -58,7 +58,25 @@ export interface Trial {
   summary: string;
   simulated_at: string;
   simulated_by: string;
+  /** Only set when it recovers, and never for restart counts. */
+  recovers_after_s: number | null;
   readings: TrialReading[];
+}
+export interface FixOption {
+  title: string;
+  command: string;
+  proposed: boolean;
+  /** Missing when the command does not work; `error` says why. */
+  simulation: Trial | null;
+  error: string | null;
+}
+/** Several fixes tried from the same moment, best first. */
+export interface FixComparison {
+  summary: string;
+  compared_at: string;
+  compared_by: string;
+  options: FixOption[];
+  left_out: string[];
 }
 export interface RecoveryCheck {
   service: string;
@@ -81,6 +99,8 @@ export interface Fix {
   command: string | null;
   status: "none" | "pending" | "dry_run_ready" | "approved" | "blocked";
   simulation: Trial | null;
+  /** The reviewer who picked it from a comparison. */
+  chosen_by?: string | null;
   recovery: RecoveryCheck | null;
   recovery_confirmation: RecoveryConfirmation | null;
   dry_run_output: string | null;
@@ -129,6 +149,7 @@ export interface Case {
   unknowns: string[];
   timeline: { time: string; text: string; exhibits: string[] }[];
   proposed_action: Fix | null;
+  fix_comparison?: FixComparison | null;
   action_log: {
     event: "dry_run" | "approved" | "blocked" | "failed";
     actor: string;
@@ -155,7 +176,7 @@ export interface RunStep {
   id: number;
   incident_id: string;
   action_id: string;
-  kind: "simulation" | "dry_run" | "execute" | "recovery_check";
+  kind: "simulation" | "comparison" | "dry_run" | "execute" | "recovery_check";
   status: "running" | "succeeded" | "failed" | "interrupted";
   actor: string;
   command: string | null;

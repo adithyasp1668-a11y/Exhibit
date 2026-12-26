@@ -17,6 +17,8 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview and an accepted diagnosis (409 until then), and requires reason when the latest trial run failed. Accepting a diagnosis never approves its action, and a rerun needs a new review. Blocking requires reason. Refresh the case and audit after changes. |
 | POST CASE/actions/{action_id}/simulate | Reviewer required. Tries the command on a copy of the simulated cluster and returns the action with `simulation` filled in. See Trial runs below. |
+| POST CASE/fixes/compare | Reviewer required. Tries several fixes on copies of the simulated cluster and returns them ranked. The result is also `fix_comparison` on the case. See Comparing fixes below. |
+| POST CASE/fixes/choose | Reviewer required. Send the command of one compared fix to make it the action on the case. Returns the action, which has a new ID. |
 | POST CASE/impact | Reviewer required. Counts the failed requests again and returns the result. See Business impact below. |
 | GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
 | GET /api/transactions/incomplete | Steps that need attention, newest first. Accepts incident_id. See Incomplete transactions below. |
@@ -74,13 +76,30 @@ A trial run predicts what a proposed command would do, before anyone approves it
 - It returns 409 on a real cluster, for alerts other than error rate, p95 latency or restarts in 5m, for `scale` (the simulator does not model replicas), and once the action has run or is blocked. It returns 400 when the command fails on the copy and 503 when the simulator does not answer.
 - The prediction is only as good as the simulator. It says nothing about a real cluster.
 
+## Comparing fixes
+
+A comparison gives several fixes a trial run from the same moment and ranks them, best first. It tries the proposed action, and for the service that the diagnosis blames also a rollback, a restart and twice the memory limit. It works without a proposed action too. The ranking is advice: nothing is chosen or run.
+
+| Field | Meaning |
+|---|---|
+| summary | How many fixes worked and which is best. Show it first. |
+| options | Each has `title`, `command`, `proposed` and `simulation`, the same object as in Trial runs. When a command does not work on the copy, `simulation` is null and `error` says why. |
+| left_out | Fixes that were not tried, with the reason, such as a `scale` proposal. |
+
+- Fixes that recover come first, the fastest on top. Then not_needed, does_not_recover, makes_worse and commands that do not work. Equal results keep the order above, so the proposed action leads.
+- The comparison counts as the newest trial run of the proposed action. If that failed, approving the action needs a reason.
+- Choosing another fix replaces the action. It gets a new ID, status pending, `chosen_by` and the trial run it already had. It still needs a dry run and an approval by the usual rules. A request that uses the old ID returns 404, so nobody can approve a command they are not looking at. Choosing the fix that is already on the case changes nothing.
+- Only a fix from the newest comparison can be chosen, and only if its command works on the copy.
+- A comparison returns 409 without a diagnosis, while the diagnosis stands rejected or corrected, on a real cluster, for alerts that a trial run cannot measure, and once the action has run or is blocked. It returns 503 when the simulator does not answer.
+- A rerun of the investigation and a command with an unknown outcome remove the comparison.
+
 ## Transactions
 
-A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review or a block, are only in the audit trail.
+A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review, a block or choosing a fix, are only in the audit trail.
 
 | Field | Values |
 |---|---|
-| kind | simulation (a trial run), dry_run, execute (an approved command) or recovery_check |
+| kind | simulation (a trial run), comparison (several trial runs; command is null), dry_run, execute (an approved command) or recovery_check |
 | status | running, succeeded, failed or interrupted |
 | detail | What the step returned, or why it did not succeed |
 
@@ -101,7 +120,7 @@ Audit entries for these steps carry the matching transaction_id. Databases from 
 | outcome_unknown | An approved command was cut off and may have run. | Settling it with ran or did_not_run, a later approved command, or blocking the action. |
 | recovery_not_confirmed | The command ran, but the latest recovery check is missing or still above the limit. | A recovery check below the limit, or settling it with recovered. |
 
-An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted trial runs, dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
+An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted trial runs, comparisons, dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
 
 ### Settling a step by hand
 
@@ -117,7 +136,7 @@ Exhibit cannot check everything. The recovery check works only on the simulator,
 - `note` is required. It should say how the reviewer knows. Result, note and reviewer go into the audit trail and the timeline.
 - recovered and not_recovered are also saved as `recovery_confirmation` on the action. This is a person's word, not a measurement. Keep it apart from `recovery`, which holds readings. If they disagree, the newer one decides whether the step is listed.
 - recovered and not_recovered can be changed later. ran and did_not_run cannot.
-- Only an incident's latest command can be settled. This also works after the investigation was rerun. The new action is then left as it is.
+- Only an incident's latest command can be settled. This also works after the investigation was rerun or another fix was chosen. The new action is then left as it is.
 - The transaction itself does not change. It keeps what Exhibit saw.
 - It returns 409 when the result does not fit the step, during an investigation, and while another step is running.
 

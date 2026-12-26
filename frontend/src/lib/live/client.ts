@@ -6,6 +6,7 @@ import type {
   Evaluation,
   EvidenceRecord,
   Fix,
+  FixComparison,
   Health,
   LabAnswer,
   LabState,
@@ -144,6 +145,15 @@ export const api = {
     }),
   trial: (caseId: string, fixId: string) =>
     post<Fix>(fix(caseId, fixId, "simulate"), undefined, STEP),
+  /** Tries several fixes on copies and ranks them. Nothing is chosen or run. */
+  compareFixes: (caseId: string) =>
+    post<FixComparison>(
+      `/api/incidents/${id(caseId)}/fixes/compare`,
+      undefined,
+      STEP,
+    ),
+  chooseFix: (caseId: string, command: string) =>
+    post<Fix>(`/api/incidents/${id(caseId)}/fixes/choose`, { command }),
   dryRun: (caseId: string, fixId: string) =>
     post<Fix>(fix(caseId, fixId, "dry-run"), undefined, STEP),
   /** Approves the fix AND runs its command. The backend has no separate run step. */

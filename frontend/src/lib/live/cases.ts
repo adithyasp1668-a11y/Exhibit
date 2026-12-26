@@ -1,4 +1,4 @@
-import type { Case, Edge, Fix, Step } from "./types";
+import type { Case, Edge, Fix, FixOption, Step } from "./types";
 
 export type Tone = "wait" | "busy" | "act" | "good" | "bad" | "quiet";
 export interface CaseState {
@@ -103,6 +103,78 @@ export function caseState(item: Case): CaseState {
 /** Whether a cause, a fix or its result is waiting for a person to decide. */
 export const needsPerson = (item: Case) =>
   ["review", "fix", "check"].includes(caseState(item).key);
+
+/** Fixes can be compared on the practice cluster, until one has run or was blocked. */
+export function canCompare(item: Case): boolean {
+  const status = item.proposed_action?.status;
+  return (
+    item.data_source === "simulated" &&
+    item.causes.length > 0 &&
+    (item.status === "diagnosed" || item.status === "confirmed") &&
+    !item.corrected_cause &&
+    status !== "approved" &&
+    status !== "blocked"
+  );
+}
+
+const MEASURABLE = [
+  "error_rate_pct",
+  "error_rate",
+  "http_request_duration_p95_ms",
+  "p95_latency",
+];
+/** Exibit can only measure recovery for these alerts. For others, such as restarts, a person looks. */
+export function canCheckRecovery(item: Case): boolean {
+  return item.data_source === "simulated" && MEASURABLE.includes(item.metric);
+}
+
+/** What one compared fix did, in a few words. */
+export function optionResult({ simulation: trial, error }: FixOption): {
+  tone: "good" | "bad" | "quiet";
+  label: string;
+  detail: string;
+} {
+  if (!trial)
+    return {
+      tone: "quiet",
+      label: "Can’t be used",
+      detail: error?.includes("no rollout history")
+        ? "There is no earlier version to go back to."
+        : (error?.trim().split("\n").at(-1) ?? ""),
+    };
+  // The reading furthest over its limit says most about what happened.
+  const worst = [...trial.readings].sort(
+    (a, b) =>
+      Math.max(b.without_command, b.with_command) / b.limit -
+      Math.max(a.without_command, a.with_command) / a.limit,
+  )[0];
+  const name = {
+    error_rate: "Failed requests",
+    p95_latency: "Slowest responses",
+    restarts: "Restarts",
+  }[worst.metric];
+  const before = reading(worst.without_command, worst.unit);
+  const after = reading(worst.with_command, worst.unit);
+  const detail =
+    before === after
+      ? `${name} on ${worst.service} stay at ${after}.`
+      : `${name} on ${worst.service} go from ${before} to ${after}.`;
+  const seconds = trial.recovers_after_s;
+  return {
+    recovers: {
+      tone: "good" as const,
+      label: seconds === null ? "Works" : `Works in ${seconds} seconds`,
+      detail,
+    },
+    does_not_recover: { tone: "bad" as const, label: "Doesn’t help", detail },
+    makes_worse: { tone: "bad" as const, label: "Makes it worse", detail },
+    not_needed: {
+      tone: "quiet" as const,
+      label: "Not needed",
+      detail: "Nothing is over its limit right now.",
+    },
+  }[trial.verdict];
+}
 
 /** A fix may only run for a cause that a reviewer accepted as it stands. */
 export function canRunFix(item: Case): boolean {

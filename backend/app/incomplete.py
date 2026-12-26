@@ -1,7 +1,7 @@
 """Finds steps that Exhibit started but nobody can call finished.
 
-A step still within its time limit is left out: it is only running. So are interrupted trial runs, dry
-runs and recovery checks, because they change nothing and can simply be run again.
+A step still within its time limit is left out: it is only running. So are interrupted trial runs, comparisons,
+dry runs and recovery checks, because they change nothing and can simply be run again.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ class LastCommand(NamedTuple):
     transaction_id: int
     reason: IncompleteReason
     settled: bool = False  # whether the question is answered
-    on_case: bool = True  # False once an investigation was rerun: the case then holds another action, with the same ID
+    on_case: bool = True  # False once the case holds another action, after a rerun or because a reviewer chose another fix
 
 
 def is_stuck(tx: Transaction, now: datetime) -> bool:
@@ -53,7 +53,7 @@ def last_command(trail: List[Dict[str, Any]]) -> Optional[LastCommand]:
             found = LastCommand(ran, "outcome_unknown")
         elif not found:
             continue
-        elif event == "investigation_started":
+        elif event in ("investigation_started", "fix_chosen"):
             found = found._replace(on_case=False)
         elif event == "recovery_checked" and found.reason == "recovery_not_confirmed":
             found = found._replace(settled=payload["observation"]["below_limit"])  # a later bad reading opens it again
