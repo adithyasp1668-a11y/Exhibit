@@ -18,7 +18,7 @@ from app.cases import CaseService, build_proposed_action
 from app.gemini_client import GeminiClient, GeminiUnavailable
 from app.orchestrator import InvestigationOrchestrator, _publish, subscribe, unsubscribe, window_for
 from app.remediation import parse_command
-from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut
+from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut, ReviewIn
 from app.store import CaseStore
 from app.tools.changes import get_recent_changes
 from app.tools.jaeger import _trace_edges, get_service_graph, get_traces
@@ -377,6 +377,7 @@ def test_approved_rollback_fixes_the_simulated_fault_and_a_dry_run_does_not(lab)
     act = inc.proposed_action.id
     out = lab.cases.dry_run(inc.id, act, "alice").dry_run_output
     assert "rolled back (server dry run)" in out and lab.sim.state()["injected"]["active"]
+    lab.cases.record_review(inc.id, ReviewIn(decision="accept", reason="Matches CHG-1"), "alice")
     done = lab.cases.approve(inc.id, act, "bob")
     assert "rolled back" in done.execution_output and not lab.sim.state()["injected"]["active"]
     assert "simulated" in lab.cases.get(inc.id).action_log[-1].note

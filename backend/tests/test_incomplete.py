@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app.action_gate import ActionRunner, OutcomeUnknown
 from app.cases import CaseError, CaseService, Conflict, NotFound, build_proposed_action
 from app.factory import create_app
-from app.schemas import AlertIn, Cause, GeminiActionOut, RecoveryCheck
+from app.schemas import AlertIn, Cause, GeminiActionOut, RecoveryCheck, ReviewIn
 from app.store import CaseStore, Unit
 
 ACTION = "ACT-1"
@@ -50,8 +50,12 @@ class Desk:
         self.svc.store.update_incident(inc.model_copy(update=changes))
         return case
 
-    def fix(self, case):
+    def prepare(self, case):
         self.svc.dry_run(case, ACTION, "alice")
+        self.svc.record_review(case, ReviewIn(decision="accept", reason="Matches the change"), "alice")
+
+    def fix(self, case):
+        self.prepare(case)
         self.svc.approve(case, ACTION, "bob")
 
     def lose_contact(self, case):
@@ -79,7 +83,7 @@ UNCONFIRMED, UNKNOWN = ("execute", "recovery_not_confirmed"), ("execute", "outco
 
 def test_a_fix_is_incomplete_until_a_check_confirms_it(desk):
     case = desk.case()
-    desk.svc.dry_run(case, ACTION, "alice")
+    desk.prepare(case)
     assert desk.open() == []  # waiting for a decision is not unfinished work
     desk.svc.approve(case, ACTION, "bob")
     assert desk.open() == [UNCONFIRMED]
@@ -138,7 +142,7 @@ def test_the_next_step_fits_the_cluster(desk):
 def stuck(desk):
     """The command ran, and then its result could not be saved."""
     case = desk.case()
-    desk.svc.dry_run(case, ACTION, "alice")
+    desk.prepare(case)
     with desk.monkeypatch.context() as patch:
 
         def disk_full(*_):
