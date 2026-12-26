@@ -20,22 +20,24 @@ export function formatDurationMs(ms: number | null | undefined): string {
 
 export function formatMinorCurrency(
   amountMinor: number | null | undefined,
-  currency: string
+  currency: string,
 ): string {
   if (amountMinor === null || amountMinor === undefined) return "Unknown";
   try {
-    return new Intl.NumberFormat("en-US", {
+    const formatter = new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: currency.toUpperCase(),
-    }).format(amountMinor / 100);
+    });
+    const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+    return formatter.format(amountMinor / 10 ** digits);
   } catch {
-    return `${(amountMinor / 100).toFixed(2)} ${currency.toUpperCase()}`;
+    return `${amountMinor} minor units (${currency})`;
   }
 }
 
 export function isSampleStale(
   lastSampleAt: string | null | undefined,
-  maxAgeSeconds = 60
+  maxAgeSeconds = 60,
 ): boolean {
   if (!lastSampleAt) return true;
   const ts = Date.parse(lastSampleAt);

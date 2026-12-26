@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Exibit operator workspace
 
-## Getting Started
+Member 1 owns the Next.js frontend. The nine operator sections, public landing page and Curious Eye intro run without a backend. The frontend consumes no live data until Member 2 confirms and publishes the versioned contract. A dash or an unavailable state means there is no authoritative reading. See the [pre-integration handoff](HANDOFF.md) for endpoints, screenshots, coverage and outstanding decisions.
 
-First, run the development server:
+## Run from a clone
 
-```bash
+Use Node 24 LTS and npm with the checked-in lockfile. From the repository root:
+
+```sh
+cd frontend
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [the landing page](http://localhost:3000) or [the dashboard](http://localhost:3000/overview). The production workflow is `npm run build` followed by `npm start`. Both run from `frontend/`. The local npm configuration preserves the lockfile's legacy peer resolution for the existing ESLint toolchain.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuration
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+No environment file is required for disconnected use. The only application setting is the server-side `API_INTERNAL_URL`. Copy `.env.example` to `.env.local` to override the proxy origin. Set it before building or starting development. The loopback default assumes Next and FastAPI share a host. On separate machines use the approved protected origin reachable from Next. Setting the origin alone does not enable any live controls. Browser code uses same-origin paths. Sessions, cluster credentials and model keys are owned by other components.
 
-## Learn More
+## Verify
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+npm test
+npm run lint
+npm run typecheck
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The unit tests use synthetic inputs solely to exercise formatting, trace direction, event replay and lifecycle presentation. UI pages do not load these fixtures. Exact dependency versions are in `package-lock.json`. The handoff records the versions used for verification.

@@ -1,0 +1,4 @@
+[mcp_servers.shadcn]
+command = "/Users/arnavpaniya/.nvm/versions/node/v24.20.0/bin/node"
+args = ["node_modules/.bin/shadcn", "mcp"]
+cwd = "/Users/arnavpaniya/Exhibit/frontend"

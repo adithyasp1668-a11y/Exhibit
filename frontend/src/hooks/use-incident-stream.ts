@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { API_PREFIX } from "@/lib/api";
+import { caseEvents } from "@/lib/case-events";
+import { openIncidentStream } from "@/lib/api";
 import type { StreamEnvelope, StreamEventName } from "@/types/contracts";
 
-export type StreamConnectionState = "idle" | "connecting" | "live" | "stale" | "error";
+export type StreamConnectionState =
+  "idle" | "connecting" | "live" | "stale" | "error";
 
 const STREAM_EVENTS: StreamEventName[] = [
   "job.started",
@@ -28,7 +30,7 @@ interface UseIncidentStreamOptions {
 /**
  * Authenticated SSE stream subscriber for a single incident (§11).
  * - Deduplicates monotonic event IDs per case.
- * - Flags connection stale if heartbeat stops or EventSource disconnects.
+ * - Flags transport interruption, bounds fallback reads and refreshes on reconnect.
  * - Calls onGapOrReset so the caller refetches authoritative server state.
  * - Never authorizes writes from stream state.
  */
@@ -38,7 +40,7 @@ export function useIncidentStream({
   onGapOrReset,
 }: UseIncidentStreamOptions) {
   const [status, setStatus] = useState<StreamConnectionState>("idle");
-  const lastIdRef = useRef<number>(0);
+
   const onEventRef = useRef(onEvent);
   const onGapRef = useRef(onGapOrReset);
 
@@ -52,48 +54,37 @@ export function useIncidentStream({
       return;
     }
 
-    lastIdRef.current = 0;
-
-    const source = new EventSource(
-      `${API_PREFIX}/incidents/${encodeURIComponent(incidentId)}/events`,
-      { withCredentials: true }
-    );
-
+    const source = openIncidentStream(incidentId);
+    let fallback: ReturnType<typeof setInterval> | undefined;
+    let interrupted = false;
+    let polls = 0;
+    const clearFallback = () => {
+      clearInterval(fallback);
+      fallback = undefined;
+    };
     source.onopen = () => {
+      clearFallback();
+      if (interrupted) onGapRef.current();
+      interrupted = false;
+      polls = 0;
       setStatus("live");
     };
-
     source.onerror = () => {
+      interrupted = true;
       setStatus("stale");
+      if (!fallback && polls < 4)
+        fallback = setInterval(() => {
+          onGapRef.current();
+          if (++polls >= 4) clearFallback();
+        }, 15000);
     };
-
-    const handleMessage = (eventName: StreamEventName) => (evt: MessageEvent) => {
-      if (eventName === "reset") {
-        lastIdRef.current = 0;
-        onGapRef.current();
-        return;
-      }
-
-      const parsedId = Number(evt.lastEventId);
-      if (Number.isFinite(parsedId) && parsedId > 0) {
-        if (parsedId <= lastIdRef.current) return; // Ignore duplicates
-        if (lastIdRef.current > 0 && parsedId > lastIdRef.current + 1) {
-          onGapRef.current(); // Gap detected — refetch authoritative state
-        }
-        lastIdRef.current = parsedId;
-      }
-
-      try {
-        const data = JSON.parse(evt.data) as Omit<StreamEnvelope, "id" | "event">;
-        onEventRef.current({
-          id: Number.isFinite(parsedId) ? parsedId : lastIdRef.current,
-          event: eventName,
-          ...data,
-        });
-      } catch {
-        onGapRef.current();
-      }
-    };
+    const receive = caseEvents(
+      incidentId,
+      (event) => onEventRef.current(event),
+      () => onGapRef.current(),
+    );
+    const handleMessage = (name: StreamEventName) => (evt: MessageEvent) =>
+      receive(name, evt.lastEventId, evt.data);
 
     const listeners = STREAM_EVENTS.map((name) => {
       const fn = handleMessage(name);
@@ -105,6 +96,7 @@ export function useIncidentStream({
       for (const { name, fn } of listeners) {
         source.removeEventListener(name, fn);
       }
+      clearFallback();
       source.close();
     };
   }, [incidentId]);

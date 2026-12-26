@@ -35,20 +35,20 @@ export function ExposureChart({ data }: { data: ExposureByCurrency[] }) {
     <div className="h-[220px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-          <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="currency" stroke="#a1a1aa" fontSize={12} tickLine={false} />
-          <YAxis stroke="#a1a1aa" fontSize={12} tickLine={false} allowDecimals={false} />
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+          <XAxis dataKey="currency" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} />
+          <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} allowDecimals={false} />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#111114",
-              border: "1px solid #27272a",
+              backgroundColor: "var(--popover)",
+              border: "1px solid var(--border)",
               borderRadius: "6px",
               fontSize: "12px",
             }}
           />
-          <Bar dataKey="incomplete" name="Incomplete" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="uncertain" name="Manual review" fill="#ef4444" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="eligible" name="Retry eligible" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="incomplete" name="Incomplete" fill="var(--warning)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="uncertain" name="Manual review" fill="var(--destructive)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="eligible" name="Retry eligible" fill="var(--success)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

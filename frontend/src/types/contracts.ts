@@ -1,6 +1,6 @@
 /**
  * Canonical Exibit Integration Spec v1.0 types (§§09–15, §21).
- * Exact snake_case field names match FastAPI / Pydantic contracts.
+ * Target browser contract. The bundled FastAPI app currently serves an earlier API.
  */
 
 export type ContractVersion = "1.0";

@@ -53,7 +53,7 @@ export function ServiceGraph({
         fitView
         onNodeClick={(_, node) => onSelectService?.(node.id)}
       >
-        <Background gap={20} size={1} color="#27272a" />
+        <Background gap={20} size={1} color="var(--border)" />
         <Controls />
         <MiniMap pannable zoomable />
       </ReactFlow>

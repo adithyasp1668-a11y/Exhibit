@@ -28,7 +28,7 @@ export class ApiError extends Error {
 
   constructor(
     status: number,
-    payload: Partial<ApiErrorPayload> & { message?: string }
+    payload: Partial<ApiErrorPayload> & { message?: string },
   ) {
     super(payload.message ?? `Request failed (${status})`);
     this.name = "ApiError";
@@ -56,10 +56,15 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
 
 async function apiRequest<T>(
   path: string,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
 ): Promise<T> {
-  const { body, headers: extraHeaders, idempotencyKey, method = "GET", ...rest } =
-    options;
+  const {
+    body,
+    headers: extraHeaders,
+    idempotencyKey,
+    method = "GET",
+    ...rest
+  } = options;
   const headers = new Headers(extraHeaders);
   headers.set("Accept", "application/json");
 
@@ -100,7 +105,7 @@ async function apiRequest<T>(
 }
 
 function toQueryString(
-  params: Record<string, string | number | undefined | null>
+  params: Record<string, string | number | undefined | null>,
 ): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -152,7 +157,7 @@ export const exibitApi = {
     cursor?: string;
   }) =>
     apiRequest<ListResponse<Incident>>(
-      `/incidents${toQueryString(filters ?? {})}`
+      `/incidents${toQueryString(filters ?? {})}`,
     ),
   getIncident: (incidentId: string) =>
     apiRequest<Incident>(`/incidents/${encodeURIComponent(incidentId)}`),
@@ -163,7 +168,7 @@ export const exibitApi = {
         method: "POST",
         body: { evidence_version },
         idempotencyKey: createIdempotencyKey(),
-      }
+      },
     ),
   challengeFinding: (
     incidentId: string,
@@ -171,7 +176,7 @@ export const exibitApi = {
       evidence_version: number;
       omitted_source?: string;
       omitted_evidence_id?: string;
-    }
+    },
   ) =>
     apiRequest<Incident>(
       `/incidents/${encodeURIComponent(incidentId)}/challenge`,
@@ -179,7 +184,7 @@ export const exibitApi = {
         method: "POST",
         body: input,
         idempotencyKey: createIdempotencyKey(),
-      }
+      },
     ),
   submitReview: (
     incidentId: string,
@@ -188,7 +193,7 @@ export const exibitApi = {
       decision: ReviewDecision;
       reason: string;
       correction?: ReviewCorrection | null;
-    }
+    },
   ) =>
     apiRequest<{ review_id: string; case_version: number; review: Review }>(
       `/incidents/${encodeURIComponent(incidentId)}/review`,
@@ -196,7 +201,7 @@ export const exibitApi = {
         method: "POST",
         body: input,
         idempotencyKey: createIdempotencyKey(),
-      }
+      },
     ),
 
   // Evidence, traces & services (§10, §11)
@@ -209,17 +214,17 @@ export const exibitApi = {
   // Transactions (§10, §13, §21)
   listTransactions: (filters?: { incident_id?: string; state?: string }) =>
     apiRequest<ListResponse<Transaction>>(
-      `/transactions${toQueryString(filters ?? {})}`
+      `/transactions${toQueryString(filters ?? {})}`,
     ),
   getTransaction: (transactionId: string) =>
     apiRequest<Transaction>(
-      `/transactions/${encodeURIComponent(transactionId)}`
+      `/transactions/${encodeURIComponent(transactionId)}`,
     ),
 
   // Actions & approvals (§15)
   listActions: (filters?: { incident_id?: string; state?: string }) =>
     apiRequest<ListResponse<ActionRecord>>(
-      `/actions${toQueryString(filters ?? {})}`
+      `/actions${toQueryString(filters ?? {})}`,
     ),
   getAction: (actionId: string) =>
     apiRequest<ActionRecord>(`/actions/${encodeURIComponent(actionId)}`),
@@ -239,7 +244,7 @@ export const exibitApi = {
     }),
   approveAction: (
     actionId: string,
-    input: { plan_version: number; reason: string }
+    input: { plan_version: number; reason: string },
   ) =>
     apiRequest<ActionRecord>(
       `/actions/${encodeURIComponent(actionId)}/approve`,
@@ -247,24 +252,21 @@ export const exibitApi = {
         method: "POST",
         body: input,
         idempotencyKey: createIdempotencyKey(),
-      }
+      },
     ),
   blockAction: (
     actionId: string,
-    input: { plan_version: number; reason: string }
+    input: { plan_version: number; reason: string },
   ) =>
-    apiRequest<ActionRecord>(
-      `/actions/${encodeURIComponent(actionId)}/block`,
-      {
-        method: "POST",
-        body: input,
-        idempotencyKey: createIdempotencyKey(),
-      }
-    ),
+    apiRequest<ActionRecord>(`/actions/${encodeURIComponent(actionId)}/block`, {
+      method: "POST",
+      body: input,
+      idempotencyKey: createIdempotencyKey(),
+    }),
   executeAction: (
     actionId: string,
     input: { plan_version: number },
-    idempotencyKey = createIdempotencyKey()
+    idempotencyKey = createIdempotencyKey(),
   ) =>
     apiRequest<{ action_id: string; state: string }>(
       `/actions/${encodeURIComponent(actionId)}/execute`,
@@ -272,10 +274,18 @@ export const exibitApi = {
         method: "POST",
         body: input,
         idempotencyKey,
-      }
+      },
     ),
 
   // Evaluation (§18)
   listEvaluations: () =>
     apiRequest<ListResponse<EvaluationAttempt>>("/evaluation"),
 };
+
+// The only browser streaming transport. The disconnected screens never open it.
+export function openIncidentStream(incidentId: string) {
+  return new EventSource(
+    `${API_PREFIX}/incidents/${encodeURIComponent(incidentId)}/events`,
+    { withCredentials: true },
+  );
+}

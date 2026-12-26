@@ -1,0 +1,164 @@
+.landing {
+  min-height: 100svh;
+  background: #f5efe3;
+  color: #191919;
+  padding: 0 clamp(20px, 6vw, 100px) 5vw;
+}
+.landing header,
+.landing header a,
+.landing-cta,
+.landing-body section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.landing header {
+  min-height: 72px;
+  border-bottom: 1px solid #ddd5c7;
+}
+.landing header a,
+.landing-cta,
+.skip-signature {
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.landing-body {
+  max-width: 1300px;
+  margin: auto;
+}
+.signature {
+  height: clamp(260px, 51svh, 600px);
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.rest-logo {
+  width: min(74%, 840px);
+  height: auto;
+  transition: opacity 0.22s ease-out;
+}
+.signature-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(76%, 860px);
+  aspect-ratio: 1000/420;
+  opacity: 0;
+  pointer-events: none;
+}
+.signature-stage img,
+.signature-stage canvas {
+  position: absolute;
+}
+.signature-stage canvas {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  height: 100%;
+}
+.letter-e {
+  width: 18.2%;
+  height: auto;
+  left: 4.4%;
+  top: 11.905%;
+}
+.word-ending {
+  width: 52.4%;
+  height: auto;
+  left: 44%;
+  top: 11.905%;
+}
+.signature[data-playing="true"] .rest-logo {
+  opacity: 0;
+}
+.signature[data-playing="true"] .signature-stage {
+  opacity: 1;
+}
+.signature[data-playing="false"] .signature-stage {
+  transition: opacity 0.15s;
+}
+.skip-signature {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid #bfb6a8;
+  border-radius: 5px;
+}
+.landing-body section {
+  align-items: end;
+  border-top: 1px solid #bfb6a8;
+  padding-top: 32px;
+  gap: 30px;
+}
+.landing h1 {
+  font-weight: 600;
+  letter-spacing: -0.075em;
+  font-size: clamp(44px, 6vw, 98px);
+  line-height: 0.98;
+}
+.landing-body section > div {
+  max-width: 32ch;
+}
+.landing-body p {
+  color: #5c554c;
+  line-height: 1.55;
+}
+.landing-cta {
+  width: max-content;
+  margin-top: 20px;
+  background: #ff3b00;
+  border-radius: 5px;
+  padding: 12px 18px;
+}
+.landing :focus-visible {
+  outline: 2px solid #934023;
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .landing-body section {
+    align-items: start;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .signature-stage,
+  .rest-logo {
+    width: 95%;
+  }
+  .signature {
+    height: 38svh;
+    min-height: 230px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signature * {
+    transition: none !important;
+  }
+}
+
+.signature-stage .settled-eye {
+  left: 22.47%;
+  top: 50.5%;
+  width: 21.26%;
+  height: auto;
+  opacity: 0;
+}
+.signature[data-playing="true"] .settled-eye {
+  animation: resolve-eye 0.18s 2.29s ease-out both;
+}
+.signature[data-playing="true"] canvas {
+  animation: resolve-eye 0.18s 2.29s ease-out reverse both;
+}
+@keyframes resolve-eye {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

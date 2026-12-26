@@ -1,3 +1,4 @@
+import "./workspace.css";
 import { AppShell } from "@/components/layout/app-shell";
 
 export default function AppGroupLayout({

@@ -1,26 +1,78 @@
-import { Search, Shield } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { StatusPill } from "@/components/shared/status-pill";
+import {
+  Bell,
+  ChevronRight,
+  Menu,
+  Search,
+  SlidersHorizontal,
+  UserRound,
+  Sparkles,
+} from "lucide-react";
+import { currentSection } from "./navigation";
+export type Overlay =
+  "search" | "navigation" | "notifications" | "profile" | "assistant";
 
-export function TopBar() {
+export function TopBar({
+  path,
+  open,
+}: {
+  path: string;
+  open: (name: Overlay) => void;
+}) {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background/80 px-5 backdrop-blur">
-      <div className="flex min-w-0 items-center gap-3">
-        <Badge variant="outline" className="font-mono text-[11px]">
-          exibit-lab / boutique
-        </Badge>
-        <div className="hidden items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground sm:flex sm:w-64">
-          <Search className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>Search incidents, traces, orders…</span>
-        </div>
+    <header className="workspace-bar">
+      <button
+        className="icon-button mobile-menu"
+        aria-label="Open navigation"
+        onClick={() => open("navigation")}
+      >
+        <Menu />
+      </button>
+      <div className="crumb">
+        <span>Workspace</span>
+        <ChevronRight size={13} />
+        <strong>{currentSection(path).label}</strong>
+        {path.startsWith("/incidents/") && <span>/ Case</span>}
       </div>
-
-      <div className="flex items-center gap-3">
-        <StatusPill state="unknown" labelOverride="API: not connected" />
-        <div className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground">
-          <Shield className="size-3.5" aria-hidden="true" />
-          <span>Viewer</span>
-        </div>
+      <div className="bar-tools">
+        <button
+          className="search-trigger"
+          aria-label="Search workspace"
+          onClick={() => open("search")}
+        >
+          <Search size={16} />
+          <span>Search</span>
+          <kbd>⌘ / Ctrl K</kbd>
+        </button>
+        <button
+          className="env-control"
+          disabled
+          title="Environment selection requires a connected workspace"
+        >
+          <SlidersHorizontal size={14} /> Environment offline
+        </button>
+        <button
+          className="icon-button"
+          title="Investigation assistant"
+          aria-label="Investigation assistant"
+          onClick={() => open("assistant")}
+        >
+          <Sparkles />
+        </button>
+        <button
+          className="icon-button"
+          title="Notifications"
+          aria-label="Notifications"
+          onClick={() => open("notifications")}
+        >
+          <Bell />
+        </button>
+        <button
+          className="profile-button"
+          aria-label="Account"
+          onClick={() => open("profile")}
+        >
+          <UserRound size={16} />
+        </button>
       </div>
     </header>
   );
