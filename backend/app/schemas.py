@@ -228,6 +228,26 @@ class AuditEntry(BaseModel):
     timestamp: str
 
 
+TransactionKind = Literal["dry_run", "execute", "recovery_check"]
+# interrupted: Exhibit cannot tell whether the step took effect.
+TransactionStatus = Literal["running", "succeeded", "failed", "interrupted"]
+
+
+class Transaction(BaseModel):
+    """One attempt by Exhibit to run a step of an action."""
+
+    id: int
+    incident_id: str
+    action_id: str
+    kind: TransactionKind
+    status: TransactionStatus
+    actor: str
+    command: Optional[str] = None
+    started_at: str
+    finished_at: Optional[str] = None
+    detail: Optional[str] = None  # what the step returned, or why it did not succeed
+
+
 class ConfigOut(BaseModel):
     data_source: Literal["cluster", "simulated"]
     models: List[str]

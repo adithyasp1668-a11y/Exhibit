@@ -276,9 +276,8 @@ def test_invalid_output_is_repaired_once_then_fails_with_the_raw_text_kept(lab):
 
     inc, _ = lab.run("S10", *tools, says(text("not json")), says(text("still not json")))
     assert inc.status == "failed" and "invalid output twice" in inc.error
-    with lab.store._connect() as conn:
-        rows = conn.execute("SELECT payload FROM audit_log WHERE event_type = 'invalid_model_output'").fetchall()
-    assert "still not json" in rows[0]["payload"]
+    kept = [row["payload"] for row in lab.store.list_audit(inc.id) if row["event"] == "invalid_model_output"]
+    assert "still not json" in str(kept[0])
 
 
 OVERLOADED = RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'High demand.'}}")

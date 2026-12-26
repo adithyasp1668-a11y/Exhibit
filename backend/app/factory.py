@@ -46,6 +46,7 @@ def create_app(
     store = store or CaseStore()
     cases = CaseService(store)
     cases.recover_interrupted()
+    cases.close_interrupted_transactions()
     app.state.store = store
     app.state.cases = cases
     app.state.orchestrator = orchestrator or InvestigationOrchestrator(store)

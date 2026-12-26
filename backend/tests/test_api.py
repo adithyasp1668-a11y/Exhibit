@@ -36,6 +36,9 @@ CONTRACT = {
     "POST /api/incidents/{incident_id}/actions/{action_id}/approve",
     "POST /api/incidents/{incident_id}/actions/{action_id}/block",
     "POST /api/incidents/{incident_id}/actions/{action_id}/recovery",
+    "GET /api/incidents/{incident_id}/transactions",
+    "GET /api/transactions",
+    "GET /api/transactions/{transaction_id}",
     "GET /api/exhibits/{exhibit_id}",
     "GET /api/eval/latest",
 }
@@ -113,8 +116,8 @@ def test_errors_share_one_shape(http):
 
 def test_ready_needs_the_database_but_health_does_not(app, http):
     assert http.get("/ready").json() == {"status": "ready"}
-    with app.state.store._connect() as conn:
-        conn.execute("DROP TABLE incidents")
+    with app.state.store.engine.begin() as conn:
+        conn.exec_driver_sql("DROP TABLE incidents")
     res = http.get("/ready")
     assert res.status_code == 503 and "case database" in res.json()["detail"]
     assert http.get("/health").status_code == 200

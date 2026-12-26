@@ -15,6 +15,10 @@ import httpx
 
 from .remediation import RemediationCommand
 
+class OutcomeUnknown(RuntimeError):
+    """The command was sent, but no answer came back. It may have taken effect."""
+
+
 # (argv, timeout_seconds) -> (exit_code, output)
 Executor = Callable[[List[str], int], Tuple[int, str]]
 
@@ -25,7 +29,7 @@ def subprocess_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     except FileNotFoundError:
         raise RuntimeError("kubectl was not found on PATH")
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"kubectl did not finish within {timeout}s")
+        raise OutcomeUnknown(f"kubectl did not finish within {timeout}s")
     return proc.returncode, (proc.stdout or proc.stderr or "").strip()
 
 
@@ -39,8 +43,10 @@ def simulator_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     try:
         resp = httpx.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv}, timeout=timeout)
         resp.raise_for_status()
-    except httpx.HTTPError as exc:
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.HTTPStatusError) as exc:
         raise RuntimeError(f"The cluster simulator did not answer: {exc}")
+    except httpx.HTTPError as exc:
+        raise OutcomeUnknown(f"The cluster simulator stopped answering: {exc}")
     body = resp.json()
     return int(body["exit_code"]), str(body["output"])
 

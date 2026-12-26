@@ -8,6 +8,11 @@ directly and every endpoint gets them the same way:
   action: pending --dry run--> dry_run_ready --approve--> approved
           pending | dry_run_ready --block--> blocked
           no dry run or approval while its diagnosis stands rejected or corrected
+          back to pending if the outcome of an approved command is unknown
+
+Dry runs, approved commands and recovery checks are transactions: recorded as
+running before they start and closed with their outcome. Only one can run on an
+incident at a time.
 """
 
 from __future__ import annotations
@@ -16,9 +21,9 @@ import os
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
-from .action_gate import ActionRunner, simulator_url
+from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
     ActionLogEntry,
@@ -30,9 +35,14 @@ from .schemas import (
     ReviewEntry,
     ReviewIn,
     TimelineEntry,
+    Transaction,
+    TransactionKind,
+    TransactionStatus,
     is_valid_service_name,
 )
-from .store import CaseStore
+from .store import CaseStore, Unit
+
+T = TypeVar("T")
 
 
 class CaseError(Exception):
@@ -115,6 +125,17 @@ class CaseService:
         self.get(incident_id)  # a missing case is a 404, not an empty trail
         return self.store.list_audit(incident_id)
 
+    def transaction(self, transaction_id: int) -> Transaction:
+        found = self.store.get_transaction(transaction_id)
+        if not found:
+            raise NotFound(f"Transaction {transaction_id} not found")
+        return found
+
+    def transactions(self, incident_id: str) -> List[Transaction]:
+        """Every step Exhibit took on this case, oldest first like the audit trail."""
+        self.get(incident_id)
+        return self.store.list_transactions(incident_id=incident_id)[0][::-1]
+
     # -- alerts and investigation -----------------------------------------
 
     def create_incident(
@@ -138,8 +159,9 @@ class CaseService:
             data_source="simulated" if simulator_url() else "cluster",
             timeline=[TimelineEntry(time=firing_time, text=f"{alert.alert_name} fires on {alert.service}")],
         )
-        self.store.create_incident(inc)
-        self.store.append_audit(inc.id, "alert_received", {**alert.model_dump(), "submitted_by": submitted_by})
+        with self.store.unit() as unit:
+            unit.add_incident(inc)
+            unit.audit(inc.id, "alert_received", {**alert.model_dump(), "submitted_by": submitted_by})
         return inc
 
     def receive_alertmanager(self, alerts: List[AlertmanagerAlert]) -> List[Incident]:
@@ -176,11 +198,11 @@ class CaseService:
         return len(stuck)
 
     def start_investigation(self, incident_id: str) -> Incident:
-        with self.store.investigation_start(incident_id) as inc:
-            if inc is None:
-                raise NotFound(f"Incident {incident_id} not found")
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
             if inc.status == "investigating":
                 raise Conflict("This incident is already being investigated")
+            self._refuse_if_running(unit, incident_id)
             inc.status = "investigating"
             inc.error = None
             inc.tool_log, inc.causes, inc.unknowns = [], [], []
@@ -190,45 +212,59 @@ class CaseService:
             inc.inconclusive = False
             inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
             inc.metrics = None
+            unit.save_incident(inc)
+            unit.audit(incident_id, "investigation_started", {})
         return inc
 
     # -- human review -----------------------------------------------------
 
     def record_review(self, incident_id: str, review: ReviewIn, reviewer: str) -> Incident:
-        inc = self.get(incident_id)
-        if inc.status not in REVIEWABLE or not inc.causes:
-            raise Conflict("There is no diagnosis to review yet")
-        reason = review.reason.strip()
-        if not reason:
-            raise CaseError("A reason is required for every review decision")
-        if review.decision == "correct" and review.corrected_cause is None:
-            raise CaseError("A correction needs the actual service, cause type and summary")
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            if inc.status not in REVIEWABLE or not inc.causes:
+                raise Conflict("There is no diagnosis to review yet")
+            reason = review.reason.strip()
+            if not reason:
+                raise CaseError("A reason is required for every review decision")
+            if review.decision == "correct" and review.corrected_cause is None:
+                raise CaseError("A correction needs the actual service, cause type and summary")
 
-        entry = ReviewEntry(
-            decision=review.decision,
-            reason=reason,
-            corrected_cause=review.corrected_cause if review.decision == "correct" else None,
-            reviewer=reviewer,
-            timestamp=self.now(),
-        )
-        inc.reviews.insert(0, entry)
-        inc.status = "rejected" if review.decision == "reject" else "confirmed"
-        inc.corrected_cause = entry.corrected_cause
-        word = {"accept": "accepted", "correct": "corrected", "reject": "rejected"}[review.decision]
-        detail = f": {entry.corrected_cause.service} {entry.corrected_cause.cause_type}" if entry.corrected_cause else ""
-        inc.timeline.append(TimelineEntry(time=entry.timestamp, text=f"Diagnosis {word} by {reviewer}{detail}"))
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "human_review", entry.model_dump())
+            entry = ReviewEntry(
+                decision=review.decision,
+                reason=reason,
+                corrected_cause=review.corrected_cause if review.decision == "correct" else None,
+                reviewer=reviewer,
+                timestamp=self.now(),
+            )
+            inc.reviews.insert(0, entry)
+            inc.status = "rejected" if review.decision == "reject" else "confirmed"
+            inc.corrected_cause = entry.corrected_cause
+            word = {"accept": "accepted", "correct": "corrected", "reject": "rejected"}[review.decision]
+            detail = f": {entry.corrected_cause.service} {entry.corrected_cause.cause_type}" if entry.corrected_cause else ""
+            inc.timeline.append(TimelineEntry(time=entry.timestamp, text=f"Diagnosis {word} by {reviewer}{detail}"))
+            unit.save_incident(inc)
+            unit.audit(incident_id, "human_review", entry.model_dump())
         return inc
 
     # -- action gate --------------------------------------------------------
 
-    def _action(self, incident_id: str, action_id: str):
-        inc = self.get(incident_id)
+    def _load(self, unit: Unit, incident_id: str) -> Incident:
+        inc = unit.get_incident(incident_id)
+        if not inc:
+            raise NotFound(f"Incident {incident_id} not found")
+        return inc
+
+    def _action(self, unit: Unit, incident_id: str, action_id: str) -> Tuple[Incident, ProposedAction]:
+        inc = self._load(unit, incident_id)
         action = inc.proposed_action
         if not action or action.id != action_id:
             raise NotFound(f"Action {action_id} not found on {incident_id}")
         return inc, action
+
+    def _refuse_if_running(self, unit: Unit, incident_id: str) -> None:
+        for tx in unit.running_transactions(incident_id):
+            step = {"dry_run": "A dry run", "execute": "The approved command", "recovery_check": "A recovery check"}[tx.kind]
+            raise Conflict(f"{step} started by {tx.actor} is still running. Wait for it to finish")
 
     def _refuse_if_overruled(self, inc: Incident) -> None:
         """An action fixes the cause Gemini named. If a reviewer said that cause is wrong, so is the action."""
@@ -252,77 +288,171 @@ class CaseService:
     def _log(self, inc: Incident, event: str, actor: str, note: Optional[str] = None) -> None:
         inc.action_log.append(ActionLogEntry(event=event, actor=actor, timestamp=self.now(), note=note))
 
-    def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
-        inc, action = self._action(incident_id, action_id)
-        if action.status not in ("pending", "dry_run_ready"):
-            raise Conflict(f"Action is {action.status}; only a pending action can be dry run")
-        self._refuse_if_overruled(inc)
-        cmd = self._command(action)
-        try:
-            output = self.runner.dry_run(cmd)
-        except RuntimeError as exc:
-            self._log(inc, "failed", actor, f"Dry run failed: {exc}")
-            inc.proposed_action = action.model_copy(update={"status": "pending", "dry_run_output": str(exc), "dry_run_by": actor})
-            self.store.update_incident(inc)
-            self.store.append_audit(incident_id, "action_dry_run_failed", {"actor": actor, "error": str(exc)})
-            raise CaseError(f"Dry run failed:\n{exc}") from exc
+    # -- transactions -------------------------------------------------------
 
-        inc.proposed_action = action.model_copy(update={"status": "dry_run_ready", "dry_run_output": output, "dry_run_by": actor})
-        self._log(inc, "dry_run", actor, "Server dry run passed")
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "action_dry_run", {"actor": actor, "action": inc.proposed_action.model_dump()})
+    def _open(self, unit: Unit, inc: Incident, action: ProposedAction, kind: TransactionKind, actor: str) -> Transaction:
+        self._refuse_if_running(unit, inc.id)
+        return unit.start_transaction(inc.id, action.id, kind, actor, action.command)
+
+    def _attempt(self, tx: Transaction, work: Callable[[], T], known: Type[Exception]) -> Tuple[Optional[T], Optional[Exception]]:
+        """Run a step without holding the database. Returns its result, or the failure it explained itself."""
+        try:
+            return work(), None
+        except known as exc:
+            return None, exc
+        except BaseException as exc:
+            with self.store.unit() as unit:
+                self._interrupt(unit, tx, f"Exhibit stopped during this step: {type(exc).__name__}")
+            raise
+
+    def _interrupt(self, unit: Unit, tx: Transaction, reason: str) -> None:
+        """Close a transaction whose outcome is unknown."""
+        unit.finish_transaction(tx.id, "interrupted", reason)
+        unit.audit(tx.incident_id, "action_interrupted", {"actor": tx.actor, "transaction_id": tx.id, "kind": tx.kind, "error": reason})
+        inc = unit.get_incident(tx.incident_id)
+        action = inc.proposed_action if inc else None
+        if tx.kind != "execute" or not action or action.id != tx.action_id:
+            return
+        # The command may have run, and running `rollout undo` twice restores the bad revision. Start the gate over.
+        inc.proposed_action = action.model_copy(update={"status": "pending"})
+        note = f"Outcome unknown: {reason}. Check the cluster before running this again"
+        self._log(inc, "failed", tx.actor, note)
+        inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {tx.actor} may have run. {note}"))
+        unit.save_incident(inc)
+
+    def close_interrupted_transactions(self) -> int:
+        """Steps run in this process, so any still marked running at startup was cut off."""
+        with self.store.unit() as unit:
+            cut_off = unit.running_transactions()
+            for tx in cut_off:
+                self._interrupt(unit, tx, "The backend stopped before this step finished")
+        return len(cut_off)
+
+    # -- steps ----------------------------------------------------------------
+
+    def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if action.status not in ("pending", "dry_run_ready"):
+                raise Conflict(f"Action is {action.status}; only a pending action can be dry run")
+            self._refuse_if_overruled(inc)
+            cmd = self._command(action)
+            tx = self._open(unit, inc, action, "dry_run", actor)
+
+        output, failure = self._attempt(tx, lambda: self.runner.dry_run(cmd), RuntimeError)
+
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if failure:
+                self._log(inc, "failed", actor, f"Dry run failed: {failure}")
+                inc.proposed_action = action.model_copy(
+                    update={"status": "pending", "dry_run_output": str(failure), "dry_run_by": actor}
+                )
+                unit.audit(incident_id, "action_dry_run_failed", {"actor": actor, "transaction_id": tx.id, "error": str(failure)})
+                unit.finish_transaction(tx.id, "failed", str(failure))
+            else:
+                self._log(inc, "dry_run", actor, "Server dry run passed")
+                inc.proposed_action = action.model_copy(
+                    update={"status": "dry_run_ready", "dry_run_output": output, "dry_run_by": actor}
+                )
+                unit.audit(
+                    incident_id,
+                    "action_dry_run",
+                    {"actor": actor, "transaction_id": tx.id, "action": inc.proposed_action.model_dump()},
+                )
+                unit.finish_transaction(tx.id, "succeeded", output)
+            unit.save_incident(inc)
+        if failure:
+            raise CaseError(f"Dry run failed:\n{failure}") from failure
         return inc.proposed_action
 
     def approve(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
-        inc, action = self._action(incident_id, action_id)
-        if action.status != "dry_run_ready":
-            raise Conflict("Run a passing dry run before approving this action")
-        self._refuse_if_overruled(inc)
-        if inc.submitted_by and inc.submitted_by == actor:
-            raise Forbidden("You submitted this alert, so another reviewer must approve its action")
-        cmd = self._command(action)
-        try:
-            output = self.runner.execute(cmd)
-        except RuntimeError as exc:
-            self._log(inc, "failed", actor, f"Execution failed: {exc}")
-            self.store.update_incident(inc)
-            self.store.append_audit(incident_id, "action_failed", {"actor": actor, "error": str(exc)})
-            raise CaseError(f"The command failed:\n{exc}") from exc
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if action.status != "dry_run_ready":
+                raise Conflict("Run a passing dry run before approving this action")
+            self._refuse_if_overruled(inc)
+            if inc.submitted_by and inc.submitted_by == actor:
+                raise Forbidden("You submitted this alert, so another reviewer must approve its action")
+            cmd = self._command(action)
+            tx = self._open(unit, inc, action, "execute", actor)
 
-        inc.proposed_action = action.model_copy(
-            update={"status": "approved", "approved_by": actor, "executed_at": self.now(), "execution_output": output}
-        )
-        ran_on = "Executed on the simulated cluster" if inc.data_source == "simulated" else "Executed with the scoped remediation account"
-        self._log(inc, "approved", actor, ran_on)
-        inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {actor} and run: {action.command}"))
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "action_approved", {"actor": actor, "action": inc.proposed_action.model_dump()})
+        output, failure = self._attempt(tx, lambda: self.runner.execute(cmd), RuntimeError)
+
+        with self.store.unit() as unit:
+            if isinstance(failure, OutcomeUnknown):
+                self._interrupt(unit, tx, str(failure))
+            else:
+                inc, action = self._action(unit, incident_id, action_id)
+                if failure:
+                    self._log(inc, "failed", actor, f"Execution failed: {failure}")
+                    unit.audit(incident_id, "action_failed", {"actor": actor, "transaction_id": tx.id, "error": str(failure)})
+                    unit.finish_transaction(tx.id, "failed", str(failure))
+                else:
+                    inc.proposed_action = action.model_copy(
+                        update={"status": "approved", "approved_by": actor, "executed_at": self.now(), "execution_output": output}
+                    )
+                    simulated = inc.data_source == "simulated"
+                    ran_on = "Executed on the simulated cluster" if simulated else "Executed with the scoped remediation account"
+                    self._log(inc, "approved", actor, ran_on)
+                    inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {actor} and run: {action.command}"))
+                    unit.audit(
+                        incident_id,
+                        "action_approved",
+                        {"actor": actor, "transaction_id": tx.id, "action": inc.proposed_action.model_dump()},
+                    )
+                    unit.finish_transaction(tx.id, "succeeded", output)
+                unit.save_incident(inc)
+        if isinstance(failure, OutcomeUnknown):
+            raise CaseError(f"The command may have run. Check the cluster before trying again:\n{failure}") from failure
+        if failure:
+            raise CaseError(f"The command failed:\n{failure}") from failure
         return inc.proposed_action
 
     def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
         from .recovery import observe
-        inc, action = self._action(incident_id, action_id)
+
         base = simulator_url()
-        if not base or inc.data_source != "simulated" or action.status != "approved" or not action.executed_at:
-            raise Conflict("An executed simulator action is required.")
-        try:
-            check = observe(base, inc, datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now()))
-        except ValueError as exc:
-            raise Conflict(str(exc)) from exc
-        if not self.store.save_recovery(inc, actor, check):
-            raise Conflict("The action changed. Reload before checking again.")
-        return action.model_copy(update={"recovery": check})
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if not base or inc.data_source != "simulated" or action.status != "approved" or not action.executed_at:
+                raise Conflict("An executed simulator action is required.")
+            tx = self._open(unit, inc, action, "recovery_check", actor)
+
+        executed_at, now = datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now())
+        check, failure = self._attempt(tx, lambda: observe(base, inc, executed_at, now), ValueError)
+
+        with self.store.unit() as unit:
+            if failure:
+                unit.finish_transaction(tx.id, "failed", str(failure))
+            else:
+                inc, action = self._action(unit, incident_id, action_id)
+                inc.proposed_action = action.model_copy(update={"recovery": check})
+                unit.save_incident(inc)
+                unit.audit(
+                    incident_id,
+                    "recovery_checked",
+                    {"action_id": action.id, "actor": actor, "transaction_id": tx.id, "observation": check.model_dump()},
+                )
+                readings = ", ".join(f"{value:g}" for value in check.values)
+                side = "below" if check.below_limit else "not below"
+                unit.finish_transaction(tx.id, "succeeded", f"{check.metric} {readings} {check.unit}, {side} {check.limit:g} {check.unit}")
+        if failure:
+            raise Conflict(str(failure)) from failure
+        return inc.proposed_action
 
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
-        inc, action = self._action(incident_id, action_id)
-        if action.status in ("approved", "blocked"):
-            raise Conflict(f"Action is already {action.status}")
-        reason = (reason or "").strip()
-        if not reason:
-            raise CaseError("Say why you are blocking this action")
-        inc.proposed_action = action.model_copy(update={"status": "blocked", "block_reason": reason, "blocked_by": actor})
-        self._log(inc, "blocked", actor, reason)
-        inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action blocked by {actor}: {reason}"))
-        self.store.update_incident(inc)
-        self.store.append_audit(incident_id, "action_blocked", {"actor": actor, "reason": reason})
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if action.status in ("approved", "blocked"):
+                raise Conflict(f"Action is already {action.status}")
+            self._refuse_if_running(unit, incident_id)
+            reason = (reason or "").strip()
+            if not reason:
+                raise CaseError("Say why you are blocking this action")
+            inc.proposed_action = action.model_copy(update={"status": "blocked", "block_reason": reason, "blocked_by": actor})
+            self._log(inc, "blocked", actor, reason)
+            inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action blocked by {actor}: {reason}"))
+            unit.save_incident(inc)
+            unit.audit(incident_id, "action_blocked", {"actor": actor, "reason": reason})
         return inc.proposed_action

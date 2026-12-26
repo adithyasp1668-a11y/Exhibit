@@ -16,6 +16,7 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/ask | Send question and render answer with cited_exhibits. |
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
+| GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
 
 Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
@@ -29,6 +30,23 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 - To replace a service in a test or demo, pass it to `create_app()`. `demo/offline.py` is an example.
 
 `backend/tests/test_api.py` lists every public path. Add new paths there.
+
+## Transactions
+
+A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review or a block, are only in the audit trail.
+
+| Field | Values |
+|---|---|
+| kind | dry_run, execute (an approved command) or recovery_check |
+| status | running, succeeded, failed or interrupted |
+| detail | What the step returned, or why it did not succeed |
+
+- A step is saved as running before it starts. Its outcome is saved in the same commit as the case and the audit entry.
+- One step can run on an incident at a time. Other steps, a block or a rerun return 409 until it finishes. A review is still accepted.
+- interrupted means Exhibit cannot tell whether the step took effect: the backend stopped, or the command got no answer. After an interrupted execute the action goes back to pending. Check the cluster, then start again with a dry run.
+- On startup, steps still marked running are closed as interrupted. Run one backend per database.
+
+Audit entries for these steps carry the matching transaction_id. Databases from earlier versions open as they are, and the transactions table is added.
 
 ## Verified locally
 

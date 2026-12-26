@@ -223,7 +223,7 @@ exhibit/
 │   ├── app/
 │   │   ├── main.py               # entry point for uvicorn
 │   │   ├── factory.py            # builds the app and the services it owns
-│   │   ├── api/                  # routes: system, alerts, incidents, actions, evaluation
+│   │   ├── api/                  # routes: system, alerts, incidents, actions, transactions, evaluation
 │   │   ├── services/             # copilot, service health, evaluation results
 │   │   ├── cases.py              # incident lifecycle, review and approval rules
 │   │   ├── orchestrator.py       # Gemini tool-calling investigation loop
@@ -232,7 +232,8 @@ exhibit/
 │   │   ├── proof_linker.py       # validates citations, labels hypotheses
 │   │   ├── action_gate.py        # dry run, approval, block, audit
 │   │   ├── schemas.py            # Pydantic models + Gemini response schema
-│   │   └── store.py              # SQLite case files
+│   │   ├── store.py              # reads and writes case files, evidence, audit and transactions
+│   │   └── db.py                 # SQLite tables and connections (SQLAlchemy)
 │   └── requirements.txt
 ├── baseline/
 │   └── raw_log_prompt.py         # single raw-log Gemini prompt baseline
@@ -493,6 +494,8 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account) |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
+| `GET` | `/api/incidents/{id}/transactions` | Every dry run, approved command and recovery check on this incident, with its outcome |
+| `GET` | `/api/transactions`, `/api/transactions/{transaction_id}` | The same for all incidents, newest first. Optional `status`, `kind`, `limit`, `offset` |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
 | `GET` | `/health`, `/ready` | The process is up; the case database also answers |
  
