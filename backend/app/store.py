@@ -14,6 +14,10 @@ from .schemas import Incident, SimilarIncidentRef
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "exhibit.db"
 
 
+class StoreUnavailable(Exception):
+    """The case database cannot be read."""
+
+
 class CaseStore:
     """SQLite-backed store for incident case files, exhibits, and audit logs."""
 
@@ -62,6 +66,14 @@ class CaseStore:
                 );
                 """
             )
+
+    def check(self) -> None:
+        """Raise StoreUnavailable unless the case tables can be read."""
+        try:
+            with self._connect() as conn:
+                conn.execute("SELECT id FROM incidents LIMIT 1").fetchone()
+        except sqlite3.Error as exc:
+            raise StoreUnavailable(f"The case database is not available: {exc}") from exc
 
     def create_incident(self, incident: Incident) -> Incident:
         now = datetime.now(timezone.utc).isoformat()

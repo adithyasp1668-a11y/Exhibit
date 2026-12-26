@@ -188,6 +188,9 @@ class AskOut(BaseModel):
     cited_exhibits: List[str] = Field(default_factory=list)
 
 
+IncidentStatus = Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"]
+
+
 class Incident(BaseModel):
     id: str
     alert_name: str
@@ -196,7 +199,7 @@ class Incident(BaseModel):
     threshold: str
     observed_value: str
     firing_time: str
-    status: Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"] = "new"
+    status: IncidentStatus = "new"
     severity: str = "critical"
     summary: str
     metrics: Optional[InvestigationMetrics] = None
@@ -216,6 +219,28 @@ class Incident(BaseModel):
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
     error: Optional[str] = None
+
+
+class AuditEntry(BaseModel):
+    id: int
+    event: str
+    payload: Dict[str, Any]
+    timestamp: str
+
+
+class ConfigOut(BaseModel):
+    data_source: Literal["cluster", "simulated"]
+    models: List[str]
+    reviewers_configured: bool
+    offline_demo: Optional[bool] = None  # set only by demo/offline.py
+
+
+class ReadyOut(BaseModel):
+    status: Literal["ready"] = "ready"
+
+
+class ErrorOut(BaseModel):
+    detail: str
 
 
 class AlertmanagerAlert(BaseModel):

@@ -87,7 +87,7 @@ def test_fastapi_alert_and_review_flow():
 def test_runbooks_adversarial_check_and_copilot(monkeypatch):
     from app.proof_linker import run_adversarial_check
     from app.runbooks import match_runbook
-    from app.schemas import Cause, Claim, ToolLogEntry
+    from app.schemas import Cause, Claim, Incident, ReviewIn, ToolLogEntry
 
     rb = match_runbook("FrontendHighLatency", "http_p95_ms")
     assert rb["id"] == "RB-LATENCY"
@@ -132,7 +132,7 @@ def test_runbooks_adversarial_check_and_copilot(monkeypatch):
         importlib.reload(main_mod)
 
         inc = main_mod.store.create_incident(
-            main_mod.Incident(
+            Incident(
                 id="INC-ASK-1",
                 alert_name="FrontendHighLatency",
                 service="frontend",
@@ -158,7 +158,7 @@ def test_runbooks_adversarial_check_and_copilot(monkeypatch):
             def generate(self, *args, **kwargs):
                 return FakeResp()
 
-        monkeypatch.setattr(main_mod, "GeminiClient", lambda: FakeClient())
+        monkeypatch.setattr("app.services.copilot.GeminiClient", lambda: FakeClient())
         client = TestClient(main_mod.app)
         ask_res = client.post("/api/incidents/INC-ASK-1/ask", json={"question": "Why did it slow down?"})
         assert ask_res.status_code == 200
@@ -171,7 +171,7 @@ def test_runbooks_adversarial_check_and_copilot(monkeypatch):
         monkeypatch.setattr(FakeClient, "generate", lambda self, prompt, *a: prompts.append(prompt) or FakeResp())
         main_mod.cases.record_review(
             "INC-ASK-1",
-            main_mod.ReviewIn(
+            ReviewIn(
                 decision="correct", reason="Wrong service", corrected_cause={"service": "redis-cart", "cause_type": "oom", "summary": "Redis was evicted"}
             ),
             "alice",

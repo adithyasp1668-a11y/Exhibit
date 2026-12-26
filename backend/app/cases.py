@@ -16,7 +16,7 @@ import os
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Callable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .action_gate import ActionRunner, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
@@ -51,6 +51,10 @@ class Conflict(CaseError):
 
 class Forbidden(CaseError):
     status_code = 403
+
+
+class Invalid(CaseError):
+    status_code = 422
 
 
 REVIEWABLE = ("diagnosed", "confirmed", "rejected")
@@ -100,8 +104,16 @@ class CaseService:
             raise NotFound(f"Incident {incident_id} not found")
         return inc
 
-    def list(self) -> List[Incident]:
-        return self.store.list_incidents()
+    def list(
+        self, status: Optional[str] = None, service: Optional[str] = None, severity: Optional[str] = None
+    ) -> List[Incident]:
+        """Newest first. Each filter that is given must match exactly."""
+        wanted = {k: v for k, v in {"status": status, "service": service, "severity": severity}.items() if v is not None}
+        return [i for i in self.store.list_incidents() if all(getattr(i, k) == v for k, v in wanted.items())]
+
+    def audit(self, incident_id: str) -> List[Dict[str, Any]]:
+        self.get(incident_id)  # a missing case is a 404, not an empty trail
+        return self.store.list_audit(incident_id)
 
     # -- alerts and investigation -----------------------------------------
 
