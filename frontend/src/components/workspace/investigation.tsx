@@ -1,0 +1,370 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ListTree,
+  LoaderCircle,
+  Network,
+  ScanLine,
+} from "lucide-react";
+import { Blank, Heading, Panel } from "./common";
+import { AskBox } from "@/components/live/ask-box";
+import { Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
+import { CaseMap, type Mark } from "@/components/live/case-map";
+import { CaseSummary } from "@/components/live/case-summary";
+import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
+import { FixPanel } from "@/components/live/fix-panel";
+import { useAction, useCase, useLive } from "@/components/live/provider";
+import { ReviewForm } from "@/components/live/review-form";
+import {
+  alertTitle,
+  edgesNear,
+  evidenceIds,
+  evidenceKind,
+  serviceEdges,
+  plainCauses,
+  stepLabel,
+  stop,
+  when,
+  type EvidenceKind,
+} from "@/lib/live/cases";
+import { api } from "@/lib/live/client";
+import type { Case, Step } from "@/lib/live/types";
+
+const VIEWS = ["Summary", "Evidence", "Map", "Timeline", "Ask"] as const;
+type View = (typeof VIEWS)[number];
+const KINDS: [EvidenceKind | "all", string][] = [
+  ["all", "All"],
+  ["metric", "Numbers"],
+  ["trace", "Requests"],
+  ["log", "Logs"],
+  ["event", "Events"],
+  ["change", "Changes"],
+];
+
+function StartButton({ item }: { item: Case }) {
+  const { put } = useLive();
+  const { busy, error, run } = useAction();
+  const [sure, setSure] = useState(false);
+  const fresh = item.status === "new" || item.status === "failed";
+  const running = item.status === "investigating";
+  const start = () =>
+    void run("start", async () => {
+      put(await api.investigate(item.id));
+      setSure(false);
+    });
+  return (
+    <div className="start">
+      {sure && (
+        <button className="control" onClick={() => setSure(false)}>
+          Keep it
+        </button>
+      )}
+      <button
+        className={fresh || sure ? "solid-link" : "control"}
+        disabled={running || Boolean(busy)}
+        onClick={() => (fresh || sure ? start() : setSure(true))}
+      >
+        {running || busy ? (
+          <LoaderCircle size={16} className="spin" aria-hidden="true" />
+        ) : (
+          <ScanLine size={16} aria-hidden="true" />
+        )}
+        {running || busy
+          ? "Investigating…"
+          : fresh
+            ? "Start investigation"
+            : sure
+              ? "Replace the current findings"
+              : "Investigate again"}
+      </button>
+      <Problem>{error}</Problem>
+    </div>
+  );
+}
+
+function Activity({
+  item,
+  steps,
+  onOpen,
+}: {
+  item: Case;
+  steps: Step[];
+  onOpen: (id: string) => void;
+}) {
+  if (!steps.length)
+    return item.status === "investigating" ? (
+      <p className="quiet-note" role="status">
+        Getting started…
+      </p>
+    ) : (
+      <Blank icon={ListTree} title="No steps yet">
+        Each step of the investigation appears here as it happens.
+      </Blank>
+    );
+  return (
+    <ol className="steps" aria-live="polite">
+      {steps.map((step) => (
+        <li
+          key={step.step}
+          data-bad={step.status !== "ok" || undefined}
+        >
+          <strong>{stepLabel(step)}</strong>
+          {typeof step.args?.service === "string" && (
+            <small>{step.args.service}</small>
+          )}
+          {step.status !== "ok" && <small>This source gave no answer.</small>}
+          <EvidenceChips ids={step.exhibits} onOpen={onOpen} />
+          <details>
+            <summary>What it found</summary>
+            <p>{step.summary}</p>
+          </details>
+        </li>
+      ))}
+      {item.status === "investigating" && (
+        <li className="working">
+          <strong>Working…</strong>
+        </li>
+      )}
+    </ol>
+  );
+}
+
+function Evidence({
+  item,
+  opened,
+  onToggle,
+}: {
+  item: Case;
+  opened: string;
+  onToggle: (id: string) => void;
+}) {
+  const [kind, setKind] = useState<EvidenceKind | "all">("all");
+  const ids = evidenceIds(item);
+  if (!ids.length)
+    return (
+      <Blank title="No evidence yet">
+        Logs, numbers and requests appear here once they are collected.
+      </Blank>
+    );
+  const kinds = KINDS.filter(
+    ([value]) => value === "all" || ids.some((id) => evidenceKind(id) === value),
+  );
+  // The record someone asked for is always listed, whatever the filter says.
+  const shown = ids.filter(
+    (id) => kind === "all" || evidenceKind(id) === kind || id === opened,
+  );
+  return (
+    <div className="case-body">
+      <div className="choice" role="group" aria-label="Kind of evidence">
+        {kinds.map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={kind === value}
+            onClick={() => setKind(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <ul className="records">
+        {shown.map((id) => {
+          const step = item.tool_log.find((s) => s.exhibits.includes(id));
+          return (
+            <li key={id}>
+              <button
+                aria-expanded={opened === id}
+                onClick={() => onToggle(id)}
+              >
+                <span>{id}</span>
+                <small>{step?.summary ?? "Cited as evidence"}</small>
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+              {opened === id && <EvidenceCard id={id} step={step} />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function ServiceView({ item }: { item: Case }) {
+  const cause = item.corrected_cause?.service ?? item.causes[0]?.service;
+  const edges = useMemo(
+    () => edgesNear(serviceEdges([item]), [item.service, cause ?? ""]),
+    [item, cause],
+  );
+  const marks = useMemo(() => {
+    const found: Record<string, Mark> = { [item.service]: "alert" };
+    if (cause && item.status !== "rejected") found[cause] = "cause";
+    return found;
+  }, [item.service, item.status, cause]);
+  if (!edges.length)
+    return (
+      <Blank icon={Network} title="No map yet">
+        The map is drawn from the service calls the investigation sees.
+      </Blank>
+    );
+  return (
+    <div className="case-body">
+      <p className="map-key">
+        <span className="map-alert">Raised the alert</span>
+        <span className="map-cause">
+          {item.status === "confirmed" ? "Cause" : "Likely cause"}
+        </span>
+        An arrow means “calls”.
+      </p>
+      <CaseMap edges={edges} marks={marks} />
+      <p className="quiet-note">
+        Only the services next to the problem are shown.{" "}
+        <Link className="text-link" href="/services">
+          See all services
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+function Timeline({
+  item,
+  onOpen,
+}: {
+  item: Case;
+  onOpen: (id: string) => void;
+}) {
+  const entries = [...item.timeline].sort(
+    (a, b) => (Date.parse(a.time) || 0) - (Date.parse(b.time) || 0),
+  );
+  return (
+    <ol className="steps">
+      {entries.map((entry, index) => (
+        <li key={index}>
+          <small>{when(entry.time)} UTC</small>
+          <p>{plainCauses(entry.text)}</p>
+          <EvidenceChips ids={entry.exhibits} onOpen={onOpen} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Investigation({ id }: { id: string }) {
+  const { cases, link } = useLive();
+  const { item, steps, missing } = useCase(id);
+  const [view, setView] = useState<View>("Summary");
+  const [pane, setPane] = useState("Case");
+  const [opened, setOpened] = useState("");
+  if (!item)
+    return (
+      <>
+        <Heading title="Incident" description={id} />
+        <Panel title="Case">
+          {missing || (cases && link === "online") ? (
+            <Blank title="No incident with this number">
+              It may have been opened on another backend.{" "}
+              <Link href="/incidents">See all incidents</Link>
+            </Blank>
+          ) : (
+            <Waiting title="Loading">Loading this incident.</Waiting>
+          )}
+        </Panel>
+      </>
+    );
+  const show = (evidence: string) => {
+    setOpened(evidence);
+    setView("Evidence");
+    setPane("Case");
+  };
+  return (
+    <>
+      <Heading
+        title={alertTitle(item.alert_name)}
+        description={`${stop(item.summary)} Opened ${when(item.firing_time)} UTC.`}
+      >
+        <StartButton key={item.id} item={item} />
+      </Heading>
+      <div className="case-line">
+        <StateTag item={item} />
+        <span className="severity" data-level={item.severity}>
+          {item.severity}
+        </span>
+        <code>{item.id}</code>
+        {item.data_source === "simulated" && (
+          <Tag tone="quiet">Practice data</Tag>
+        )}
+        <Link
+          className="text-link"
+          href={`/fault-dna?incident=${encodeURIComponent(id)}`}
+        >
+          Fault DNA <ArrowUpRight size={14} />
+        </Link>
+      </div>
+      <div className="mobile-panes view-tabs" aria-label="Case panels">
+        {["Steps", "Case", "Decide"].map((label) => (
+          <button
+            key={label}
+            aria-pressed={pane === label}
+            onClick={() => setPane(label)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="case-grid" data-pane={pane}>
+        <section className="work-panel">
+          <div className="panel-head">
+            <h2>What Exibit did</h2>
+            {item.status === "investigating" && <Tag tone="busy">Live</Tag>}
+          </div>
+          <Activity item={item} steps={steps} onOpen={show} />
+        </section>
+        <section className="work-panel">
+          <div className="view-tabs" aria-label="Case views">
+            {VIEWS.map((tab) => (
+              <button
+                key={tab}
+                aria-pressed={view === tab}
+                onClick={() => setView(tab)}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+          {view === "Summary" && <CaseSummary item={item} onOpen={show} />}
+          {view === "Evidence" && (
+            <Evidence
+              item={item}
+              opened={opened}
+              onToggle={(next) => setOpened(next === opened ? "" : next)}
+            />
+          )}
+          {view === "Map" && <ServiceView item={item} />}
+          {view === "Timeline" && <Timeline item={item} onOpen={show} />}
+          {view === "Ask" && (
+            <div className="case-body">
+              <AskBox item={item} onOpen={show} />
+            </div>
+          )}
+        </section>
+        <section className="case-side">
+          <Panel title="Is this the cause?">
+            <div className="panel-copy">
+              <ReviewForm
+                key={`${item.id}:${item.causes[0]?.service}`}
+                item={item}
+              />
+            </div>
+          </Panel>
+          <Panel title="Suggested fix">
+            <div className="panel-copy">
+              <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
+            </div>
+          </Panel>
+        </section>
+      </div>
+    </>
+  );
+}

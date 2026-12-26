@@ -1,0 +1,228 @@
+"use client";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { api, ApiError, followCase } from "@/lib/live/client";
+import { mergeSteps } from "@/lib/live/cases";
+import { useReviewer } from "@/lib/live/reviewer";
+import type { Case, Config, OpenStep, Step } from "@/lib/live/types";
+
+interface Live {
+  /** "connecting" until the first answer, then whether the last one arrived. */
+  link: "connecting" | "online" | "offline";
+  config: Config | null;
+  /** Newest first. Null until they have loaded once. */
+  cases: Case[] | null;
+  /** Steps that ended without a clear result and need a person. */
+  openSteps: OpenStep[];
+  refresh: () => Promise<void>;
+  /** Puts one changed case into the list without waiting for the next refresh. */
+  put: (item: Case) => void;
+  reload: (id: string) => Promise<Case>;
+}
+const LiveContext = createContext<Live | null>(null);
+
+const SLOW = 10_000;
+const FAST = 2_500;
+
+export function LiveProvider({ children }: { children: ReactNode }) {
+  const [link, setLink] = useState<Live["link"]>("connecting");
+  const [config, setConfig] = useState<Config | null>(null);
+  const [cases, setCases] = useState<Case[] | null>(null);
+  const [openSteps, setOpenSteps] = useState<OpenStep[]>([]);
+  // A list requested before a change must not overwrite that change.
+  const changes = useRef(0);
+  const loaded = useRef(false);
+
+  const put = useCallback((item: Case) => {
+    changes.current++;
+    setCases((list) => {
+      if (!list) return [item];
+      return list.some((other) => other.id === item.id)
+        ? list.map((other) => (other.id === item.id ? item : other))
+        : [item, ...list];
+    });
+  }, []);
+  const reload = useCallback(
+    async (id: string) => {
+      const before = changes.current;
+      const item = await api.case(id);
+      if (before === changes.current) put(item);
+      return item;
+    },
+    [put],
+  );
+  const refresh = useCallback(async () => {
+    const before = changes.current;
+    try {
+      const [settings, list, open] = await Promise.all([
+        api.config(),
+        api.cases(),
+        api.openSteps(),
+      ]);
+      loaded.current = true;
+      setLink("online");
+      setConfig(settings);
+      setOpenSteps(open);
+      if (before === changes.current) setCases(list);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      setLink("offline");
+    }
+  }, []);
+
+  const busy = cases?.some((item) => item.status === "investigating") ?? false;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    async function tick() {
+      // A page in the background waits, once it has something to show.
+      if (!document.hidden || !loaded.current) await refresh();
+      if (!stopped) timer = setTimeout(tick, busy ? FAST : SLOW);
+    }
+    void tick();
+    const wake = () => {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      void tick();
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [busy, refresh]);
+
+  const value = useMemo(
+    () => ({ link, config, cases, openSteps, refresh, put, reload }),
+    [link, config, cases, openSteps, refresh, put, reload],
+  );
+  return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
+}
+
+export function useLive() {
+  const live = useContext(LiveContext);
+  if (!live) throw new Error("useLive needs a LiveProvider above it");
+  return live;
+}
+
+/**
+ * One case. `missing` is set when the backend has no case with this ID.
+ * While it is being investigated, `steps` grows as each step happens.
+ */
+export function useCase(id: string) {
+  const { cases, reload } = useLive();
+  const [missing, setMissing] = useState(false);
+  const [liveSteps, setLiveSteps] = useState<Step[]>([]);
+  const item = cases?.find((other) => other.id === id);
+  const running = item?.status === "investigating";
+
+  useEffect(() => {
+    let active = true;
+    reload(id).then(
+      () => active && setMissing(false),
+      (error: ApiError) => active && setMissing(error.status === 404),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, reload]);
+
+  useEffect(() => {
+    if (!running) return;
+    // If this connection drops, the regular refresh still brings the steps in.
+    return followCase(id, {
+      open: () => setLiveSteps([]),
+      event: (event) => {
+        if (event.type === "complete" || event.type === "error")
+          reload(id).catch(() => undefined);
+        else setLiveSteps((steps) => mergeSteps(steps, [event]));
+      },
+    });
+  }, [id, running, reload]);
+
+  const saved = item?.tool_log;
+  const steps = useMemo(
+    () => (running ? mergeSteps(saved ?? [], liveSteps) : (saved ?? [])),
+    [running, saved, liveSteps],
+  );
+  return { item, steps, missing };
+}
+
+/** Runs one request at a time and keeps its error for the screen. */
+export function useAction() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const run = useCallback(
+    async (name: string, work: () => Promise<unknown>): Promise<boolean> => {
+      setBusy(name);
+      setError("");
+      try {
+        await work();
+        return true;
+      } catch (reason) {
+        setError(
+          reason instanceof Error ? reason.message : "Something went wrong.",
+        );
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [],
+  );
+  return { busy, error, run, setError };
+}
+
+/** Loads something once, and again whenever `key` changes. */
+export function useLoad<T>(key: string | null, load: () => Promise<T>) {
+  const [state, setState] = useState<{
+    key: string;
+    data?: T;
+    error?: string;
+  }>();
+  const [again, setAgain] = useState(0);
+  const latest = useRef(load);
+  useEffect(() => {
+    latest.current = load;
+  });
+  useEffect(() => {
+    if (key === null) return;
+    let active = true;
+    latest.current().then(
+      (data) => active && setState({ key, data }),
+      (error: Error) => active && setState({ key, error: error.message }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [key, again]);
+  const current = state?.key === key ? state : undefined;
+  return {
+    data: current?.data,
+    error: current?.error,
+    loading: key !== null && !current,
+    reload: useCallback(() => setAgain((count) => count + 1), []),
+  };
+}
+
+export type Overlay =
+  "search" | "navigation" | "notifications" | "profile" | "assistant" | "alert";
+const OverlayContext = createContext<(name: Overlay) => void>(() => undefined);
+export const OverlayProvider = OverlayContext.Provider;
+export const useOverlay = () => useContext(OverlayContext);
+
+/** The signed-in reviewer, and a way to open the sign-in box. */
+export function useSignIn() {
+  const reviewer = useReviewer();
+  const open = useOverlay();
+  return { reviewer, signIn: () => open("profile") };
+}

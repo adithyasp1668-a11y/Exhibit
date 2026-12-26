@@ -1,0 +1,195 @@
+import { getReviewer, setReviewer } from "./reviewer";
+import type {
+  Case,
+  Config,
+  CorrectedCause,
+  Evaluation,
+  EvidenceRecord,
+  Fix,
+  Health,
+  LabAnswer,
+  LabState,
+  OpenStep,
+  Review,
+  RunStep,
+  Settlement,
+  Step,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** 0 when the backend could not be reached. */
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const OFFLINE = "The backend is not answering. Check that it is running.";
+
+function explain(detail: unknown, status: number): string {
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail))
+    return detail
+      .map((item: { loc?: unknown[]; msg?: string }) => {
+        const field = String(item.loc?.at(-1) ?? "").replaceAll("_", " ");
+        const text = (item.msg ?? "is not valid").replace(/^Value error, /, "");
+        return field ? `${field}: ${text}` : text;
+      })
+      .join(". ");
+  return status >= 500 ? OFFLINE : `The request failed (${status}).`;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  timeout = 15_000,
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  const sent = getReviewer()?.token;
+  if (sent && !headers.has("Authorization"))
+    headers.set("Authorization", `Bearer ${sent}`);
+  if (init.body) headers.set("Content-Type", "application/json");
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError")
+      throw new ApiError(
+        init.method === "POST"
+          ? "No answer yet. The step may still be running, so check its result before trying again."
+          : OFFLINE,
+        0,
+      );
+    throw new ApiError(OFFLINE, 0);
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  if (response.ok && body !== undefined) return body as T;
+  const detail = (body as { detail?: unknown } | undefined)?.detail;
+  // A gateway error without a backend message means the backend itself is away.
+  if (detail === undefined && (response.ok || response.status >= 500))
+    throw new ApiError(OFFLINE, 0);
+  if (
+    response.status === 401 &&
+    sent &&
+    headers.get("Authorization") === `Bearer ${sent}` &&
+    getReviewer()?.token === sent
+  )
+    setReviewer(null);
+  throw new ApiError(explain(detail, response.status), response.status);
+}
+
+const id = encodeURIComponent;
+const post = <T>(path: string, body?: unknown, timeout?: number) =>
+  request<T>(
+    path,
+    {
+      method: "POST",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    timeout,
+  );
+/** The backend gives a step 30 seconds. Wait a little longer than that. */
+const STEP = 45_000;
+const fix = (caseId: string, fixId: string, step: string) =>
+  `/api/incidents/${id(caseId)}/actions/${id(fixId)}/${step}`;
+
+export interface NewAlert {
+  alert_name: string;
+  service: string;
+  metric: string;
+  threshold: string;
+  observed_value: string;
+  severity: string;
+  summary: string | null;
+  firing_time: string;
+}
+
+export const api = {
+  config: () => request<Config>("/api/config", {}, 6_000),
+  whoAmI: (token: string) =>
+    request<{ reviewer: string }>(
+      "/api/me",
+      { headers: { Authorization: `Bearer ${token}` } },
+      6_000,
+    ),
+  cases: () => request<Case[]>("/api/incidents"),
+  case: (caseId: string) => request<Case>(`/api/incidents/${id(caseId)}`),
+  createAlert: (alert: NewAlert) => post<Case>("/api/alerts", alert),
+  investigate: (caseId: string) =>
+    post<Case>(`/api/incidents/${id(caseId)}/investigate`),
+  ask: (caseId: string, question: string) =>
+    post<{ answer: string; cited_exhibits: string[] }>(
+      `/api/incidents/${id(caseId)}/ask`,
+      { question },
+      90_000,
+    ),
+  review: (
+    caseId: string,
+    decision: Review["decision"],
+    reason: string,
+    corrected_cause?: CorrectedCause,
+  ) =>
+    post<Case>(`/api/incidents/${id(caseId)}/review`, {
+      decision,
+      reason,
+      corrected_cause,
+    }),
+  trial: (caseId: string, fixId: string) =>
+    post<Fix>(fix(caseId, fixId, "simulate"), undefined, STEP),
+  dryRun: (caseId: string, fixId: string) =>
+    post<Fix>(fix(caseId, fixId, "dry-run"), undefined, STEP),
+  /** Approves the fix AND runs its command. The backend has no separate run step. */
+  approveAndRun: (caseId: string, fixId: string, reason: string) =>
+    post<Fix>(fix(caseId, fixId, "approve"), { reason }, STEP),
+  block: (caseId: string, fixId: string, reason: string) =>
+    post<Fix>(fix(caseId, fixId, "block"), { reason }),
+  checkRecovery: (caseId: string, fixId: string) =>
+    post<Fix>(fix(caseId, fixId, "recovery"), undefined, STEP),
+  steps: () => request<RunStep[]>("/api/transactions?limit=200"),
+  openSteps: () => request<OpenStep[]>("/api/transactions/incomplete"),
+  settle: (stepId: number, result: Settlement, note: string) =>
+    post<Case>(`/api/transactions/${stepId}/settle`, { result, note }),
+  evidence: (evidenceId: string) =>
+    request<EvidenceRecord>(`/api/exhibits/${id(evidenceId)}`),
+  health: (service: string) => request<Health>(`/api/health/${id(service)}`),
+  evaluation: () => request<Evaluation>("/api/eval/latest"),
+  lab: () => request<LabState>("/api/lab"),
+  startLab: (choice: string) =>
+    post<{ incident: string }>(`/api/lab/start/${id(choice)}`),
+  clearLab: (caseId: string) => post(`/api/lab/${id(caseId)}/clear`),
+  labAnswer: (caseId: string) =>
+    request<LabAnswer>(`/api/lab/${id(caseId)}/result`),
+};
+
+export type StreamEvent =
+  | ({ type: "tool_call" | "attempt" | "retry" } & Step)
+  | { type: "complete"; status: string }
+  | { type: "error"; message: string | null };
+
+/** Follows an investigation live: earlier steps first, then each new one. */
+export function followCase(
+  caseId: string,
+  on: { open: () => void; event: (event: StreamEvent) => void },
+) {
+  const source = new EventSource(`/api/incidents/${id(caseId)}/stream`);
+  source.onopen = on.open;
+  source.onmessage = (message: MessageEvent<string>) => {
+    let event: StreamEvent;
+    try {
+      event = JSON.parse(message.data) as StreamEvent;
+    } catch {
+      return;
+    }
+    if (event.type === "complete" || event.type === "error") source.close();
+    on.event(event);
+  };
+  return () => source.close();
+}

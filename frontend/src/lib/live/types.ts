@@ -1,0 +1,281 @@
+/**
+ * What the running backend serves under `/api` (backend/app/schemas.py).
+ * The planned `/api/v1` shapes stay in `src/types/contracts.ts`.
+ */
+export type CaseStatus =
+  | "new"
+  | "investigating"
+  | "diagnosed"
+  | "confirmed"
+  | "rejected"
+  | "failed";
+
+export interface Claim {
+  text: string;
+  exhibits: string[];
+  status: "supported" | "hypothesis";
+}
+export interface Cause {
+  rank: number;
+  service: string;
+  cause_type: string;
+  summary: string;
+  confidence: number;
+  claims: Claim[];
+}
+export interface CorrectedCause {
+  service: string;
+  cause_type: string;
+  summary: string;
+}
+export interface Edge {
+  caller: string;
+  callee: string;
+}
+export interface Step {
+  step: number;
+  kind: "tool" | "attempt" | "fallback" | "retry";
+  tool: string;
+  args: Record<string, unknown>;
+  status: string;
+  duration_ms: number;
+  summary: string;
+  exhibits: string[];
+  attempt?: number | null;
+  max_attempts?: number | null;
+  edges: Edge[];
+}
+export interface TrialReading {
+  service: string;
+  metric: string;
+  unit: string;
+  limit: number;
+  without_command: number;
+  with_command: number;
+}
+export interface Trial {
+  verdict: "recovers" | "does_not_recover" | "not_needed" | "makes_worse";
+  summary: string;
+  simulated_at: string;
+  simulated_by: string;
+  readings: TrialReading[];
+}
+export interface RecoveryCheck {
+  service: string;
+  metric: string;
+  unit: string;
+  limit: number;
+  checked_at: string;
+  values: number[];
+  below_limit: boolean;
+}
+export interface RecoveryConfirmation {
+  recovered: boolean;
+  note: string;
+  confirmed_by: string;
+  confirmed_at: string;
+}
+export interface Fix {
+  id: string;
+  description: string;
+  command: string | null;
+  status: "none" | "pending" | "dry_run_ready" | "approved" | "blocked";
+  simulation: Trial | null;
+  recovery: RecoveryCheck | null;
+  recovery_confirmation: RecoveryConfirmation | null;
+  dry_run_output: string | null;
+  block_reason: string | null;
+  rejected_reason: string | null;
+  approved_by: string | null;
+  approval_reason: string | null;
+  blocked_by: string | null;
+  executed_at: string | null;
+  execution_output: string | null;
+}
+export interface Review {
+  decision: "accept" | "correct" | "reject";
+  reason: string;
+  corrected_cause: CorrectedCause | null;
+  reviewer: string;
+  timestamp: string;
+}
+export interface ServiceImpact {
+  service: string;
+  status: "failing" | "recovered" | "no_extra_failures" | "no_data";
+  failed_requests: number | null;
+  total_requests: number | null;
+  error_rate_pct: number | null;
+}
+export interface Case {
+  id: string;
+  alert_name: string;
+  service: string;
+  metric: string;
+  threshold: string;
+  observed_value: string;
+  firing_time: string;
+  status: CaseStatus;
+  severity: string;
+  summary: string;
+  metrics: {
+    time_to_diagnosis_s: number;
+    tool_calls: number;
+    attempts: number;
+    cost_usd: number;
+    model: string;
+  } | null;
+  tool_log: Step[];
+  causes: Cause[];
+  unknowns: string[];
+  timeline: { time: string; text: string; exhibits: string[] }[];
+  proposed_action: Fix | null;
+  action_log: {
+    event: "dry_run" | "approved" | "blocked" | "failed";
+    actor: string;
+    timestamp: string;
+    note: string | null;
+  }[];
+  reviews: Review[];
+  corrected_cause: CorrectedCause | null;
+  submitted_by: string | null;
+  data_source: "cluster" | "simulated";
+  similar_incidents: {
+    id: string;
+    service: string;
+    cause_type: string;
+    summary: string;
+    confirmed_at: string;
+  }[];
+  inconclusive: boolean;
+  adversarial_check: { status: "passed" | "warning"; note: string } | null;
+  impact: { measured_at: string; services: ServiceImpact[] } | null;
+  error: string | null;
+}
+export interface RunStep {
+  id: number;
+  incident_id: string;
+  action_id: string;
+  kind: "simulation" | "dry_run" | "execute" | "recovery_check";
+  status: "running" | "succeeded" | "failed" | "interrupted";
+  actor: string;
+  command: string | null;
+  started_at: string;
+  finished_at: string | null;
+  detail: string | null;
+}
+export interface OpenStep {
+  transaction: RunStep;
+  reason: "stuck" | "outcome_unknown" | "recovery_not_confirmed";
+  next_step: string;
+}
+export type Settlement = "ran" | "did_not_run" | "recovered" | "not_recovered";
+export interface Config {
+  data_source: "cluster" | "simulated";
+  models: string[];
+  reviewers_configured: boolean;
+  offline_demo?: boolean | null;
+}
+export interface Health {
+  service: string;
+  time: string;
+  source: string;
+  metrics: Record<
+    string,
+    {
+      status: "ok" | "empty" | "stale" | "unavailable";
+      value?: number | null;
+      unit?: string;
+    }
+  >;
+}
+export interface LabState {
+  active: boolean;
+  options: Record<string, string>;
+  incident: string | null;
+  status: CaseStatus | null;
+  can_reveal: boolean;
+}
+export interface LabAnswer {
+  name: string;
+  service: string;
+  cause_type: string;
+  rank: number | null;
+  inconclusive: boolean;
+}
+export interface Score {
+  top1_accuracy: number;
+  top3_accuracy: number;
+  median_time_s: number;
+  tokens_per_incident: number;
+  cost_per_incident_usd: number;
+}
+export interface Evaluation {
+  run_id: string;
+  model: string;
+  scenarios_count: number;
+  runs_per_scenario: number;
+  summary: { exhibit: Score; baseline: Score };
+  scenarios: {
+    id: string;
+    name: string;
+    target_service: string;
+    exhibit_top1: boolean;
+    baseline_top1: boolean;
+  }[];
+}
+interface Record_<T extends string> {
+  id: string;
+  type: T;
+  title: string;
+  service?: string;
+}
+export interface MetricRecord extends Record_<"metric"> {
+  unit: string;
+  baseline: string;
+  anomaly_peak: string | null;
+  threshold: number | null;
+  series: { time: string; value: number; anomaly: boolean }[];
+}
+export interface TraceRecord extends Record_<"trace"> {
+  trace_id: string;
+  total_duration_ms: number;
+  spans: {
+    span_id: string;
+    service: string;
+    operation: string;
+    start_ms: number;
+    duration_ms: number;
+    status: string;
+    note?: string | null;
+  }[];
+}
+export interface LogRecord extends Record_<"log"> {
+  lines: {
+    timestamp: string;
+    level: string;
+    pod: string;
+    count: number;
+    message: string;
+  }[];
+}
+export interface EventRecord extends Record_<"event"> {
+  events: {
+    time: string;
+    type: string;
+    reason: string;
+    object: string;
+    message: string;
+  }[];
+}
+export interface ChangeRecord extends Record_<"change"> {
+  revision: number;
+  timestamp: string;
+  actor: string;
+  diff: { key: string; before: string | null; after: string | null }[];
+}
+export type EvidenceRecord =
+  | MetricRecord
+  | TraceRecord
+  | LogRecord
+  | EventRecord
+  | ChangeRecord;
