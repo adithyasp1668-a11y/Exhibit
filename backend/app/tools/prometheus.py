@@ -4,7 +4,7 @@ import os
 import math
 from datetime import datetime, timezone
 from statistics import median
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import httpx
 
@@ -61,6 +61,27 @@ def canonical_metric(metric: str) -> Optional[str]:
     return None
 
 
+class MetricsUnavailable(Exception):
+    """Prometheus did not give a usable answer."""
+
+
+def read_range(service: str, metric: str, start: str, end: str, step: str = "30s") -> List[Tuple[float, float]]:
+    """(time, value) pairs of one of METRICS. A step without a value, such as an error rate without traffic, is left out."""
+    prom_url = os.getenv("PROMETHEUS_URL", "http://localhost:9090").rstrip("/")
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(
+                f"{prom_url}/api/v1/query_range",
+                params={"query": METRICS[metric].query.format(s=service), "start": start, "end": end, "step": step},
+            )
+            resp.raise_for_status()
+            results = resp.json().get("data", {}).get("result", [])
+            points = [(float(ts), float(raw)) for ts, raw in (results[0].get("values", []) if results else [])]
+    except Exception as exc:
+        raise MetricsUnavailable(f"Prometheus unreachable at {prom_url}: {exc}") from exc
+    return [(ts, value) for ts, value in points if math.isfinite(value)]
+
+
 def get_metrics(
     service: str,
     metric: str,
@@ -80,32 +101,10 @@ def get_metrics(
             "exhibit_id": None,
         }
     spec = METRICS[name]
-    prom_url = os.getenv("PROMETHEUS_URL", "http://localhost:9090").rstrip("/")
-
     try:
-        with httpx.Client(timeout=5.0) as client:
-            resp = client.get(
-                f"{prom_url}/api/v1/query_range",
-                params={"query": spec.query.format(s=service), "start": start, "end": end, "step": "30s"},
-            )
-            resp.raise_for_status()
-            payload = resp.json()
-    except Exception as exc:
-        return {
-            "status": "unavailable",
-            "source": "prometheus",
-            "detail": f"Prometheus unreachable at {prom_url}: {exc}",
-        }
-
-    results = payload.get("data", {}).get("result", [])
-    points: List[tuple] = []
-    for ts, raw in (results[0].get("values", []) if results else []):
-        try:
-            value = float(raw)
-        except ValueError:
-            continue
-        if math.isfinite(value):  # drop NaN (no traffic in that step)
-            points.append((float(ts), round(value, 6 if name == "cpu" else 2)))
+        points = [(ts, round(value, 6 if name == "cpu" else 2)) for ts, value in read_range(service, name, start, end)]
+    except MetricsUnavailable as exc:
+        return {"status": "unavailable", "source": "prometheus", "detail": str(exc)}
 
     if not points:
         return {

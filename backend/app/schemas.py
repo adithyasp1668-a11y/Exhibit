@@ -73,8 +73,42 @@ class RecoveryCheck(BaseModel):
     below_limit: bool
 
 
+class SimulatedReading(BaseModel):
+    """One metric at the end of a trial run, with and without the command."""
+
+    service: str
+    metric: Literal["error_rate", "p95_latency", "restarts"]
+    unit: str
+    limit: float  # healthy means below this
+    without_command: float
+    with_command: float
+
+
+class ActionSimulation(BaseModel):
+    """What the command did on a copy of the simulated cluster. A prediction by the simulator, not a measurement."""
+
+    verdict: Literal["recovers", "does_not_recover", "not_needed", "makes_worse"]
+    summary: str
+    simulated_at: str
+    simulated_by: str
+    duration_s: int
+    recovers_after_s: Optional[int] = None  # set when the verdict is recovers, except for restart alerts
+    readings: List[SimulatedReading]  # the alert's own metric first
+
+
+class RecoveryConfirmation(BaseModel):
+    """What a reviewer found when they looked at the service themselves."""
+
+    recovered: bool
+    note: str
+    confirmed_by: str
+    confirmed_at: str
+
+
 class ProposedAction(BaseModel):
+    simulation: Optional[ActionSimulation] = None  # the newest trial run
     recovery: Optional[RecoveryCheck] = None
+    recovery_confirmation: Optional[RecoveryConfirmation] = None
     id: str
     description: str
     command: Optional[str] = None
@@ -84,6 +118,7 @@ class ProposedAction(BaseModel):
     rejected_reason: Optional[str] = None  # why a proposed command was refused by the parser
     dry_run_by: Optional[str] = None
     approved_by: Optional[str] = None
+    approval_reason: Optional[str] = None
     blocked_by: Optional[str] = None
     executed_at: Optional[str] = None
     execution_output: Optional[str] = None
@@ -102,8 +137,18 @@ class ReviewIn(BaseModel):
     corrected_cause: Optional[CorrectedCause] = None
 
 
+class ApproveIn(BaseModel):
+    reason: str = Field(default="", max_length=2000)  # required when the trial run failed
+
+
 class BlockIn(BaseModel):
     reason: str = Field(default="", max_length=2000)
+
+
+class SettleIn(BaseModel):
+    # ran and did_not_run answer an unknown outcome; the other two say whether the service recovered.
+    result: Literal["ran", "did_not_run", "recovered", "not_recovered"]
+    note: str = Field(default="", max_length=2000)  # how the reviewer knows
 
 
 class ReviewEntry(BaseModel):
@@ -188,6 +233,29 @@ class AskOut(BaseModel):
     cited_exhibits: List[str] = Field(default_factory=list)
 
 
+class ServiceImpact(BaseModel):
+    """Requests that one service answered with an error during an incident. A missing number was not measured; it is not zero."""
+
+    service: str
+    # failing: the newest reading is still above the usual level. no_extra_failures: it never rose above it, so none are counted.
+    status: Literal["failing", "recovered", "no_extra_failures", "no_data"]
+    failed_requests: Optional[int] = None
+    total_requests: Optional[int] = None  # all requests from failing_from until failing_until
+    error_rate_pct: Optional[float] = None
+    peak_error_rate_pct: Optional[float] = None
+    usual_error_rate_pct: Optional[float] = None
+    failing_from: Optional[str] = None
+    failing_until: Optional[str] = None
+
+
+class Impact(BaseModel):
+    measured_at: str
+    services: List[ServiceImpact]
+
+
+IncidentStatus = Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"]
+
+
 class Incident(BaseModel):
     id: str
     alert_name: str
@@ -196,7 +264,7 @@ class Incident(BaseModel):
     threshold: str
     observed_value: str
     firing_time: str
-    status: Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"] = "new"
+    status: IncidentStatus = "new"
     severity: str = "critical"
     summary: str
     metrics: Optional[InvestigationMetrics] = None
@@ -215,7 +283,61 @@ class Incident(BaseModel):
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
+    impact: Optional[Impact] = None
     error: Optional[str] = None
+
+
+class AuditEntry(BaseModel):
+    id: int
+    event: str
+    payload: Dict[str, Any]
+    timestamp: str
+
+
+TransactionKind = Literal["simulation", "dry_run", "execute", "recovery_check"]
+# interrupted: Exhibit cannot tell whether the step took effect.
+TransactionStatus = Literal["running", "succeeded", "failed", "interrupted"]
+
+
+class Transaction(BaseModel):
+    """One attempt by Exhibit to run a step of an action."""
+
+    id: int
+    incident_id: str
+    action_id: str
+    kind: TransactionKind
+    status: TransactionStatus
+    actor: str
+    command: Optional[str] = None
+    started_at: str
+    finished_at: Optional[str] = None
+    detail: Optional[str] = None  # what the step returned, or why it did not succeed
+
+
+IncompleteReason = Literal["stuck", "outcome_unknown", "recovery_not_confirmed"]
+
+
+class IncompleteTransaction(BaseModel):
+    """A step that needs someone's attention before the incident can be called fixed."""
+
+    transaction: Transaction
+    reason: IncompleteReason
+    next_step: str
+
+
+class ConfigOut(BaseModel):
+    data_source: Literal["cluster", "simulated"]
+    models: List[str]
+    reviewers_configured: bool
+    offline_demo: Optional[bool] = None  # set only by demo/offline.py
+
+
+class ReadyOut(BaseModel):
+    status: Literal["ready"] = "ready"
+
+
+class ErrorOut(BaseModel):
+    detail: str
 
 
 class AlertmanagerAlert(BaseModel):

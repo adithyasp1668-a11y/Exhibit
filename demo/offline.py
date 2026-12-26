@@ -3,17 +3,19 @@ import os
 import re
 from types import SimpleNamespace
 
-from fastapi import HTTPException
-
 SIM = "http://127.0.0.1:19900"
 if (os.environ.get("EXHIBIT_SIMULATOR_URL") != SIM or
         any(os.environ.get(k) != SIM for k in ("LOKI_URL", "PROMETHEUS_URL", "JAEGER_URL")) or
         os.environ.get("GEMINI_API_KEY") or os.environ.get("PYTHON_DOTENV_DISABLED") != "1"):
     raise RuntimeError("Start only via demo/api.sh")
 
-from app import main
+from app.cases import NotFound
+from app.factory import create_app
 from app.orchestrator import InvestigationOrchestrator
-from app.schemas import AskIn, AskOut, GeminiDiagnosisOut
+from app.schemas import AskOut, GeminiDiagnosisOut
+from app.services.copilot import Copilot
+from app.services.system import get_config
+from app.store import CaseStore
 
 
 def local_stats():
@@ -77,27 +79,27 @@ class OfflineInvestigation(InvestigationOrchestrator):
         )
 
 
-main.orchestrator = OfflineInvestigation(main.store, local_stats)
-main.orchestrator.max_attempts = 1
-app = main.app
-# Replace the two model-facing handlers only in this dedicated process.
-app.router.routes[:] = [route for route in app.routes
-                        if route.endpoint not in (main.ask_about_incident, main.get_config)]
+class OfflineCopilot(Copilot):
+    """Keyword lookup over the collected evidence. No model."""
+
+    def ask(self, incident_id: str, question: str) -> AskOut:
+        inc = self.store.get_incident(incident_id)
+        if not inc:
+            raise NotFound("Case not found")
+        terms = set(question.lower().split())
+        rows = [t for t in inc.tool_log if t.exhibits and t.status == "ok"]
+        if not rows:
+            return AskOut(answer="Run a simulated investigation to collect evidence first.")
+        best = max(rows, key=lambda t: len(terms.intersection((t.tool.replace("_", " ") + " " + t.summary).lower().split())))
+        return AskOut(answer="Offline evidence lookup · " + best.summary, cited_exhibits=best.exhibits)
 
 
-@app.get("/api/config")
-def config():
-    return {**main.get_config(), "models": ["Offline demo · local rules"], "offline_demo": True}
+def offline_config():
+    return {**get_config(), "models": ["Offline demo · local rules"], "offline_demo": True}
 
 
-@app.post("/api/incidents/{incident_id}/ask")
-def ask(incident_id: str, payload: AskIn) -> AskOut:
-    inc = main.store.get_incident(incident_id)
-    if not inc:
-        raise HTTPException(404, "Case not found")
-    terms = set(payload.question.lower().split())
-    rows = [t for t in inc.tool_log if t.exhibits and t.status == "ok"]
-    if not rows:
-        return AskOut(answer="Run a simulated investigation to collect evidence first.")
-    best = max(rows, key=lambda t: len(terms.intersection((t.tool.replace("_", " ") + " " + t.summary).lower().split())))
-    return AskOut(answer="Offline evidence lookup · " + best.summary, cited_exhibits=best.exhibits)
+store = CaseStore()
+orchestrator = OfflineInvestigation(store, local_stats)
+orchestrator.max_attempts = 1
+app = create_app(store=store, orchestrator=orchestrator, copilot=OfflineCopilot(store))
+app.dependency_overrides[get_config] = offline_config

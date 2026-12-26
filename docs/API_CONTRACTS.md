@@ -5,19 +5,121 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | Method and path | Frontend contract |
 |---|---|
 | GET /health, /api/config | Check reachability and read data_source, models and reviewers_configured. Health alone does not test Gemini. |
+| GET /ready | Returns 200 when the case database answers, otherwise 503. Telemetry and Gemini are not checked. |
 | GET /api/me | Send Authorization Bearer token to resolve reviewer identity. |
 | POST /api/alerts | Provide alert_name and service, optionally metric, threshold, observed_value, firing_time, severity and summary. Use the returned incident id. |
 | POST /api/alerts/alertmanager | Webhook returns created IDs in created. |
-| GET /api/incidents, GET CASE | Newest first list or one case. Status moves from new to investigating then diagnosed or failed. Corrections and acceptances both produce confirmed, so inspect review history. |
+| GET /api/incidents, GET CASE | Newest first list or one case. Status moves from new to investigating then diagnosed or failed. Corrections and acceptances both produce confirmed, so inspect review history. The list accepts status, service, severity, limit (1 to 200) and offset. Without them it returns every case. The X-Total-Count header holds the number of matches before paging. |
 | POST CASE/investigate | Launches background work. Do not launch twice on reconnect. |
 | GET CASE/stream | EventSource JSON messages. Deduplicate replayed steps by step number. Close on complete or error and refresh CASE. A complete event can also mean no investigation is running. |
 | GET /api/exhibits/{exhibit_id}, GET CASE/audit | Evidence payload or case audit list. Missing IDs return 404. |
 | POST CASE/ask | Send question and render answer with cited_exhibits. |
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
-| POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
+| POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview, and requires reason when the latest trial run failed. Blocking requires reason. Refresh the case and audit after changes. |
+| POST CASE/actions/{action_id}/simulate | Reviewer required. Tries the command on a copy of the simulated cluster and returns the action with `simulation` filled in. See Trial runs below. |
+| POST CASE/impact | Reviewer required. Counts the failed requests again and returns the result. See Business impact below. |
+| GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
+| GET /api/transactions/incomplete | Steps that need attention, newest first. Accepts incident_id. See Incomplete transactions below. |
+| POST /api/transactions/{transaction_id}/settle | Reviewer required. Send result and note to record what you found out about a command. Returns the case. See Settling a step by hand below. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
 
 Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
+
+## Where backend code goes
+
+- `api/` holds one module per resource. A route reads the request, calls one service and returns the result.
+- `cases.py` and `services/` hold the rules. They do not import FastAPI.
+- `factory.py` creates the services and puts them on `app.state`. Routes receive them through `api/deps.py`.
+- To refuse a request, raise a `CaseError` subclass from the service. `api/errors.py` turns it into the status and a `detail` message.
+- To replace a service in a test or demo, pass it to `create_app()`. `demo/offline.py` is an example.
+
+`backend/tests/test_api.py` lists every public path. Add new paths there.
+
+## Business impact
+
+`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation and each successful recovery check, and a reviewer can ask for a new measurement. Money is not estimated.
+
+`impact.services` holds the alerting service and `frontend`, where customers arrive. Services call each other, so one failed click can count on both. Do not add them up.
+
+| status | Meaning |
+|---|---|
+| failing | The newest reading is still above the usual level. failing_until is null. |
+| recovered | The error rate went up and came back. |
+| no_extra_failures | The error rate stayed at its usual level, for example when requests were only slow. failed_requests is 0. |
+| no_data | Prometheus has no readings around the alert. failed_requests is null. Show it as not measured, never as zero. |
+
+- failed_requests and total_requests cover failing_from until failing_until. They are estimates from request rates read every 10 seconds.
+- The usual error rate is the median between 30 and 15 minutes before the alert. An error rate counts as failing when it is more than 2 points above the usual rate and more than double it. Above 5%, the limit in the alert rules, it always counts.
+- Failures are looked for from 15 minutes before the alert until 24 hours after it. Five minutes at the usual level separate two incidents.
+- Only requests that reached the service are counted. When a service is down, look at `frontend` for what customers got.
+- A measurement returns 409 during an investigation, and 503 when Prometheus does not answer. It also returns 409 when the metrics have since been deleted, and the saved result stays. The simulator holds one fault at a time, so injecting another one deletes them.
+
+## Trial runs
+
+A trial run predicts what a proposed command would do, before anyone approves it. The simulator copies the cluster, runs the command on the copy, and moves the copy five minutes ahead. A second copy runs ahead without the command. The cluster itself does not change. The newest result is `simulation` on the action.
+
+| verdict | Meaning |
+|---|---|
+| recovers | With the command, every reading ends below its limit. |
+| does_not_recover | At least one reading is still at or over its limit. |
+| not_needed | Every reading is below its limit without the command too. |
+| makes_worse | The command pushes a reading over its limit, or raises an error rate by more than 2 points. |
+
+- Show `summary`. It gives the verdict with its numbers in one or two sentences.
+- `readings` holds the metric of the alert first, then the error rate of the alerting service and of `frontend`. Each has `limit`, `without_command` and `with_command`: the worst value in the last minute, or for restarts how many were added in five minutes. The limit comes from the alert. For the other error rates it is 5%, as in the alert rules.
+- `recovers_after_s` says how long the fix took. It is null for restart alerts and for other verdicts.
+- A trial run is optional and does not replace the dry run. Show the verdict next to the Approve button.
+- After does_not_recover or makes_worse, approval returns 400 unless `reason` is sent, as in `{"reason": "The simulator lacks this fault"}`. Ask for it when you show one of these verdicts. The reason goes into the audit trail before the command starts, and into `approval_reason`, the action log and the timeline. It may be sent with any other approval too. A new trial run replaces the old verdict.
+- The result stays after approval, so it can be compared with the recovery check. Small differences are normal, because the two read different moments. It is removed when the outcome of a command is unknown. A new trial run then shows what running the command again would do.
+- It returns 409 on a real cluster, for alerts other than error rate, p95 latency or restarts in 5m, for `scale` (the simulator does not model replicas), and once the action has run or is blocked. It returns 400 when the command fails on the copy and 503 when the simulator does not answer.
+- The prediction is only as good as the simulator. It says nothing about a real cluster.
+
+## Transactions
+
+A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review or a block, are only in the audit trail.
+
+| Field | Values |
+|---|---|
+| kind | simulation (a trial run), dry_run, execute (an approved command) or recovery_check |
+| status | running, succeeded, failed or interrupted |
+| detail | What the step returned, or why it did not succeed |
+
+- A step is saved as running before it starts. Its outcome is saved in the same commit as the case and the audit entry.
+- One step can run on an incident at a time. Other steps, a block or a rerun return 409 until it finishes. A review is still accepted.
+- interrupted means Exhibit cannot tell whether the step took effect: the backend stopped, or the command got no answer. After an interrupted execute the action goes back to pending. Check the cluster, then start again with a dry run.
+- On startup, steps still marked running are closed as interrupted. Run one backend per database.
+
+Audit entries for these steps carry the matching transaction_id. Databases from earlier versions open as they are, and the transactions table is added.
+
+### Incomplete transactions
+
+`GET /api/transactions/incomplete` returns the steps that need someone's attention. Each entry holds the `transaction`, a `reason` and a `next_step` to show the engineer.
+
+| reason | Meaning | What settles it |
+|---|---|---|
+| stuck | Still marked running after 2 minutes. No step may take that long, so its result was never saved. | The next step on the incident, which closes it as interrupted. |
+| outcome_unknown | An approved command was cut off and may have run. | Settling it with ran or did_not_run, a later approved command, or blocking the action. |
+| recovery_not_confirmed | The command ran, but the latest recovery check is missing or still above the limit. | A recovery check below the limit, or settling it with recovered. |
+
+An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted trial runs, dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
+
+### Settling a step by hand
+
+Exhibit cannot check everything. The recovery check works only on the simulator, and only for error rate and p95 latency alerts. For anything else, and for commands whose outcome is unknown, a reviewer looks for themselves and records the answer with `POST /api/transactions/{transaction_id}/settle`. The transaction_id comes from the incomplete list.
+
+| result | Use it for | Effect |
+|---|---|---|
+| ran | outcome_unknown | The action becomes approved, so nobody can run it twice. The step is listed as recovery_not_confirmed next. |
+| did_not_run | outcome_unknown | The step leaves the list. The action can be dry run and approved again. |
+| recovered | recovery_not_confirmed | The step leaves the list, and the failed requests are counted again. |
+| not_recovered | recovery_not_confirmed | The step stays in the list. |
+
+- `note` is required. It should say how the reviewer knows. Result, note and reviewer go into the audit trail and the timeline.
+- recovered and not_recovered are also saved as `recovery_confirmation` on the action. This is a person's word, not a measurement. Keep it apart from `recovery`, which holds readings. If they disagree, the newer one decides whether the step is listed.
+- recovered and not_recovered can be changed later. ran and did_not_run cannot.
+- Only an incident's latest command can be settled. This also works after the investigation was rerun. The new action is then left as it is.
+- The transaction itself does not change. It keeps what Exhibit saw.
+- It returns 409 when the result does not fit the step, during an investigation, and while another step is running.
 
 ## Verified locally
 
@@ -35,4 +137,4 @@ Phase 0.4 found 12 scenarios. S01 created a new FrontendHighLatency case. List a
 
 `POST /api/incidents/{incident_id}/actions/{action_id}/recovery` requires a reviewer and an executed simulator action. Wait at least 12 seconds. The API requests three points five seconds apart for the original alert service and checks for traffic at each point. It supports p95 latency in milliseconds and error rate in percent with an upper limit. The check only reads telemetry and records its result in SQLite with an audit event. No command is rerun.
 
-The latest successful observation is stored on `proposed_action.recovery`. Inspect `checked_at` before interpreting old readings. A failed check returns 409 and preserves the previous observation. All values must be strictly below the limit for `below_limit` to be true. The 10-second window does not establish alert clearance, sustained recovery or causation. Exported `recovery_verified` stays null. The live cluster path requires separate manual verification.
+The latest successful observation is stored on `proposed_action.recovery`. Inspect `checked_at` before interpreting old readings. A failed check returns 409 and preserves the previous observation. All values must be strictly below the limit for `below_limit` to be true. The 10-second window does not establish alert clearance, sustained recovery or causation. Exported `recovery_verified` stays null. On a live cluster, and for restart alerts, look at the metrics and record the result as described in Settling a step by hand.

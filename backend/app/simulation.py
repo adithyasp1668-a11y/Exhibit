@@ -1,0 +1,165 @@
+"""Predicts what a command would do, by running it on a copy of the simulated cluster.
+
+The copy runs a few minutes ahead twice, with and without the command, and both runs are read
+with the queries Exhibit uses everywhere else. A real cluster cannot be copied like this.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from datetime import datetime
+from typing import Dict, List, NamedTuple, Optional, Tuple
+
+import httpx
+
+from .impact import ALERT_LIMIT_PCT, STOREFRONT
+from .recovery import AlertLimit, alert_limit
+from .remediation import RemediationCommand
+from .schemas import ActionSimulation, Incident, SimulatedReading
+from .tools.prometheus import METRICS, canonical_metric
+
+DURATION_S = 300  # restart alerts count over five minutes, and a memory leak needs over one minute to kill a container
+STEP_S = 10
+SETTLED_S = 60  # the end of the run, by which time a fix has taken effect
+TIMEOUT_S = 10
+
+FAILED = ("does_not_recover", "makes_worse")  # verdicts that a reviewer may only override with a reason
+
+_NAMES = {"error_rate": "error rate", "p95_latency": "p95 latency", "restarts": "restart count"}
+
+
+class TrialFailed(RuntimeError):
+    """The command does not work on the copy either."""
+
+
+class SimulatorDown(TrialFailed):
+    """The simulator gave no usable answer."""
+
+
+class _Watched(NamedTuple):
+    service: str
+    limit: AlertLimit
+    without_command: List[Tuple[float, float]]
+    with_command: List[Tuple[float, float]]
+
+    def reading(self) -> SimulatedReading:
+        metric, unit, limit = self.limit
+        ends = (_at_end(metric, points) for points in (self.without_command, self.with_command))
+        without, with_ = (round(value, 2) for value in ends)
+        return SimulatedReading(service=self.service, metric=metric, unit=unit, limit=limit, without_command=without, with_command=with_)
+
+
+def _at_end(metric: str, points: List[Tuple[float, float]]) -> float:
+    """The worst value once things have settled. Restarts are a running total, so for them it is how many were added."""
+    if metric == "restarts":
+        return points[-1][1] - points[0][1]
+    return max(value for at, value in points if at >= points[-1][0] - SETTLED_S)
+
+
+def why_not(incident: Incident, command: RemediationCommand) -> Optional[str]:
+    """Why a trial run would tell nothing about this action, or None if it would."""
+    if command.verb == "scale":
+        return "The simulator does not model the number of replicas, so a trial run cannot show what scaling does"
+    try:
+        _limit(incident)
+    except ValueError:
+        return "A trial run needs an alert with an upper limit on the error rate or p95 latency, or on restarts in 5m"
+    return None
+
+
+def _limit(incident: Incident) -> AlertLimit:
+    restarts = re.fullmatch(r">=\s*([1-9]\d{0,3})\s+in\s+5m", incident.threshold.strip())
+    if restarts and canonical_metric(incident.metric) == "restarts":
+        return AlertLimit("restarts", "", float(restarts[1]))
+    return alert_limit(incident)
+
+
+def _run(base: str, command: RemediationCommand, watched: Dict[Tuple[str, str], AlertLimit]) -> List[_Watched]:
+    queries = [METRICS[metric].query.format(s=service) for service, metric in watched]
+    request = {"argv": command.argv(), "queries": queries, "seconds": DURATION_S, "step": STEP_S}
+    try:
+        response = httpx.post(f"{base}/sim/trial", json=request, timeout=TIMEOUT_S)
+        response.raise_for_status()
+        body = response.json()
+        code, output = int(body["exit_code"]), str(body["output"])
+        runs = [[[(float(at), float(value)) for at, value in points] for points in body[key]] for key in ("without_command", "with_command")]
+        if any(len(run) != len(queries) or any(not math.isfinite(value) for points in run for _, value in points) for run in runs):
+            raise ValueError("incomplete readings")
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise SimulatorDown(f"The cluster simulator did not answer: {exc}") from exc
+    if code != 0:
+        raise TrialFailed(f"$ {command.display()}\n{output or f'kubectl exited with code {code}'}")
+    found = [_Watched(service, limit, *points) for ((service, _), limit), *points in zip(watched.items(), *runs)]
+    for item in found:
+        if not item.without_command or not item.with_command:
+            raise TrialFailed(f"The simulator has no {_NAMES[item.limit.metric]} for {item.service}")
+    return found
+
+
+def _healthy_after(watched: List[_Watched]) -> Optional[int]:
+    """Seconds until every metric is below its limit and stays there."""
+    if any(item.limit.metric == "restarts" for item in watched):
+        return None  # restarts are counted over the whole run
+    start, healthy_from = watched[0].with_command[0][0], None
+    for moment in zip(*(item.with_command for item in watched)):
+        if any(value >= item.limit.value for item, (_, value) in zip(watched, moment)):
+            healthy_from = None
+        elif healthy_from is None:
+            healthy_from = moment[0][0]
+    return None if healthy_from is None else round(healthy_from - start)
+
+
+def _verdict(readings: List[SimulatedReading]) -> str:
+    healthy_without = all(r.without_command < r.limit for r in readings)
+    healthy_with = all(r.with_command < r.limit for r in readings)
+    more_errors = any(
+        r.metric == "error_rate" and r.with_command > r.without_command + METRICS["error_rate"].floor for r in readings
+    )
+    if more_errors or any(r.without_command < r.limit <= r.with_command for r in readings):
+        return "makes_worse"
+    if healthy_without:
+        return "not_needed"
+    return "recovers" if healthy_with else "does_not_recover"
+
+
+def _summary(verdict: str, readings: List[SimulatedReading], after: Optional[int]) -> str:
+    def name(r: SimulatedReading) -> str:
+        return f"{r.service} {_NAMES[r.metric]}"
+
+    def value(r: SimulatedReading, number: float) -> str:
+        return f"{round(number, 1):g}{r.unit}"
+
+    def changes(rows: List[SimulatedReading]) -> str:
+        return "; ".join(f"{name(r)} {value(r, r.without_command)} without the command, {value(r, r.with_command)} with it" for r in rows)
+
+    minutes = DURATION_S // 60
+    if verdict == "makes_worse":
+        return f"In the trial run the command made things worse: {changes([r for r in readings if r.with_command > r.without_command])}."
+    if verdict == "not_needed":
+        healthy = f"{name(readings[0])} was {value(readings[0], readings[0].without_command)}"
+        return f"In the trial run nothing was over its limit even without the command: {healthy}."
+    if verdict == "does_not_recover":
+        still = "; ".join(f"{name(r)} was {value(r, r.with_command)}, limit {value(r, r.limit)}" for r in readings if r.with_command >= r.limit)
+        return f"In the trial run the command did not fix this. After {minutes} minutes, {still}."
+    when = f"within {after} seconds" if after is not None else f"over {minutes} minutes"
+    return f"In the trial run the command fixed this {when}: {changes([r for r in readings if r.without_command >= r.limit])}."
+
+
+def predict(base: str, incident: Incident, command: RemediationCommand, actor: str, now: datetime) -> ActionSimulation:
+    """Raises TrialFailed if the command or the simulator does not work. Call why_not first."""
+    alert = _limit(incident)
+    errors = AlertLimit("error_rate", METRICS["error_rate"].unit, ALERT_LIMIT_PCT)
+    # The alert's own metric can look fine while requests fail: a call that is refused at once is not slow.
+    watched = {(incident.service, alert.metric): alert}
+    for service in (incident.service, STOREFRONT):
+        watched.setdefault((service, "error_rate"), errors)
+
+    found = _run(base, command, watched)
+    readings = [item.reading() for item in found]
+    verdict = _verdict(readings)
+    after = _healthy_after(found) if verdict == "recovers" else None
+    return ActionSimulation(
+        verdict=verdict, summary=_summary(verdict, readings, after), simulated_at=now.isoformat(), simulated_by=actor,
+        duration_s=DURATION_S, recovers_after_s=after, readings=readings,
+    )
