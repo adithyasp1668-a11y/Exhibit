@@ -18,7 +18,8 @@
 }
 .landing header a,
 .landing-cta,
-.skip-signature {
+.replay-signature,
+.pixar-skip {
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
@@ -36,59 +37,27 @@
 .rest-logo {
   width: min(74%, 840px);
   height: auto;
-  transition: opacity 0.22s ease-out;
 }
-.signature-stage {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(76%, 860px);
-  aspect-ratio: 1000/420;
-  opacity: 0;
-  pointer-events: none;
-}
-.signature-stage img,
-.signature-stage canvas {
-  position: absolute;
-}
-.signature-stage canvas {
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 100vw;
-  height: 100%;
-}
-.letter-e {
-  width: 18.2%;
-  height: auto;
-  left: 4.4%;
-  top: 11.905%;
-}
-.word-ending {
-  width: 52.4%;
-  height: auto;
-  left: 44%;
-  top: 11.905%;
-}
-.signature[data-playing="true"] .rest-logo {
-  opacity: 0;
-}
-.signature[data-playing="true"] .signature-stage {
-  opacity: 1;
-}
-.signature[data-playing="false"] .signature-stage {
-  transition: opacity 0.15s;
-}
-.skip-signature {
+.replay-signature {
   position: absolute;
   right: 0;
-  bottom: 8px;
-  display: flex;
+  bottom: 10px;
+  display: inline-flex;
   align-items: center;
-  padding: 8px 12px;
-  border: 1px solid #bfb6a8;
+  padding: 7px 12px;
+  border: 1px solid #cbc1b2;
   border-radius: 5px;
+  background: transparent;
+  color: #5c554c;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.replay-signature:hover {
+  color: #191919;
+  border-color: #9f9484;
+  background: rgba(25, 25, 25, 0.04);
 }
 .landing-body section {
   align-items: end;
@@ -113,6 +82,7 @@
   width: max-content;
   margin-top: 20px;
   background: #ff3b00;
+  color: #191919;
   border-radius: 5px;
   padding: 12px 18px;
 }
@@ -120,13 +90,222 @@
   outline: 2px solid #934023;
   outline-offset: 3px;
 }
+
+/* ---------------- Pixar Studio Preloader ---------------- */
+.pixar-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  background: #f5efe3;
+  color: #191919;
+  padding: clamp(20px, 3vw, 36px) clamp(20px, 5vw, 64px);
+  overflow: hidden;
+  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.pixar-preloader[data-exiting="true"] {
+  opacity: 0;
+  transform: scale(1.018);
+  pointer-events: none;
+}
+
+/* Moving overhead studio spotlight */
+.pixar-spot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(110vw, 1300px);
+  height: min(110vh, 920px);
+  margin-left: calc(min(110vw, 1300px) / -2);
+  margin-top: calc(min(110vh, 920px) / -2);
+  background: radial-gradient(
+    ellipse 46% 42% at 50% 48%,
+    rgba(255, 252, 245, 0.92) 0%,
+    rgba(255, 244, 224, 0.36) 44%,
+    rgba(218, 206, 186, 0.22) 100%
+  );
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pixar-meta {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-plex-mono), monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #6b6257;
+}
+.pixar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #ff3b00;
+}
+
+.pixar-stage {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  will-change: transform;
+}
+
+.pixar-lockup-box {
+  position: relative;
+  width: min(86vw, 840px);
+  aspect-ratio: 1465 / 320;
+}
+
+.pixar-floor {
+  position: absolute;
+  left: -12vw;
+  right: -12vw;
+  bottom: -2%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(25, 25, 25, 0) 0%,
+    rgba(25, 25, 25, 0.13) 20%,
+    rgba(25, 25, 25, 0.13) 80%,
+    rgba(25, 25, 25, 0) 100%
+  );
+  pointer-events: none;
+}
+
+/* Wordmark right half ("Exibit") sliced cleanly from lockup.png */
+.pixar-word-wrap {
+  position: absolute;
+  inset: 0;
+  transform-origin: 68% 96%;
+  will-change: transform;
+}
+.pixar-word-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  clip-path: inset(0 0 0 36.2%);
+  user-select: none;
+}
+
+/* Hero glossy X-Eye actor anchored precisely over lockup.png's X-eye slot */
+.pixar-actor {
+  position: absolute;
+  left: -0.2%;
+  top: -1%;
+  width: 35.8%;
+  height: 101%;
+  transform-origin: 50% 94%;
+  opacity: 0;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.25));
+}
+.pixar-actor-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Dynamic ground contact shadow directly beneath the X-eye */
+.pixar-shadow {
+  position: absolute;
+  left: 3.5%;
+  bottom: -6%;
+  width: 28.5%;
+  height: 13%;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(36, 26, 18, 0.85) 0%,
+    rgba(36, 26, 18, 0.25) 58%,
+    rgba(36, 26, 18, 0) 100%
+  );
+  opacity: 0;
+  filter: blur(4px);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Playful dust puffs on impact */
+.pixar-dust {
+  position: absolute;
+  left: 16%;
+  bottom: -3%;
+  width: 22px;
+  height: 11px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(194, 179, 158, 0.85) 0%,
+    rgba(194, 179, 158, 0) 75%
+  );
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.pixar-dust-lg {
+  width: 34px;
+  height: 15px;
+}
+
+/* Footer progress line + Skip button */
+.pixar-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.pixar-progress-track {
+  flex: 1;
+  max-width: 240px;
+  height: 2px;
+  background: rgba(25, 25, 25, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.pixar-progress-bar {
+  width: 100%;
+  height: 100%;
+  background: #ff3b00;
+  transform-origin: 0% 50%;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.pixar-skip {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 13px;
+  border: 1px solid #bfb6a8;
+  border-radius: 5px;
+  background: rgba(245, 239, 227, 0.8);
+  color: #463f37;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.pixar-skip:hover {
+  color: #191919;
+  border-color: #8f8474;
+  background: rgba(25, 25, 25, 0.05);
+}
+
 @media (max-width: 700px) {
   .landing-body section {
     align-items: start;
     flex-direction: column;
     gap: 18px;
   }
-  .signature-stage,
   .rest-logo {
     width: 95%;
   }
@@ -134,31 +313,14 @@
     height: 38svh;
     min-height: 230px;
   }
+  .pixar-lockup-box {
+    width: 92vw;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .signature * {
+  .pixar-preloader,
+  .pixar-preloader * {
     transition: none !important;
-  }
-}
-
-.signature-stage .settled-eye {
-  left: 22.47%;
-  top: 50.5%;
-  width: 21.26%;
-  height: auto;
-  opacity: 0;
-}
-.signature[data-playing="true"] .settled-eye {
-  animation: resolve-eye 0.18s 2.29s ease-out both;
-}
-.signature[data-playing="true"] canvas {
-  animation: resolve-eye 0.18s 2.29s ease-out reverse both;
-}
-@keyframes resolve-eye {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+    animation: none !important;
   }
 }
