@@ -77,7 +77,7 @@ export function Lab() {
       {state?.active && (
         <>
           <p>
-            Something is broken in the practice shop.{" "}
+            A practice fault is running.{" "}
             {state.incident && (
               <Link className="text-link" href={`/incidents/${state.incident}`}>
                 Open its incident

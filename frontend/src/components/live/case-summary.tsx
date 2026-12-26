@@ -1,6 +1,11 @@
 "use client";
 import Link from "next/link";
-import { causeLabel, failedRequests, sentence } from "@/lib/live/cases";
+import {
+  causeLabel,
+  failedRequests,
+  plainCauses,
+  sentence,
+} from "@/lib/live/cases";
 import type { Case, Cause, ServiceImpact } from "@/lib/live/types";
 import { Problem, Tag } from "./bits";
 import { EvidenceChips } from "./evidence";
@@ -100,7 +105,7 @@ export function CaseSummary({
                   ? "Held up on a second check"
                   : "Second check has doubts"}
               </Tag>
-              {item.adversarial_check.note}
+              {plainCauses(item.adversarial_check.note)}
             </p>
           )}
         </section>

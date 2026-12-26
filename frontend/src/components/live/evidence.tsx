@@ -1,99 +1,14 @@
 "use client";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { api } from "@/lib/live/client";
 import { stepLabel } from "@/lib/live/cases";
 import type {
   EvidenceRecord,
-  MetricRecord,
   Step,
   TraceRecord,
 } from "@/lib/live/types";
 import { Problem } from "./bits";
+import { MetricChart } from "./metric-chart";
 import { useLoad } from "./provider";
-
-function MetricChart({ record }: { record: MetricRecord }) {
-  const values = record.series.map((point) => point.value);
-  return (
-    <>
-      <p className="record-note">
-        Usually {record.baseline}
-        {record.anomaly_peak ? `, went up to ${record.anomaly_peak}` : ""}.
-      </p>
-      <div
-        className="record-chart"
-        role="img"
-        aria-label={`${record.title}: usually ${record.baseline}, highest ${Math.max(...values)}${record.unit}, latest ${values.at(-1)}${record.unit}`}
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            data={record.series.map((point, index) => ({ ...point, index }))}
-            margin={{ top: 10, right: 14, left: 0, bottom: 0 }}
-          >
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis
-              dataKey="index"
-              tickFormatter={(index: number) => record.series[index]?.time}
-              stroke="var(--muted-foreground)"
-              fontSize={11}
-              tickLine={false}
-              minTickGap={36}
-            />
-            <YAxis
-              stroke="var(--muted-foreground)"
-              fontSize={11}
-              tickLine={false}
-              axisLine={false}
-              width={52}
-              unit={record.unit.trim()}
-            />
-            <Tooltip
-              isAnimationActive={false}
-              labelFormatter={(index) =>
-                `${record.series[Number(index)]?.time} UTC`
-              }
-              formatter={(value) => [`${value}${record.unit}`, record.title]}
-              contentStyle={{
-                background: "var(--card)",
-                border: "1px solid var(--border)",
-                borderRadius: 6,
-                fontSize: 12,
-              }}
-            />
-            {record.threshold !== null && (
-              <ReferenceLine
-                y={record.threshold}
-                stroke="var(--muted-foreground)"
-                strokeDasharray="4 4"
-                label={{
-                  value: "Limit",
-                  position: "insideTopLeft",
-                  fontSize: 11,
-                  fill: "var(--muted-foreground)",
-                }}
-              />
-            )}
-            <Line
-              dataKey="value"
-              stroke="var(--primary)"
-              strokeWidth={2}
-              dot={false}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    </>
-  );
-}
 
 function TraceBars({ record }: { record: TraceRecord }) {
   const total = record.total_duration_ms || 1;
@@ -132,7 +47,12 @@ function TraceBars({ record }: { record: TraceRecord }) {
 function RecordBody({ record }: { record: EvidenceRecord }) {
   switch (record.type) {
     case "metric":
-      return <MetricChart record={record} />;
+      return (
+        <>
+          <p className="record-note">Usually {record.baseline}.</p>
+          <MetricChart record={record} />
+        </>
+      );
     case "trace":
       return <TraceBars record={record} />;
     case "log":

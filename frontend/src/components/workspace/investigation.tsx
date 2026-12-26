@@ -20,10 +20,13 @@ import { useAction, useCase, useLive } from "@/components/live/provider";
 import { ReviewForm } from "@/components/live/review-form";
 import {
   alertTitle,
+  edgesNear,
   evidenceIds,
   evidenceKind,
   serviceEdges,
+  plainCauses,
   stepLabel,
+  stop,
   when,
   type EvidenceKind,
 } from "@/lib/live/cases";
@@ -189,8 +192,11 @@ function Evidence({
 }
 
 function ServiceView({ item }: { item: Case }) {
-  const edges = useMemo(() => serviceEdges([item]), [item]);
   const cause = item.corrected_cause?.service ?? item.causes[0]?.service;
+  const edges = useMemo(
+    () => edgesNear(serviceEdges([item]), [item.service, cause ?? ""]),
+    [item, cause],
+  );
   const marks = useMemo(() => {
     const found: Record<string, Mark> = { [item.service]: "alert" };
     if (cause && item.status !== "rejected") found[cause] = "cause";
@@ -212,6 +218,12 @@ function ServiceView({ item }: { item: Case }) {
         An arrow means “calls”.
       </p>
       <CaseMap edges={edges} marks={marks} />
+      <p className="quiet-note">
+        Only the services next to the problem are shown.{" "}
+        <Link className="text-link" href="/services">
+          See all services
+        </Link>
+      </p>
     </div>
   );
 }
@@ -231,7 +243,7 @@ function Timeline({
       {entries.map((entry, index) => (
         <li key={index}>
           <small>{when(entry.time)} UTC</small>
-          <p>{entry.text}</p>
+          <p>{plainCauses(entry.text)}</p>
           <EvidenceChips ids={entry.exhibits} onOpen={onOpen} />
         </li>
       ))}
@@ -270,7 +282,7 @@ export function Investigation({ id }: { id: string }) {
     <>
       <Heading
         title={alertTitle(item.alert_name)}
-        description={`${item.summary} Opened ${when(item.firing_time)} UTC.`}
+        description={`${stop(item.summary)} Opened ${when(item.firing_time)} UTC.`}
       >
         <StartButton key={item.id} item={item} />
       </Heading>

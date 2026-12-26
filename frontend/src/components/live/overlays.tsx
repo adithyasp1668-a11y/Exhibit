@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { alertTitle, caseState } from "@/lib/live/cases";
+import { alertTitle, needsPerson } from "@/lib/live/cases";
 import { api, ApiError } from "@/lib/live/client";
 import { setReviewer, useReviewer } from "@/lib/live/reviewer";
 import { AskBox } from "./ask-box";
@@ -81,7 +81,7 @@ export function Account({ onDone }: { onDone: () => void }) {
 /** Everything that waits for a person: causes, fixes and unanswered checks. */
 export function Inbox({ onDone }: { onDone: () => void }) {
   const { cases, openSteps } = useLive();
-  const waiting = (cases ?? []).filter((item) => caseState(item).tone === "act");
+  const waiting = (cases ?? []).filter((item) => needsPerson(item));
   const listed = new Set(waiting.map((item) => item.id));
   const checks = openSteps.filter(
     (open) => !listed.has(open.transaction.incident_id),

@@ -16,7 +16,7 @@ import {
 import { Account, Assistant, Inbox } from "@/components/live/overlays";
 import { NewAlert } from "@/components/live/new-alert";
 import { Problem, StateTag } from "@/components/live/bits";
-import { alertTitle, caseState, filterCases } from "@/lib/live/cases";
+import { alertTitle, filterCases, needsPerson } from "@/lib/live/cases";
 import { useReviewer } from "@/lib/live/reviewer";
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -62,125 +62,123 @@ function Shell({ children }: { children: React.ReactNode }) {
         sort: "newest",
       }).slice(0, 6)
     : [];
-  const waiting = (cases ?? []).filter(
-    (item) => caseState(item).tone === "act",
-  ).length;
+  const waiting = (cases ?? []).filter(needsPerson).length;
   const close = () => dialog.current?.close();
   return (
     <OverlayProvider value={open}>
-    <div className="workspace">
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <aside className={collapsed ? "rail compact" : "rail"}>
-        <SidebarNav
-          path={path}
-          collapsed={collapsed}
-          toggle={() => setCollapsed(!collapsed)}
-        />
-      </aside>
-      <div className="work-column">
-        <TopBar
-          path={path}
-          open={open}
-          waiting={Math.max(waiting, openSteps.length)}
-          reviewer={reviewer?.name ?? null}
-        />
-        <main id="main-content" className="work-main">
-          {link === "offline" && cases && (
-            <Problem>
-              The backend stopped answering. You are looking at the last data it
-              sent.
-            </Problem>
-          )}
-          {children}
-        </main>
-      </div>
-      <dialog
-        className="work-dialog"
-        data-overlay={overlay}
-        ref={dialog}
-        aria-labelledby="dialog-heading"
-        onClose={() => setShown(false)}
-        onClick={(event) => {
-          if (event.target === dialog.current) close();
-        }}
-      >
-        <div className="dialog-body">
-          <div className="dialog-head">
-            <h2 id="dialog-heading">
-              {
-                {
-                  search: "Search",
-                  navigation: "Menu",
-                  notifications: "Waiting for you",
-                  profile: "Account",
-                  assistant: "Ask Exibit",
-                  alert: "Report a problem",
-                }[overlay]
-              }
-            </h2>
-            <button onClick={close} className="icon-button" aria-label="Close">
-              <X />
-            </button>
-          </div>
-          {overlay === "navigation" && (
-            <SidebarNav path={path} collapsed={false} onNavigate={close} />
-          )}
-          {overlay === "search" && (
-            <>
-              <label className="search-box">
-                <Search size={16} />
-                <input
-                  ref={(node) => {
-                    node?.focus();
-                  }}
-                  value={query}
-                  placeholder="Find an incident or a page"
-                  aria-label="Find an incident or a page"
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    const target =
-                      matches[0]?.href ??
-                      (found[0] && `/incidents/${found[0].id}`);
-                    if (e.key === "Enter" && target) {
-                      close();
-                      router.push(target);
-                    }
-                  }}
-                />
-              </label>
-              <div className="command-list">
-                {matches.map(({ label, href, icon: Icon }) => (
-                  <Link key={href} href={href} onClick={close}>
-                    <Icon size={16} />
-                    {label}
-                    <ArrowUpRight size={14} />
-                  </Link>
-                ))}
-                {found.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={`/incidents/${item.id}`}
-                    onClick={close}
-                  >
-                    {alertTitle(item.alert_name)}
-                    <StateTag item={item} />
-                  </Link>
-                ))}
-                {!matches.length && !found.length && <p>Nothing matches.</p>}
-              </div>
-            </>
-          )}
-          {shown && overlay === "notifications" && <Inbox onDone={close} />}
-          {shown && overlay === "profile" && <Account onDone={close} />}
-          {shown && overlay === "assistant" && (
-            <Assistant path={path} onDone={close} />
-          )}
-          {shown && overlay === "alert" && <NewAlert onDone={close} />}
+      <div className="workspace">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <aside className={collapsed ? "rail compact" : "rail"}>
+          <SidebarNav
+            path={path}
+            collapsed={collapsed}
+            toggle={() => setCollapsed(!collapsed)}
+          />
+        </aside>
+        <div className="work-column">
+          <TopBar
+            path={path}
+            open={open}
+            waiting={Math.max(waiting, openSteps.length)}
+            reviewer={reviewer?.name ?? null}
+          />
+          <main id="main-content" className="work-main">
+            {link === "offline" && cases && (
+              <Problem>
+                The backend stopped answering. You are looking at the last data it
+                sent.
+              </Problem>
+            )}
+            {children}
+          </main>
         </div>
-      </dialog>
-    </div>
+        <dialog
+          className="work-dialog"
+          data-overlay={overlay}
+          ref={dialog}
+          aria-labelledby="dialog-heading"
+          onClose={() => setShown(false)}
+          onClick={(event) => {
+            if (event.target === dialog.current) close();
+          }}
+        >
+          <div className="dialog-body">
+            <div className="dialog-head">
+              <h2 id="dialog-heading">
+                {
+                  {
+                    search: "Search",
+                    navigation: "Menu",
+                    notifications: "Waiting for you",
+                    profile: "Account",
+                    assistant: "Ask Exibit",
+                    alert: "Report a problem",
+                  }[overlay]
+                }
+              </h2>
+              <button onClick={close} className="icon-button" aria-label="Close">
+                <X />
+              </button>
+            </div>
+            {overlay === "navigation" && (
+              <SidebarNav path={path} collapsed={false} onNavigate={close} />
+            )}
+            {overlay === "search" && (
+              <>
+                <label className="search-box">
+                  <Search size={16} />
+                  <input
+                    ref={(node) => {
+                      node?.focus();
+                    }}
+                    value={query}
+                    placeholder="Find an incident or a page"
+                    aria-label="Find an incident or a page"
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      const target =
+                        matches[0]?.href ??
+                        (found[0] && `/incidents/${found[0].id}`);
+                      if (e.key === "Enter" && target) {
+                        close();
+                        router.push(target);
+                      }
+                    }}
+                  />
+                </label>
+                <div className="command-list">
+                  {matches.map(({ label, href, icon: Icon }) => (
+                    <Link key={href} href={href} onClick={close}>
+                      <Icon size={16} />
+                      {label}
+                      <ArrowUpRight size={14} />
+                    </Link>
+                  ))}
+                  {found.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/incidents/${item.id}`}
+                      onClick={close}
+                    >
+                      {alertTitle(item.alert_name)}
+                      <StateTag item={item} />
+                    </Link>
+                  ))}
+                  {!matches.length && !found.length && <p>Nothing matches.</p>}
+                </div>
+              </>
+            )}
+            {shown && overlay === "notifications" && <Inbox onDone={close} />}
+            {shown && overlay === "profile" && <Account onDone={close} />}
+            {shown && overlay === "assistant" && (
+              <Assistant path={path} onDone={close} />
+            )}
+            {shown && overlay === "alert" && <NewAlert onDone={close} />}
+          </div>
+        </dialog>
+      </div>
     </OverlayProvider>
   );
 }

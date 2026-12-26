@@ -100,7 +100,8 @@ async def stream_investigation(incident_id: str, cases: CaseService = Depends(ge
     return StreamingResponse(
         _investigation_events(cases, incident_id),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        # no-transform: otherwise the website compresses the stream and holds every step until the end.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
 
 

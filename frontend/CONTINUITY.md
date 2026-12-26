@@ -2,12 +2,12 @@
 
 **Last Updated**: 2026-12-27
 **Branch**: `frontend` (branched from `main` at `a4a9e26`)  
-**Last Task**: Built the disconnected operator workspace and the landing-only Three.js Curious Eye signature.
+**Last Task**: Connected the workspace to the backend routes that run today (`/api`).
 
 ## Architecture & Stack (`frontend/`)
 - **Framework**: Next.js 16.5.3 (App Router, Turbopack, Cache Components, Partial Prefetching), React 19.3.1, TypeScript 5, Port 3000.
 - **UI & Viz**: Tailwind CSS v4, `tw-animate-css`, shadcn/ui (`components.json`, `radix-ui`, `cva`, `clsx`, `tailwind-merge`), `lucide-react`, `@xyflow/react`, `recharts`.
-- **Proxy**: `next.config.ts` rewrites `/api/v1/:path*` to `API_INTERNAL_URL` (default `http://127.0.0.1:8000` in `.env.example`).
+- **Proxy**: `next.config.ts` rewrites the `/api` sections the screens use, and `/api/v1/:path*`, to `API_INTERNAL_URL` (default `http://127.0.0.1:8000`). The address is fixed at build time, so rebuild after changing it. The Alertmanager webhook is not passed on.
 - **Assets**: `public/brand/` (logo assets derived from the supplied lockup), `src/app/icon.jpg` (tab favicon). All starter SVGs and `favicon.ico` removed.
 
 ## Active routes
@@ -16,9 +16,12 @@
 - `/overview`, `/incidents`, `/investigations`, `/services`, `/fault-dna`, `/recovery`, `/reports`, `/integrations` and `/settings` are the primary workspace destinations.
 - `/incidents/[id]` retains the case selection across evidence tabs and the Fault DNA round trip.
 - `/transactions`, `/approvals` and `/evaluation` open the corresponding recovery or reporting views.
-- Page search, navigation, tabs, source details and reduced-motion preferences work locally. The shell and screens make no live API requests. All operational records and server-authorized actions await M2.
+- Page search, navigation, tabs, source details and reduced-motion preferences work locally. The screens show live records from `/api`. Without a backend they say so and keep trying. Matching orders to payments is not built in the backend, so no screen shows it.
 
 ## Core Modules
+- `src/lib/live/` — the connection in use: `client.ts` (requests and live steps), `types.ts` (mirrors `backend/app/schemas.py`), `cases.ts` (plain labels and rules, tested in `tests/live-cases.test.mjs`), `reviewer.ts` (token kept in this tab only)
+- `src/components/live/` — the provider (refreshes every 10 s, 2.5 s during an investigation) and the connected panels
+- The next four entries are for the planned `/api/v1` contract. No screen uses them yet.
 - `src/types/contracts.ts` — canonical v1.0 snake_case types (`Exibit_Team_Integration_v1.0.md` §§09–15, §21)
 - `src/lib/api.ts` — typed `/api/v1` client (CSRF header, `Idempotency-Key`, normalized `ApiError`)
 - `src/lib/format.ts` — UTC timestamps, ms durations, per-currency minor units (never summed)
@@ -72,9 +75,9 @@ Keep server state in TanStack Query when wiring the versioned API. Key cached da
 
 | Current checkout | Integration decision |
 | --- | --- |
-| Next forwards `/api/v1` as specified. FastAPI serves `/api/incidents`, returns arrays with offset pagination, and accepts a different alert body. | Keep the agreed v1 browser contract. M2 supplies the versioned routes, session and response envelopes. A URL rewrite alone cannot connect these clients. |
-| The backend streams `/stream`; the browser expects named, numbered `/events` and replay. | Validate refresh, duplicate delivery, gaps, disconnect and reset against an M2 case before labeling the view live. |
-| Legacy `POST .../approve` executes the action. The v1 operator workflow has separate approval and execution requests. | Keep writes disconnected from the legacy route. Verify that approving changes only the plan state and that a blocked or stale plan cannot execute. |
+| Next forwards `/api/v1` as specified. FastAPI serves `/api/incidents`, returns arrays with offset pagination, and accepts a different alert body. | The screens use `/api` through `src/lib/live/client.ts` until M2 supplies the versioned routes, session and response envelopes. The v1 client is kept for that move. |
+| The backend streams `/stream`; the browser expects named, numbered `/events` and replay. | The screens use `/stream` and drop repeated steps; regular refreshes cover gaps. The stream must keep `Cache-Control: no-transform`, or Next compresses it and holds every step until the end. |
+| Legacy `POST .../approve` executes the action. The v1 operator workflow has separate approval and execution requests. | The screens use the legacy route. One button, "Approve and run", says in its confirmation that the command runs straight away. It needs an accepted cause, a passed safety check and a second reviewer. The accepted cause is enforced only in the browser on this branch. Split the button when M2 separates the two requests. |
 | The case model and the standalone M3 Finding differ. | M2 exposes the versioned finding and retained evidence through the case API. Show unknown or unavailable while evidence is missing. |
 
 The first connected proof is opening a case by URL, refreshing mid-investigation, inspecting a citation and rejecting a diagnosis with execution still unavailable. Test an empty inbox separately from a failed request. Add a mobile keyboard and focus check. Measure LCP ≤2.5 s, INP ≤200 ms, CLS ≤0.1, cached reads ≤200 ms, investigation acknowledgement ≤500 ms and Lighthouse performance ≥90. These remain targets until measured.

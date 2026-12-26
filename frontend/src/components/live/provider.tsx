@@ -39,6 +39,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [openSteps, setOpenSteps] = useState<OpenStep[]>([]);
   // A list requested before a change must not overwrite that change.
   const changes = useRef(0);
+  const loaded = useRef(false);
 
   const put = useCallback((item: Case) => {
     changes.current++;
@@ -66,6 +67,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         api.cases(),
         api.openSteps(),
       ]);
+      loaded.current = true;
       setLink("online");
       setConfig(settings);
       setOpenSteps(open);
@@ -81,7 +83,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     async function tick() {
-      if (!document.hidden) await refresh();
+      // A page in the background waits, once it has something to show.
+      if (!document.hidden || !loaded.current) await refresh();
       if (!stopped) timer = setTimeout(tick, busy ? FAST : SLOW);
     }
     void tick();

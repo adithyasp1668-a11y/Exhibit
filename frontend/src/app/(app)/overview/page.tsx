@@ -18,12 +18,13 @@ import {
   caseState,
   causeLabel,
   failedRequests,
+  needsPerson,
 } from "@/lib/live/cases";
 
 export default function OverviewPage() {
   const { cases, link } = useLive();
   const open = cases?.filter((item) => caseState(item).open) ?? [];
-  const mine = open.filter((item) => caseState(item).tone === "act");
+  const mine = open.filter(needsPerson);
   const services = new Set(
     open.flatMap((item) => [
       item.service,

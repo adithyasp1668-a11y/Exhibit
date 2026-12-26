@@ -159,7 +159,7 @@ export default function IntegrationsPage() {
               </header>
               <p>{description}</p>
               <Tag tone={tone}>{state}</Tag>
-              {seen !== "—" && <small>Last used for {seen} UTC</small>}
+              {seen !== "—" && <small>Last used {seen} UTC</small>}
             </article>
           ),
         )}

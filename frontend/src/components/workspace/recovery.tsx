@@ -1,14 +1,16 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
-import { FixPanel, SettleForm } from "@/components/live/fix-panel";
-import { Lab } from "@/components/live/lab";
 import {
+  CaseTable,
+  LinkBadge,
   Problem,
   SignInFirst,
   Tag,
+  Waiting,
 } from "@/components/live/bits";
+import { FixPanel, SettleForm } from "@/components/live/fix-panel";
+import { Lab } from "@/components/live/lab";
 import { useLive, useLoad, useSignIn } from "@/components/live/provider";
 import { alertTitle, caseState, when, type Tone } from "@/lib/live/cases";
 import { api } from "@/lib/live/client";

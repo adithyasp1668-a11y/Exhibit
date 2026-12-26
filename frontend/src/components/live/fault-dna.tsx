@@ -3,7 +3,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Fingerprint } from "lucide-react";
 import { Blank, Heading, Panel } from "@/components/workspace/common";
-import { alertTitle, causeLabel, evidenceIds, stepLabel } from "@/lib/live/cases";
+import {
+  alertTitle,
+  causeLabel,
+  evidenceIds,
+  plainCauses,
+  stepLabel,
+} from "@/lib/live/cases";
 import type { Case } from "@/lib/live/types";
 import { LinkBadge, Tag, Waiting } from "./bits";
 import { useLive } from "./provider";
@@ -145,7 +151,7 @@ export function FaultDna({ id }: { id?: string }) {
                   {check.status === "passed" && (
                     <Check size={14} aria-hidden="true" />
                   )}{" "}
-                  {check.note}
+                  {plainCauses(check.note)}
                 </>
               ) : (
                 "No second check was made for this cause."

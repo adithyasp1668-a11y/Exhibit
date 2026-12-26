@@ -45,6 +45,13 @@ export function CaseMap({
         source: caller,
         target: callee,
         ariaLabel: `${caller} calls ${callee}`,
+        markerEnd: {
+          type: "arrowclosed" as never,
+          color:
+            marks[callee] === "cause" || marks[callee] === "bad"
+              ? "#ff3b00"
+              : "#8b8375",
+        },
         className:
           marks[callee] === "cause" || marks[callee] === "bad"
             ? "map-line-bad"

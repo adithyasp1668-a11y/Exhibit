@@ -51,6 +51,7 @@ export function ServiceGraph({
         nodes={nodes}
         edges={edges}
         fitView
+        minZoom={0.3}
         onNodeClick={(_, node) => onSelectService?.(node.id)}
       >
         <Background gap={20} size={1} color="var(--border)" />

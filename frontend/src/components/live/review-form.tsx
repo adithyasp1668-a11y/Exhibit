@@ -28,6 +28,7 @@ export function ReviewForm({ item }: { item: Case }) {
   const [service, setService] = useState(top?.service ?? item.service);
   const [type, setType] = useState(top?.cause_type ?? "latency");
   const [summary, setSummary] = useState("");
+  const [changing, setChanging] = useState(false);
   const last = item.reviews[0];
   const choice = CHOICES.find((option) => option.id === decision)!;
   const services = [
@@ -69,6 +70,7 @@ export function ReviewForm({ item }: { item: Case }) {
     if (saved) {
       setReason("");
       setSummary("");
+      setChanging(false);
     }
   }
 
@@ -97,6 +99,10 @@ export function ReviewForm({ item }: { item: Case }) {
             ? "Sign in to change this decision."
             : "Is this the right cause? Sign in as a reviewer to decide."}
         </SignInFirst>
+      ) : last && !changing ? (
+        <button className="control" onClick={() => setChanging(true)}>
+          Change this decision
+        </button>
       ) : (
         <form className="stack" onSubmit={save} noValidate>
           <div className="choice" role="group" aria-label="Your decision">

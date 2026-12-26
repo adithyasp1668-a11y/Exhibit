@@ -1,7 +1,13 @@
 "use client";
 import { useState } from "react";
 import { api } from "@/lib/live/client";
-import { approvalLock, recovered, when } from "@/lib/live/cases";
+import {
+  approvalLock,
+  improving,
+  reading as show,
+  recovered,
+  when,
+} from "@/lib/live/cases";
 import type { Case, Fix, OpenStep, Settlement } from "@/lib/live/types";
 import { Problem, SignInFirst, Tag } from "./bits";
 import { useAction, useLive, useSignIn } from "./provider";
@@ -79,6 +85,7 @@ export function SettleForm({ open }: { open: OpenStep }) {
 function AfterRun({ item, fix }: { item: Case; fix: Fix }) {
   const { openSteps } = useLive();
   const works = recovered(fix);
+  const better = improving(fix);
   const open = openSteps.find((step) => step.transaction.incident_id === item.id);
   const check = fix.recovery;
   return (
@@ -87,17 +94,21 @@ function AfterRun({ item, fix }: { item: Case; fix: Fix }) {
         Run by {fix.approved_by} on {when(fix.executed_at)} UTC.
         {fix.approval_reason ? ` Reason: ${fix.approval_reason}` : ""}
       </p>
-      <Tag tone={works ? "good" : works === false ? "bad" : "act"}>
+      <Tag
+        tone={works ? "good" : works === false && !better ? "bad" : "act"}
+      >
         {works
           ? "Working again"
-          : works === false
-            ? "Still failing"
-            : "Not checked yet"}
+          : better
+            ? "Getting better"
+            : works === false
+              ? "Still failing"
+              : "Not checked yet"}
       </Tag>
       {check && (
         <p>
           {METRIC[check.metric] ?? check.metric} on {check.service}:{" "}
-          {check.values.map((value) => `${value}${check.unit}`).join(", ")}.
+          {check.values.map((value) => show(value, check.unit)).join(", then ")}.
           Healthy is below {check.limit}
           {check.unit}. Checked {when(check.checked_at)} UTC.
         </p>
@@ -108,7 +119,11 @@ function AfterRun({ item, fix }: { item: Case; fix: Fix }) {
           {fix.recovery_confirmation.note}
         </p>
       )}
-      {open && <p>{open.next_step}</p>}
+      {better ? (
+        <p>The numbers are falling. Check again in half a minute.</p>
+      ) : (
+        open && <p>{open.next_step}</p>
+      )}
     </>
   );
 }
@@ -196,12 +211,10 @@ export function FixPanel({ item }: { item: Case }) {
                     <small>{reading.service}</small>
                   </td>
                   <td>
-                    {Math.round(reading.without_command * 10) / 10}
-                    {reading.unit}
+                    {show(reading.without_command, reading.unit)}
                   </td>
                   <td>
-                    {Math.round(reading.with_command * 10) / 10}
-                    {reading.unit}
+                    {show(reading.with_command, reading.unit)}
                   </td>
                 </tr>
               ))}
@@ -337,13 +350,17 @@ export function FixPanel({ item }: { item: Case }) {
       )}
       {fix.status === "approved" && reviewer && simulated && (
         <button
-          className="control strong"
+          className={recovered(fix) ? "control" : "control strong"}
           disabled={Boolean(busy)}
           onClick={() =>
             act("recovery", () => api.checkRecovery(item.id, fix.id))
           }
         >
-          {busy === "recovery" ? "Taking three readings…" : "Check if it worked"}
+          {busy === "recovery"
+            ? "Taking three readings…"
+            : fix.recovery
+              ? "Check again"
+              : "Check if it worked"}
         </button>
       )}
       <Problem>{error}</Problem>

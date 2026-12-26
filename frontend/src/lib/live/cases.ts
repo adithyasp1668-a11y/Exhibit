@@ -30,6 +30,18 @@ export function recovered(fix: Fix | null): boolean | null {
     : fix.recovery!.below_limit;
 }
 
+/** Not healthy yet, but every reading since the fix points the right way. */
+export function improving(fix: Fix | null): boolean {
+  const check = fix?.recovery;
+  if (!check || recovered(fix) !== false || fix?.recovery_confirmation)
+    return false;
+  const { values } = check;
+  return (
+    values.at(-1)! < values[0] &&
+    values.every((value, index) => !index || value <= values[index - 1])
+  );
+}
+
 /** Where a case stands, in one plain label. */
 export function caseState(item: Case): CaseState {
   const fix = item.proposed_action;
@@ -52,15 +64,21 @@ export function caseState(item: Case): CaseState {
       };
   }
   // A command that already ran matters more than the verdict on the diagnosis.
-  if (fix?.status === "approved")
-    return recovered(fix)
-      ? { key: "fixed", label: "Fixed", tone: "good", open: false }
-      : {
-          key: "check",
-          label: recovered(fix) === false ? "Still failing" : "Check the fix",
-          tone: recovered(fix) === false ? "bad" : "act",
-          open: true,
-        };
+  if (fix?.status === "approved") {
+    if (recovered(fix))
+      return { key: "fixed", label: "Fixed", tone: "good", open: false };
+    const failing = recovered(fix) === false && !improving(fix);
+    return {
+      key: "check",
+      label: failing
+        ? "Still failing"
+        : improving(fix)
+          ? "Getting better"
+          : "Check the fix",
+      tone: failing ? "bad" : "act",
+      open: true,
+    };
+  }
   if (item.status === "diagnosed")
     return {
       key: "review",
@@ -81,6 +99,10 @@ export function caseState(item: Case): CaseState {
     return { key: "fix", label: "Fix waiting", tone: "act", open: true };
   return { key: "reviewed", label: "Reviewed", tone: "good", open: false };
 }
+
+/** Whether a cause, a fix or its result is waiting for a person to decide. */
+export const needsPerson = (item: Case) =>
+  ["review", "fix", "check"].includes(caseState(item).key);
 
 /** A fix may only run for a cause that a reviewer accepted as it stands. */
 export function canRunFix(item: Case): boolean {
@@ -118,6 +140,16 @@ const CAUSES: Record<string, string> = {
 export const causeTypes = Object.entries(CAUSES);
 export const causeLabel = (type: string) =>
   CAUSES[type] ?? sentence(type.replaceAll("_", " "));
+
+/** Backend sentences name causes by code. Say them in words instead. */
+export const plainCauses = (text: string) =>
+  text.replace(
+    /\b(pod_crash|bad_config|cpu_saturation|downstream_cascade|oom)\b/g,
+    (code) => causeLabel(code).toLowerCase(),
+  );
+/** Ends a sentence that was written without a full stop. */
+export const stop = (text: string) =>
+  /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
 
 const TOOLS: Record<string, string> = {
   get_service_graph: "Mapped how services connect",
@@ -188,6 +220,13 @@ export function serviceEdges(cases: Case[]): Edge[] {
   return [...edges.values()];
 }
 
+/** Only the connections that touch one of these services. */
+export const edgesNear = (edges: Edge[], services: string[]) =>
+  edges.filter(
+    ({ caller, callee }) =>
+      services.includes(caller) || services.includes(callee),
+  );
+
 /** Callers on the left, what they depend on to the right. Loops do not hang it. */
 export function layoutServices(names: string[], edges: Edge[]) {
   const depth = new Map(names.map((name) => [name, 0]));
@@ -214,7 +253,7 @@ export function layoutServices(names: string[], edges: Edge[]) {
       const members = columns.get(column)!;
       return members.map((name, y) => ({
         name,
-        x: x * 250,
+        x: x * 215,
         y: (y + (tallest - members.length) / 2) * 76,
       }));
     });
@@ -233,7 +272,7 @@ export function filterCases(cases: Case[], filters: Filters): Case[] {
     const state = caseState(item);
     if (filters.state === "open" && !state.open) return false;
     if (filters.state === "done" && state.open) return false;
-    if (filters.state === "mine" && state.tone !== "act") return false;
+    if (filters.state === "mine" && !needsPerson(item)) return false;
     if (filters.severity !== "all" && item.severity !== filters.severity)
       return false;
     const text = [
@@ -293,6 +332,10 @@ export function average(values: (number | null | undefined)[]): number | null {
     ? known.reduce((sum, value) => sum + value, 0) / known.length
     : null;
 }
+
+/** One decimal is enough to compare a reading with its limit. */
+export const reading = (value: number, unit: string) =>
+  `${Math.round(value * 10) / 10}${unit}`;
 
 /** "26 Dec, 21:14" in UTC, like the times inside the evidence. */
 export function when(iso: string | null | undefined): string {
