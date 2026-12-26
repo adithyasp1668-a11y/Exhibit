@@ -1,99 +1,111 @@
 "use client";
 import { useState } from "react";
 import { Plus, Search } from "lucide-react";
-import {
-  EmptyTable,
-  Heading,
-  OfflineBadge,
-  Panel,
-} from "@/components/workspace/common";
+import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
+import { useLive, useOverlay } from "@/components/live/provider";
+import { Blank, Heading, Panel } from "@/components/workspace/common";
+import { filterCases, type Filters } from "@/lib/live/cases";
+
+const START: Filters = {
+  query: "",
+  state: "all",
+  severity: "all",
+  sort: "newest",
+};
 
 export default function IncidentsPage() {
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("All states");
-  const [severity, setSeverity] = useState("All severities");
-  const [sort, setSort] = useState("Newest first");
+  const { cases } = useLive();
+  const open = useOverlay();
+  const [filters, setFilters] = useState(START);
+  const set = (change: Partial<Filters>) =>
+    setFilters((now) => ({ ...now, ...change }));
+  const found = filterCases(cases ?? [], filters);
+  const levels = [...new Set((cases ?? []).map((item) => item.severity))];
+  const changed = JSON.stringify(filters) !== JSON.stringify(START);
   return (
     <>
       <Heading
         title="Incidents"
-        description="Triage alerts, inspect affected services, and follow case history."
+        description="Every alert, what state it is in and who it affects."
       >
-        <button disabled className="control">
-          <Plus size={15} /> Manual alert
+        <button
+          className="solid-link"
+          disabled={!cases}
+          onClick={() => open("alert")}
+        >
+          <Plus size={16} /> Report a problem
         </button>
       </Heading>
-      <Panel title="Incident inbox" action={<OfflineBadge />}>
-        <div className="filter-row">
-          <label className="search-box">
-            <Search size={15} />
-            <input
-              aria-label="Search incidents"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search incidents or services"
-            />
-          </label>
-          <select
-            aria-label="Incident state"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            {[
-              "All states",
-              "Open",
-              "Investigating",
-              "Awaiting review",
-              "Reviewed",
-              "Partially recovered",
-              "Resolved",
-              "Closed without fault",
-            ].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Severity"
-            value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
-          >
-            {["All severities", "Critical", "High", "Medium", "Low"].map(
-              (x) => (
-                <option key={x}>{x}</option>
-              ),
+      <Panel title="All incidents" action={<LinkBadge />}>
+        {cases?.length ? (
+          <>
+            <div className="filter-row">
+              <label className="search-box">
+                <Search size={15} />
+                <input
+                  aria-label="Search incidents"
+                  value={filters.query}
+                  onChange={(event) => set({ query: event.target.value })}
+                  placeholder="Search incidents or services"
+                />
+              </label>
+              <select
+                aria-label="Status"
+                value={filters.state}
+                onChange={(event) =>
+                  set({ state: event.target.value as Filters["state"] })
+                }
+              >
+                <option value="all">Any status</option>
+                <option value="mine">Waiting for a decision</option>
+                <option value="open">Still open</option>
+                <option value="done">Finished</option>
+              </select>
+              <select
+                aria-label="Severity"
+                value={filters.severity}
+                onChange={(event) => set({ severity: event.target.value })}
+              >
+                <option value="all">Any severity</option>
+                {levels.map((level) => (
+                  <option key={level} value={level}>
+                    {level[0]?.toUpperCase() + level.slice(1)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Order"
+                value={filters.sort}
+                onChange={(event) =>
+                  set({ sort: event.target.value as Filters["sort"] })
+                }
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="severity">Most serious first</option>
+              </select>
+              {changed && (
+                <button className="text-link" onClick={() => setFilters(START)}>
+                  Reset
+                </button>
+              )}
+            </div>
+            {found.length ? (
+              <CaseTable
+                cases={found}
+                columns={["case", "state", "severity", "service", "opened"]}
+              />
+            ) : (
+              <Blank icon={Search} title="Nothing matches">
+                Try another word or reset the filters.
+              </Blank>
             )}
-          </select>
-          <select
-            aria-label="Sort order"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-          >
-            {["Newest first", "Oldest first", "Severity"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          {(query ||
-            status !== "All states" ||
-            severity !== "All severities" ||
-            sort !== "Newest first") && (
-            <button
-              className="text-link"
-              onClick={() => {
-                setQuery("");
-                setStatus("All states");
-                setSeverity("All severities");
-                setSort("Newest first");
-              }}
-            >
-              Reset
-            </button>
-          )}
-        </div>
-        <EmptyTable
-          columns={["Incident", "State", "Severity", "Service", "Opened (UTC)"]}
-          title="Incident records unavailable"
-          description="Connect the case service to search records and open incident details."
-        />
+          </>
+        ) : (
+          <Waiting title="No incidents">
+            New alerts show up here. You can also report a problem yourself.
+          </Waiting>
+        )}
       </Panel>
     </>
   );

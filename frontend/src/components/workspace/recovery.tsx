@@ -1,103 +1,210 @@
 "use client";
 import { useState } from "react";
-import { EmptyTable, Heading, OfflineBadge, Panel } from "./common";
+import Link from "next/link";
+import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
+import { FixPanel, SettleForm } from "@/components/live/fix-panel";
+import { Lab } from "@/components/live/lab";
+import {
+  Problem,
+  SignInFirst,
+  Tag,
+} from "@/components/live/bits";
+import { useLive, useLoad, useSignIn } from "@/components/live/provider";
+import { alertTitle, caseState, when, type Tone } from "@/lib/live/cases";
+import { api } from "@/lib/live/client";
+import type { OpenStep, RunStep } from "@/lib/live/types";
+import { Blank, Heading, Panel } from "./common";
 
-import type { ActionRecord, VerificationState } from "@/types/contracts";
-import { actionLabels, verificationLabels } from "@/lib/lifecycle";
-
-const sections = {
-  Actions: ["Action", "Target and scope", "Risk", "Expiry", "State"],
-  Transactions: [
-    "Order",
-    "Receipt",
-    "Shipping evidence",
-    "Exposure",
-    "Eligibility",
-  ],
-  History: ["Decision", "Actor", "Time (UTC)", "Outcome"],
-  Lab: ["Environment", "Experiment", "Scope", "Verification"],
+const KIND: Record<RunStep["kind"], string> = {
+  simulation: "Trial on a copy",
+  dry_run: "Safety check",
+  execute: "Fix run",
+  recovery_check: "Recovery check",
 };
-export function Recovery({
-  initial = "Actions",
-  action,
-  verification,
-}: {
-  initial?: keyof typeof sections;
-  action?: ActionRecord;
-  verification?: VerificationState;
-}) {
-  const [section, setSection] = useState(initial);
-  const outcomes = verificationLabels(verification);
+const RESULT: Record<RunStep["status"], [Tone, string]> = {
+  running: ["busy", "Running"],
+  succeeded: ["good", "Finished"],
+  failed: ["bad", "Failed"],
+  interrupted: ["act", "Result not known"],
+};
+const TABS = ["Fixes", "Needs a check", "Every step", "Practice"] as const;
+type Tab = (typeof TABS)[number];
+
+function Fixes() {
+  const { cases } = useLive();
+  const [chosen, setChosen] = useState("");
+  const withFix = cases?.filter((item) => item.proposed_action) ?? [];
+  // Whatever still needs someone comes first.
+  const sorted = [
+    ...withFix.filter((item) => caseState(item).open),
+    ...withFix.filter((item) => !caseState(item).open),
+  ];
+  const item = sorted.find((other) => other.id === chosen) ?? sorted[0];
+  if (!item)
+    return (
+      <Waiting title="No fixes yet">
+        When an investigation suggests a safe fix, it waits here for a person.
+      </Waiting>
+    );
+  return (
+    <>
+      <CaseTable
+        cases={sorted}
+        columns={["case", "state", "service"]}
+        extra={[
+          {
+            head: "",
+            cell: (row) => (
+              <button
+                className="control"
+                aria-pressed={row.id === item.id}
+                onClick={() => setChosen(row.id)}
+              >
+                {row.id === item.id ? "Shown below" : "Show fix"}
+              </button>
+            ),
+          },
+        ]}
+      />
+      <div className="fix-detail">
+        <h3>
+          <Link href={`/incidents/${item.id}`}>
+            {alertTitle(item.alert_name)}
+          </Link>
+        </h3>
+        <FixPanel key={item.id} item={item} />
+      </div>
+    </>
+  );
+}
+
+function CheckItem({ open }: { open: OpenStep }) {
+  const { reviewer } = useSignIn();
+  const { cases } = useLive();
+  const step = open.transaction;
+  const item = cases?.find((other) => other.id === step.incident_id);
+  return (
+    <article className="check-item">
+      <h3>
+        <Link href={`/incidents/${step.incident_id}`}>
+          {item ? alertTitle(item.alert_name) : step.incident_id}
+        </Link>
+      </h3>
+      <p>
+        {KIND[step.kind]} by {step.actor}, {when(step.started_at)} UTC
+      </p>
+      {step.command && <pre className="command">{step.command}</pre>}
+      <p>{open.next_step}</p>
+      {reviewer ? (
+        <SettleForm open={open} />
+      ) : (
+        <SignInFirst>Sign in as a reviewer to record what you find.</SignInFirst>
+      )}
+    </article>
+  );
+}
+
+function Steps() {
+  // Listed again whenever a case changes, since every step belongs to one.
+  const { cases } = useLive();
+  const key = (cases ?? [])
+    .map((item) => `${item.id}${item.proposed_action?.status}${item.action_log.length}${item.proposed_action?.recovery?.checked_at}${item.proposed_action?.simulation?.simulated_at}`)
+    .join();
+  const { data, error } = useLoad(cases ? key : null, api.steps);
+  if (error) return <Problem>{error}</Problem>;
+  if (!data)
+    return <Waiting title="Loading">Loading the list of steps.</Waiting>;
+  if (!data.length)
+    return (
+      <Blank title="Nothing has been run">
+        Trials, safety checks, fixes and recovery checks are listed here.
+      </Blank>
+    );
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Result</th>
+            <th>Incident</th>
+            <th>By</th>
+            <th>Started (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((step) => (
+            <tr key={step.id}>
+              <td>
+                <details className="more">
+                  <summary>{KIND[step.kind]}</summary>
+                  {step.command && <pre>{step.command}</pre>}
+                  {step.detail && <p>{step.detail}</p>}
+                </details>
+              </td>
+              <td>
+                <Tag tone={RESULT[step.status][0]}>
+                  {RESULT[step.status][1]}
+                </Tag>
+              </td>
+              <td>
+                <Link className="text-link" href={`/incidents/${step.incident_id}`}>
+                  {step.incident_id}
+                </Link>
+              </td>
+              <td>{step.actor}</td>
+              <td>{when(step.started_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Recovery({ initial = "Fixes" }: { initial?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initial);
+  const { openSteps, cases } = useLive();
   return (
     <>
       <Heading
         title="Recovery"
-        description="Review remediation plans, transaction impact, and verified outcomes."
+        description="Try a fix, approve it, and make sure it really worked."
       />
-      <Panel title="Recovery workspace" action={<OfflineBadge />}>
+      <Panel title="Fixes and checks" action={<LinkBadge />}>
         <div className="view-tabs">
-          {(Object.keys(sections) as (keyof typeof sections)[]).map((label) => (
+          {TABS.map((label) => (
             <button
               key={label}
-              onClick={() => setSection(label)}
-              aria-pressed={section === label}
+              onClick={() => setTab(label)}
+              aria-pressed={tab === label}
             >
               {label}
+              {label === "Needs a check" && openSteps.length > 0 && (
+                <span className="count">{openSteps.length}</span>
+              )}
             </button>
           ))}
         </div>
-        <EmptyTable
-          columns={sections[section]}
-          title={
-            section === "Lab"
-              ? "Restricted lab offline"
-              : `${section} unavailable`
-          }
-          description={
-            section === "Lab"
-              ? "Experiment controls require a verified lab operator session."
-              : "The connected workspace supplies case-scoped records and their current state."
-          }
-        />
-      </Panel>
-      {section === "Actions" && (
-        <Panel title="Action review">
-          <div className="panel-copy">
-            <p>
-              A versioned plan must identify the exact target, parameters,
-              effect, risk and expiry. Execution requires a separately approved
-              plan.
-            </p>
-            <p aria-live="polite">{actionLabels(action).join(" · ")}</p>
-            <div className="button-row">
-              {["Preview dry run", "Approve", "Block", "Execute"].map((x) => (
-                <button key={x} className="control" disabled>
-                  {x}
-                </button>
-              ))}
-            </div>
+        {tab === "Fixes" && <Fixes />}
+        {tab === "Needs a check" &&
+          (openSteps.length ? (
+            openSteps.map((open) => (
+              <CheckItem key={open.transaction.id} open={open} />
+            ))
+          ) : cases ? (
+            <Blank title="Nothing to check">
+              Every fix that ran has a clear result.
+            </Blank>
+          ) : (
+            <Waiting title="Loading">Loading open checks.</Waiting>
+          ))}
+        {tab === "Every step" && <Steps />}
+        {tab === "Practice" && (
+          <div className="case-body">
+            <Lab />
           </div>
-        </Panel>
-      )}
-      <Panel title="Post-recovery verification">
-        <dl className="verification-pair">
-          <div>
-            <dt>Service restoration</dt>
-            <dd>{outcomes.service}</dd>
-            <p>
-              Requires fresh service readings, an operation probe and cleared
-              alerts.
-            </p>
-          </div>
-          <div>
-            <dt>Customer transaction</dt>
-            <dd>{outcomes.transaction}</dd>
-            <p>
-              Requires independent order reconciliation against the original
-              payment receipt.
-            </p>
-          </div>
-        </dl>
+        )}
       </Panel>
     </>
   );

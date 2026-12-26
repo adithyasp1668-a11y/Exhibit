@@ -25,6 +25,6 @@ export const destinations = [
 export function currentSection(path: string) {
   if (path === "/transactions" || path === "/approvals") return destinations[5];
   if (path === "/evaluation") return destinations[6];
-  if (path.startsWith("/incidents/")) return destinations[2];
+  if (path.startsWith("/incidents/")) return destinations[1];
   return destinations.find((item) => item.href === path) ?? destinations[0];
 }

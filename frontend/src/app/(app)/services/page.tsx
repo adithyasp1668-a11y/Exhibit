@@ -1,12 +1,101 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Expand, Minimize } from "lucide-react";
-import { ObservedTrace } from "@/components/graph/observed-trace";
-import { Heading, OfflineBadge } from "@/components/workspace/common";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { Expand, Minimize, Network, RotateCw } from "lucide-react";
+import { LinkBadge, Problem, StateTag, Waiting } from "@/components/live/bits";
+import { CaseMap, type Mark } from "@/components/live/case-map";
+import { useLive, useLoad } from "@/components/live/provider";
+import { Blank, Heading } from "@/components/workspace/common";
+import { alertTitle, caseState, serviceEdges, when } from "@/lib/live/cases";
+import { api } from "@/lib/live/client";
+
+const METRICS: [string, string][] = [
+  ["error_rate", "Failed requests"],
+  ["p95_latency", "Slowest responses"],
+  ["request_rate", "Traffic"],
+  ["memory", "Memory"],
+  ["cpu", "Processor"],
+  ["restarts", "Restarts"],
+];
+
+function ServiceReadings({ service }: { service: string }) {
+  const { data, error, loading, reload } = useLoad(service, () =>
+    api.health(service),
+  );
+  if (loading) return <p className="quiet-note">Taking readings…</p>;
+  return (
+    <>
+      <Problem>{error}</Problem>
+      {data && (
+        <>
+          <dl className="facts">
+            {METRICS.filter(([name]) => data.metrics[name]).map(
+              ([name, label]) => {
+                const reading = data.metrics[name];
+                const known =
+                  reading.status === "ok" && typeof reading.value === "number";
+                return (
+                  <div key={name}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {known
+                        ? `${Math.round(reading.value! * 100) / 100}${reading.unit ?? ""}`
+                        : reading.status === "stale"
+                          ? "Out of date"
+                          : "No reading"}
+                    </dd>
+                  </div>
+                );
+              },
+            )}
+          </dl>
+          <p className="quiet-note">
+            {data.source}, {when(data.time)} UTC
+          </p>
+        </>
+      )}
+      <button className="control" onClick={reload}>
+        <RotateCw size={14} /> Read again
+      </button>
+    </>
+  );
+}
+
 export default function ServicesPage() {
+  const { cases } = useLive();
   const map = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
+  const [picked, setPicked] = useState("");
+  // Cases refresh often. Only redraw when a connection or a mark changes.
+  const signature = JSON.stringify([
+    serviceEdges(cases ?? []),
+    (cases ?? [])
+      .filter((item) => caseState(item).open)
+      .map((item) => [item.service, item.causes[0]?.service ?? ""]),
+  ]);
+  const { edges, marks } = useMemo(() => {
+    const [found, open] = JSON.parse(signature) as [
+      ReturnType<typeof serviceEdges>,
+      [string, string][],
+    ];
+    const marked: Record<string, Mark> = {};
+    for (const [service] of open) marked[service] = "alert";
+    for (const [, cause] of open) if (cause) marked[cause] = "cause";
+    return { edges: found, marks: marked };
+  }, [signature]);
+  const names = [
+    ...new Set([
+      ...edges.flatMap((edge) => [edge.caller, edge.callee]),
+      ...(cases ?? []).map((item) => item.service),
+    ]),
+  ].sort();
+  const related = (cases ?? []).filter(
+    (item) =>
+      item.service === picked ||
+      item.causes.some((cause) => cause.service === picked),
+  );
+
   useEffect(() => {
     const sync = () => setFull(document.fullscreenElement === map.current);
     document.addEventListener("fullscreenchange", sync);
@@ -18,44 +107,79 @@ export default function ServicesPage() {
       else await map.current?.requestFullscreen();
       setError("");
     } catch {
-      setError("Fullscreen is unavailable in this browser.");
+      setError("This browser can’t show the map full screen.");
     }
   }
   return (
     <>
       <Heading
         title="Service Map"
-        description="Inspect observed caller-to-callee dependencies and trace coverage."
+        description="How your services depend on each other, and where it hurts."
       />
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">
-          <h2>Observed topology</h2>
+          <h2>Services</h2>
+          <LinkBadge />
           <button className="control" onClick={toggle}>
             {full ? <Minimize size={15} /> : <Expand size={15} />}{" "}
-            {full ? "Exit fullscreen" : "Fullscreen"}
+            {full ? "Exit full screen" : "Full screen"}
           </button>
         </div>
-        <div className="filter-row">
-          <input
-            disabled
-            aria-label="Search services"
-            placeholder="Search services"
-          />
-          <select disabled aria-label="Service health">
-            <option>All health states</option>
-          </select>
-          <OfflineBadge />
-        </div>
-        <div className="map-field">
-          <ObservedTrace />
-        </div>
-        <div className="panel-copy">
-          <p>
-            {error ||
-              "Select an observed service to inspect incoming calls, outgoing calls and timing."}
-          </p>
-        </div>
+        {names.length ? (
+          <>
+            <div className="filter-row">
+              <select
+                aria-label="Choose a service"
+                value={picked}
+                onChange={(event) => setPicked(event.target.value)}
+              >
+                <option value="">Choose a service</option>
+                {names.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              <p className="map-key">
+                <span className="map-alert">Raised an alert</span>
+                <span className="map-cause">Likely cause</span>
+              </p>
+            </div>
+            <Problem>{error}</Problem>
+            {edges.length ? (
+              <CaseMap edges={edges} marks={marks} onSelect={setPicked} />
+            ) : (
+              <Blank icon={Network} title="No map yet">
+                Run an investigation. The map is drawn from the calls it sees.
+              </Blank>
+            )}
+          </>
+        ) : (
+          <Waiting title="No services yet">
+            Services appear here after the first investigation.
+          </Waiting>
+        )}
       </section>
+      {picked && (
+        <section className="work-panel">
+          <div className="panel-head">
+            <h2>{picked}</h2>
+          </div>
+          <div className="case-body">
+            <ServiceReadings service={picked} />
+            {related.length > 0 && (
+              <ul className="plain-list">
+                {related.map((item) => (
+                  <li key={item.id}>
+                    <Link className="text-link" href={`/incidents/${item.id}`}>
+                      {alertTitle(item.alert_name)}
+                    </Link>
+                    <StateTag item={item} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
     </>
   );
 }

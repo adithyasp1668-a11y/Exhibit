@@ -1,4 +1,4 @@
-import { Investigation } from "@/components/workspace/investigation";
+import { Investigations } from "@/components/live/investigations";
 export default function Page() {
-  return <Investigation />;
+  return <Investigations />;
 }

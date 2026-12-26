@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { PanelLeftClose, PanelLeftOpen, Unplug } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { LinkBadge } from "@/components/live/bits";
 import { currentSection, destinations } from "./navigation";
 
 export function SidebarNav({
@@ -50,8 +51,7 @@ export function SidebarNav({
         ))}
       </nav>
       <div className="rail-footer">
-        <Unplug size={16} />
-        {!collapsed && <span>Disconnected</span>}
+        {!collapsed && <LinkBadge />}
         {toggle && (
           <button
             onClick={toggle}

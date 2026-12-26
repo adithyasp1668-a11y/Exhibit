@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Cable, Minus } from "lucide-react";
+import { Cable } from "lucide-react";
 
 export function Heading({
   title,
@@ -19,14 +19,6 @@ export function Heading({
       </div>
       {children}
     </div>
-  );
-}
-export function OfflineBadge() {
-  return (
-    <span className="offline">
-      <i aria-hidden="true" />
-      Disconnected
-    </span>
   );
 }
 export function Blank({
@@ -67,53 +59,31 @@ export function Panel({
     </section>
   );
 }
+/** Headline numbers. A missing value shows a dash: not known is not zero. */
 export function Metrics({
   items,
 }: {
-  items: { label: string; note: string; icon: LucideIcon }[];
+  items: {
+    label: string;
+    note: string;
+    icon: LucideIcon;
+    value?: string | number | null;
+  }[];
 }) {
   return (
     <div className="metric-strip">
-      {items.map(({ label, note, icon: Icon }) => (
+      {items.map(({ label, note, icon: Icon, value }) => (
         <section key={label}>
           <div>
             <Icon size={17} />
             <h2>{label}</h2>
           </div>
-          <Minus size={27} aria-label="Unavailable" />
+          <output>
+            {value ?? <span aria-label="Not known yet">—</span>}
+          </output>
           <p>{note}</p>
         </section>
       ))}
-    </div>
-  );
-}
-export function EmptyTable({
-  columns,
-  title,
-  description,
-}: {
-  columns: string[];
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {columns.map((col) => (
-              <th key={col}>{col}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td colSpan={columns.length}>
-              <Blank title={title}>{description}</Blank>
-            </td>
-          </tr>
-        </tbody>
-      </table>
     </div>
   );
 }

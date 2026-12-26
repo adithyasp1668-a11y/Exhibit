@@ -1,12 +1,23 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { SidebarNav } from "./sidebar-nav";
-import { TopBar, type Overlay } from "./top-bar";
+import { TopBar } from "./top-bar";
 import { destinations } from "./navigation";
+import {
+  LiveProvider,
+  OverlayProvider,
+  useLive,
+  type Overlay,
+} from "@/components/live/provider";
+import { Account, Assistant, Inbox } from "@/components/live/overlays";
+import { NewAlert } from "@/components/live/new-alert";
+import { Problem, StateTag } from "@/components/live/bits";
+import { alertTitle, caseState, filterCases } from "@/lib/live/cases";
+import { useReviewer } from "@/lib/live/reviewer";
 
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -14,12 +25,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>("search");
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  function open(name: Overlay) {
+  const { cases, openSteps, link } = useLive();
+  const reviewer = useReviewer();
+  const open = useCallback((name: Overlay) => {
     setQuery("");
     setOverlay(name);
-    dialog.current?.showModal();
-  }
+    if (!dialog.current?.open) dialog.current?.showModal();
+    setShown(true);
+  }, []);
   useEffect(() => {
     try {
       document.documentElement.dataset.motion =
@@ -35,12 +50,24 @@ function Shell({ children }: { children: React.ReactNode }) {
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  }, [open]);
   const matches = destinations.filter((item) =>
     item.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const found = query.trim()
+    ? filterCases(cases ?? [], {
+        query,
+        state: "all",
+        severity: "all",
+        sort: "newest",
+      }).slice(0, 6)
+    : [];
+  const waiting = (cases ?? []).filter(
+    (item) => caseState(item).tone === "act",
+  ).length;
   const close = () => dialog.current?.close();
   return (
+    <OverlayProvider value={open}>
     <div className="workspace">
       <a className="skip-link" href="#main-content">
         Skip to content
@@ -53,8 +80,19 @@ function Shell({ children }: { children: React.ReactNode }) {
         />
       </aside>
       <div className="work-column">
-        <TopBar path={path} open={open} />
+        <TopBar
+          path={path}
+          open={open}
+          waiting={Math.max(waiting, openSteps.length)}
+          reviewer={reviewer?.name ?? null}
+        />
         <main id="main-content" className="work-main">
+          {link === "offline" && cases && (
+            <Problem>
+              The backend stopped answering. You are looking at the last data it
+              sent.
+            </Problem>
+          )}
           {children}
         </main>
       </div>
@@ -63,6 +101,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         data-overlay={overlay}
         ref={dialog}
         aria-labelledby="dialog-heading"
+        onClose={() => setShown(false)}
         onClick={(event) => {
           if (event.target === dialog.current) close();
         }}
@@ -72,11 +111,12 @@ function Shell({ children }: { children: React.ReactNode }) {
             <h2 id="dialog-heading">
               {
                 {
-                  search: "Search workspace",
-                  navigation: "Navigation",
-                  notifications: "Notifications",
+                  search: "Search",
+                  navigation: "Menu",
+                  notifications: "Waiting for you",
                   profile: "Account",
-                  assistant: "Investigation assistant",
+                  assistant: "Ask Exibit",
+                  alert: "Report a problem",
                 }[overlay]
               }
             </h2>
@@ -96,13 +136,16 @@ function Shell({ children }: { children: React.ReactNode }) {
                     node?.focus();
                   }}
                   value={query}
-                  placeholder="Find a workspace page…"
-                  aria-label="Find a workspace page"
+                  placeholder="Find an incident or a page"
+                  aria-label="Find an incident or a page"
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && matches.length) {
+                    const target =
+                      matches[0]?.href ??
+                      (found[0] && `/incidents/${found[0].id}`);
+                    if (e.key === "Enter" && target) {
                       close();
-                      router.push(matches[0].href);
+                      router.push(target);
                     }
                   }}
                 />
@@ -115,31 +158,30 @@ function Shell({ children }: { children: React.ReactNode }) {
                     <ArrowUpRight size={14} />
                   </Link>
                 ))}
-                {!matches.length && <p>No matching pages.</p>}
+                {found.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/incidents/${item.id}`}
+                    onClick={close}
+                  >
+                    {alertTitle(item.alert_name)}
+                    <StateTag item={item} />
+                  </Link>
+                ))}
+                {!matches.length && !found.length && <p>Nothing matches.</p>}
               </div>
             </>
           )}
-          {overlay === "notifications" && (
-            <p>
-              Connect a workspace to receive incident and recovery
-              notifications.
-            </p>
+          {shown && overlay === "notifications" && <Inbox onDone={close} />}
+          {shown && overlay === "profile" && <Account onDone={close} />}
+          {shown && overlay === "assistant" && (
+            <Assistant path={path} onDone={close} />
           )}
-          {overlay === "profile" && (
-            <p>
-              Account identity and roles will appear when the session service is
-              connected.
-            </p>
-          )}
-          {overlay === "assistant" && (
-            <p>
-              Case assistance requires a connected investigation with retained
-              evidence.
-            </p>
-          )}
+          {shown && overlay === "alert" && <NewAlert onDone={close} />}
         </div>
       </dialog>
     </div>
+    </OverlayProvider>
   );
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -151,7 +193,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       }
     >
-      <Shell>{children}</Shell>
+      <LiveProvider>
+        <Shell>{children}</Shell>
+      </LiveProvider>
     </Suspense>
   );
 }

@@ -12,7 +12,7 @@
 
 ## Active routes
 
-- `/` serves the public landing page. The Curious Eye sequence loads Three.js on the first eligible visit per session. The dashboard link is available throughout.
+- `/` serves the public landing page. The intro animation plays once per browser session, has no skip button (Escape ends it) and is left out under reduced motion. The hero eye shows simulator log lines from `src/components/landing/hero-logs.ts`. In the example answer, solid lettering means a finding has evidence and outlined lettering means it is a guess. The service map is an illustration, and the example answer comes from the recorded S10 checkout run described in `src/components/landing/case-data.ts`. Nothing on the page is live data.
 - `/overview`, `/incidents`, `/investigations`, `/services`, `/fault-dna`, `/recovery`, `/reports`, `/integrations` and `/settings` are the primary workspace destinations.
 - `/incidents/[id]` retains the case selection across evidence tabs and the Fault DNA round trip.
 - `/transactions`, `/approvals` and `/evaluation` open the corresponding recovery or reporting views.

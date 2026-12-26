@@ -1,0 +1,313 @@
+import type { Case, Edge, Fix, Step } from "./types";
+
+export type Tone = "wait" | "busy" | "act" | "good" | "bad" | "quiet";
+export interface CaseState {
+  key:
+    | "new"
+    | "investigating"
+    | "failed"
+    | "review"
+    | "fix"
+    | "check"
+    | "fixed"
+    | "blocked"
+    | "rejected"
+    | "reviewed";
+  label: string;
+  tone: Tone;
+  /** Whether someone still has to do something. */
+  open: boolean;
+}
+
+/** The newest answer to "did the fix work?": a measurement or a person's own check. */
+export function recovered(fix: Fix | null): boolean | null {
+  if (!fix || fix.status !== "approved") return null;
+  const checked = Date.parse(fix.recovery?.checked_at ?? "") || 0;
+  const told = Date.parse(fix.recovery_confirmation?.confirmed_at ?? "") || 0;
+  if (!checked && !told) return null;
+  return told > checked
+    ? fix.recovery_confirmation!.recovered
+    : fix.recovery!.below_limit;
+}
+
+/** Where a case stands, in one plain label. */
+export function caseState(item: Case): CaseState {
+  const fix = item.proposed_action;
+  switch (item.status) {
+    case "new":
+      return { key: "new", label: "Not started", tone: "wait", open: true };
+    case "investigating":
+      return {
+        key: "investigating",
+        label: "Investigating",
+        tone: "busy",
+        open: true,
+      };
+    case "failed":
+      return {
+        key: "failed",
+        label: "Investigation failed",
+        tone: "bad",
+        open: true,
+      };
+  }
+  // A command that already ran matters more than the verdict on the diagnosis.
+  if (fix?.status === "approved")
+    return recovered(fix)
+      ? { key: "fixed", label: "Fixed", tone: "good", open: false }
+      : {
+          key: "check",
+          label: recovered(fix) === false ? "Still failing" : "Check the fix",
+          tone: recovered(fix) === false ? "bad" : "act",
+          open: true,
+        };
+  if (item.status === "diagnosed")
+    return {
+      key: "review",
+      label: item.causes.length ? "Needs your review" : "No cause found",
+      tone: "act",
+      open: true,
+    };
+  if (item.status === "rejected")
+    return {
+      key: "rejected",
+      label: "Cause rejected",
+      tone: "quiet",
+      open: false,
+    };
+  if (fix?.status === "blocked")
+    return { key: "blocked", label: "Fix blocked", tone: "quiet", open: false };
+  if (canRunFix(item))
+    return { key: "fix", label: "Fix waiting", tone: "act", open: true };
+  return { key: "reviewed", label: "Reviewed", tone: "good", open: false };
+}
+
+/** A fix may only run for a cause that a reviewer accepted as it stands. */
+export function canRunFix(item: Case): boolean {
+  const fix = item.proposed_action;
+  return Boolean(
+    item.status === "confirmed" &&
+      !item.corrected_cause &&
+      fix?.command &&
+      (fix.status === "pending" || fix.status === "dry_run_ready"),
+  );
+}
+
+/** Why the approve button is locked, or null when it may be pressed. */
+export function approvalLock(item: Case, reviewer: string): string | null {
+  const fix = item.proposed_action;
+  if (item.status === "diagnosed")
+    return "Accept the cause first. The fix is only right if the cause is.";
+  if (item.status === "rejected" || item.corrected_cause)
+    return "The cause behind this fix was overruled, so the fix can't be run. Investigate again to get a new one.";
+  if (fix?.status !== "dry_run_ready")
+    return "Run the safety check first. It changes nothing.";
+  if (item.submitted_by && item.submitted_by === reviewer)
+    return "You opened this incident, so another reviewer has to approve its fix.";
+  return null;
+}
+
+const CAUSES: Record<string, string> = {
+  latency: "Running slowly",
+  pod_crash: "Keeps crashing",
+  oom: "Out of memory",
+  bad_config: "Wrong setting",
+  cpu_saturation: "Processor overloaded",
+  downstream_cascade: "Broken by another service",
+};
+export const causeTypes = Object.entries(CAUSES);
+export const causeLabel = (type: string) =>
+  CAUSES[type] ?? sentence(type.replaceAll("_", " "));
+
+const TOOLS: Record<string, string> = {
+  get_service_graph: "Mapped how services connect",
+  get_traces: "Followed the slowest requests",
+  get_metrics: "Checked the numbers",
+  get_logs: "Read the logs",
+  get_k8s_events: "Checked cluster events",
+  get_recent_changes: "Looked for recent changes",
+};
+export function stepLabel(step: Step): string {
+  if (step.kind === "attempt") return "Went back for more evidence";
+  if (step.kind === "retry") return "Asked the AI again";
+  if (step.kind === "fallback") return "Switched to another AI model";
+  return TOOLS[step.tool] ?? sentence(step.tool.replaceAll("_", " "));
+}
+
+export function sentence(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+/** "CheckoutHighErrorRate" reads better as "Checkout high error rate". */
+export function alertTitle(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .split(/\s+/);
+  return sentence(
+    words
+      .map((word) => (/^[A-Z0-9]{2,}$/.test(word) ? word : word.toLowerCase()))
+      .join(" "),
+  );
+}
+
+/** Newest version of each step, in order. Replayed steps carry the same number. */
+export function mergeSteps(saved: Step[], live: Step[]): Step[] {
+  const steps = new Map<number, Step>();
+  for (const step of [...saved, ...live]) steps.set(step.step, step);
+  return [...steps.values()].sort((a, b) => a.step - b.step);
+}
+
+/** Every record the investigation collected, in the order it was found. */
+export function evidenceIds(item: Case): string[] {
+  const ids = [
+    ...item.tool_log.flatMap((step) => step.exhibits),
+    ...item.causes.flatMap((cause) => cause.claims.flatMap((c) => c.exhibits)),
+    ...item.timeline.flatMap((entry) => entry.exhibits),
+  ];
+  return [...new Set(ids)];
+}
+export type EvidenceKind = "metric" | "trace" | "log" | "event" | "change";
+const KINDS: Record<string, EvidenceKind> = {
+  MET: "metric",
+  TRACE: "trace",
+  LOG: "log",
+  EVT: "event",
+  CHG: "change",
+};
+export const evidenceKind = (id: string): EvidenceKind | undefined =>
+  KINDS[id.split("-")[0]];
+
+/** Service connections seen in these cases, each once. */
+export function serviceEdges(cases: Case[]): Edge[] {
+  const edges = new Map<string, Edge>();
+  for (const step of cases.flatMap((item) => item.tool_log))
+    for (const edge of step.edges ?? [])
+      if (edge.caller && edge.callee && edge.caller !== edge.callee)
+        edges.set(`${edge.caller}>${edge.callee}`, edge);
+  return [...edges.values()];
+}
+
+/** Callers on the left, what they depend on to the right. Loops do not hang it. */
+export function layoutServices(names: string[], edges: Edge[]) {
+  const depth = new Map(names.map((name) => [name, 0]));
+  for (let pass = 0; pass < names.length; pass++) {
+    let moved = false;
+    for (const { caller, callee } of edges) {
+      const next = (depth.get(caller) ?? 0) + 1;
+      if (next > (depth.get(callee) ?? 0) && next < names.length) {
+        depth.set(callee, next);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  const columns = new Map<number, string[]>();
+  for (const name of names) {
+    const column = depth.get(name)!;
+    columns.set(column, [...(columns.get(column) ?? []), name]);
+  }
+  const tallest = Math.max(1, ...[...columns.values()].map((c) => c.length));
+  return [...columns.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((column, x) => {
+      const members = columns.get(column)!;
+      return members.map((name, y) => ({
+        name,
+        x: x * 250,
+        y: (y + (tallest - members.length) / 2) * 76,
+      }));
+    });
+}
+
+export interface Filters {
+  query: string;
+  state: "all" | "open" | "mine" | "done";
+  severity: string;
+  sort: "newest" | "oldest" | "severity";
+}
+const RANK: Record<string, number> = { critical: 0, high: 1, warning: 2 };
+export function filterCases(cases: Case[], filters: Filters): Case[] {
+  const terms = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = cases.filter((item) => {
+    const state = caseState(item);
+    if (filters.state === "open" && !state.open) return false;
+    if (filters.state === "done" && state.open) return false;
+    if (filters.state === "mine" && state.tone !== "act") return false;
+    if (filters.severity !== "all" && item.severity !== filters.severity)
+      return false;
+    const text = [
+      item.id,
+      item.alert_name,
+      alertTitle(item.alert_name),
+      item.service,
+      item.summary,
+      state.label,
+      ...item.causes.flatMap((c) => [c.service, causeLabel(c.cause_type)]),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+  const time = (item: Case) => Date.parse(item.firing_time) || 0;
+  return found.sort((a, b) => {
+    if (filters.sort === "oldest") return time(a) - time(b);
+    if (filters.sort === "severity") {
+      const gap = (RANK[a.severity] ?? 9) - (RANK[b.severity] ?? 9);
+      if (gap) return gap;
+    }
+    return time(b) - time(a);
+  });
+}
+
+/**
+ * Requests that failed in one case. One bad call can fail in every service it
+ * passes through, so this is the worst-hit service, not the sum of them all.
+ */
+export function failedRequests(item: Case): number | null {
+  const counts = (item.impact?.services ?? [])
+    .map((service) => service.failed_requests)
+    .filter((count): count is number => count !== null);
+  return counts.length ? Math.max(...counts) : null;
+}
+
+/** Minutes from the alert until a check showed that the fix worked. */
+export function minutesToFix(item: Case): number | null {
+  const fix = item.proposed_action;
+  if (!fix || !recovered(fix)) return null;
+  const end = Math.max(
+    fix.recovery?.below_limit ? Date.parse(fix.recovery.checked_at) || 0 : 0,
+    fix.recovery_confirmation?.recovered
+      ? Date.parse(fix.recovery_confirmation.confirmed_at) || 0
+      : 0,
+  );
+  const minutes = (end - Date.parse(item.firing_time)) / 60_000;
+  return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
+}
+
+export function average(values: (number | null | undefined)[]): number | null {
+  const known = values.filter((value): value is number =>
+    Number.isFinite(value),
+  );
+  return known.length
+    ? known.reduce((sum, value) => sum + value, 0) / known.length
+    : null;
+}
+
+/** "26 Dec, 21:14" in UTC, like the times inside the evidence. */
+export function when(iso: string | null | undefined): string {
+  const date = new Date(iso ?? "");
+  if (Number.isNaN(date.getTime())) return iso || "—";
+  const month = date.toLocaleString("en-GB", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  return `${date.getUTCDate()} ${month}, ${date.toISOString().slice(11, 16)}`;
+}
+export function duration(minutes: number | null): string {
+  if (minutes === null) return "—";
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = minutes / 60;
+  return hours < 48 ? `${hours.toFixed(1)} h` : `${Math.round(hours / 24)} days`;
+}

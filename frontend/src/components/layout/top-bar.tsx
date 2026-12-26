@@ -3,20 +3,23 @@ import {
   ChevronRight,
   Menu,
   Search,
-  SlidersHorizontal,
   UserRound,
   Sparkles,
 } from "lucide-react";
+import type { Overlay } from "@/components/live/provider";
 import { currentSection } from "./navigation";
-export type Overlay =
-  "search" | "navigation" | "notifications" | "profile" | "assistant";
 
 export function TopBar({
   path,
   open,
+  waiting,
+  reviewer,
 }: {
   path: string;
   open: (name: Overlay) => void;
+  /** How many incidents and checks need a person. */
+  waiting: number;
+  reviewer: string | null;
 }) {
   return (
     <header className="workspace-bar">
@@ -44,34 +47,33 @@ export function TopBar({
           <kbd>⌘ / Ctrl K</kbd>
         </button>
         <button
-          className="env-control"
-          disabled
-          title="Environment selection requires a connected workspace"
-        >
-          <SlidersHorizontal size={14} /> Environment offline
-        </button>
-        <button
           className="icon-button"
-          title="Investigation assistant"
-          aria-label="Investigation assistant"
+          title="Ask Exibit"
+          aria-label="Ask Exibit"
           onClick={() => open("assistant")}
         >
           <Sparkles />
         </button>
         <button
-          className="icon-button"
-          title="Notifications"
-          aria-label="Notifications"
+          className="icon-button bell"
+          title="Waiting for you"
+          aria-label={`Waiting for you: ${waiting}`}
           onClick={() => open("notifications")}
         >
           <Bell />
+          {waiting > 0 && <span className="count">{waiting}</span>}
         </button>
         <button
           className="profile-button"
-          aria-label="Account"
+          aria-label={reviewer ? `Account: ${reviewer}` : "Sign in"}
+          title={reviewer ?? "Sign in"}
           onClick={() => open("profile")}
         >
-          <UserRound size={16} />
+          {reviewer ? (
+            <strong>{reviewer[0].toUpperCase()}</strong>
+          ) : (
+            <UserRound size={16} />
+          )}
         </button>
       </div>
     </header>

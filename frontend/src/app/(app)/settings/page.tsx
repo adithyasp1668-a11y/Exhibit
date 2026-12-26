@@ -1,9 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { LinkBadge } from "@/components/live/bits";
+import { useLive, useSignIn } from "@/components/live/provider";
 import { Heading, Panel } from "@/components/workspace/common";
+import { setReviewer } from "@/lib/live/reviewer";
 export default function SettingsPage() {
   const toggle = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
+  const { config } = useLive();
+  const { reviewer, signIn } = useSignIn();
   useEffect(() => {
     try {
       if (toggle.current)
@@ -29,7 +34,7 @@ export default function SettingsPage() {
     <>
       <Heading
         title="Settings"
-        description="Manage workspace preferences, environment access, and your account."
+        description="Your account, how this workspace looks, and what it is connected to."
       />
       <Panel title="Appearance">
         <div className="setting-row">
@@ -51,27 +56,53 @@ export default function SettingsPage() {
           {notice}
         </p>
       </Panel>
-      <div className="details-list">
-        {[
-          [
-            "Environment configuration",
-            "An authenticated environment is required to change workspace configuration.",
-          ],
-          [
-            "Notification preferences",
-            "Delivery preferences require a connected account.",
-          ],
-          [
-            "Account settings",
-            "Identity and permissions are provided by the session service.",
-          ],
-        ].map(([title, body]) => (
-          <details key={title}>
-            <summary>{title}</summary>
-            <p>{body}</p>
-          </details>
-        ))}
-      </div>
+      <Panel title="Account">
+        <div className="setting-row">
+          <div>
+            <strong>{reviewer ? reviewer.name : "Not signed in"}</strong>
+            <p>
+              {reviewer
+                ? "Your decisions are saved under this name. You are signed out when you close this tab."
+                : "Anyone can look around. Only a reviewer can accept a cause or run a fix."}
+            </p>
+          </div>
+          <button
+            className="control"
+            onClick={reviewer ? () => setReviewer(null) : signIn}
+          >
+            {reviewer ? "Sign out" : "Sign in"}
+          </button>
+        </div>
+      </Panel>
+      <Panel title="Connection" action={<LinkBadge />}>
+        <div className="case-body">
+          <dl className="facts">
+            <div>
+              <dt>Data</dt>
+              <dd>
+                {config
+                  ? config.data_source === "simulated"
+                    ? "Practice shop"
+                    : "Live cluster"
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>AI model</dt>
+              <dd>{config?.models[0] ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Reviewers</dt>
+              <dd>
+                {config ? (config.reviewers_configured ? "Set up" : "None") : "—"}
+              </dd>
+            </div>
+          </dl>
+          <p className="quiet-note">
+            These are set on the backend and can’t be changed from here.
+          </p>
+        </div>
+      </Panel>
     </>
   );
 }
