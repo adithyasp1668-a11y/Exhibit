@@ -47,8 +47,12 @@ class Desk:
     def simulate(self, case):
         return self.svc.simulate(case, ACTION, "alice").simulation
 
-    def fix(self, case):
+    def prepare(self, case):
         self.svc.dry_run(case, ACTION, "alice")
+        self.svc.record_review(case, ReviewIn(decision="accept", reason="Matches the change"), "alice")
+
+    def fix(self, case):
+        self.prepare(case)
         self.svc.approve(case, ACTION, "bob", "To see what it really does")  # some of these fail their trial run
 
     def really(self, reading):
@@ -221,7 +225,7 @@ def test_a_prediction_does_not_replace_the_dry_run_and_stays_after_approval(desk
 def test_a_prediction_from_before_an_unknown_outcome_is_dropped(desk):
     case = desk.case()
     desk.simulate(case)
-    desk.svc.dry_run(case, ACTION, "alice")
+    desk.prepare(case)
     run = desk.svc.runner.executor
 
     def lost_answer(argv, timeout):

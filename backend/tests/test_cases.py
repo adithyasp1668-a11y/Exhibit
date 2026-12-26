@@ -128,6 +128,10 @@ def diagnosed(svc: CaseService, submitted_by=None, command="kubectl rollout undo
     return inc
 
 
+def accept(svc: CaseService, inc) -> None:
+    svc.record_review(inc.id, ReviewIn(decision="accept", reason="Matches the change"), "alice")
+
+
 def test_review_requires_diagnosis_and_reason(svc):
     inc = svc.create_incident(AlertIn(alert_name="A", service="frontend"))
     with pytest.raises(Conflict):
@@ -147,7 +151,8 @@ def test_review_requires_diagnosis_and_reason(svc):
 
 def test_action_needs_dry_run_before_approval(svc):
     inc = diagnosed(svc)
-    with pytest.raises(Conflict):
+    accept(svc, inc)
+    with pytest.raises(Conflict, match="dry run"):
         svc.approve(inc.id, "ACT-1", "alice")
     assert svc.executor.calls == []
 
@@ -210,6 +215,9 @@ def test_submitter_cannot_approve_their_own_alert(svc):
     svc.dry_run(inc.id, "ACT-1", "alice")
     with pytest.raises(Forbidden):
         svc.approve(inc.id, "ACT-1", "alice")
+    accept(svc, inc)
+    with pytest.raises(Forbidden):
+        svc.approve(inc.id, "ACT-1", "alice")
     assert svc.approve(inc.id, "ACT-1", "bob").status == "approved"
 
 
@@ -217,6 +225,7 @@ def test_tampered_stored_command_is_refused(svc):
     inc = diagnosed(svc)
     inc.proposed_action = ProposedAction(id="ACT-1", description="x", command="kubectl get secrets -A", status="dry_run_ready")
     svc.store.update_incident(inc)
+    accept(svc, inc)
     with pytest.raises(Forbidden):
         svc.approve(inc.id, "ACT-1", "bob")
     assert svc.executor.calls == []
@@ -280,6 +289,8 @@ def test_api_requires_reviewer_for_decisions_and_actions(client):
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob).status_code == 409
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/dry-run", headers=alice).json()["status"] == "dry_run_ready"
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=alice).status_code == 403
+    assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob).status_code == 409  # not reviewed yet
+    assert http.post(f"/api/incidents/{inc.id}/review", json={"decision": "accept", "reason": "ok"}, headers=bob).status_code == 200
     res = http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob)
     assert res.status_code == 200 and res.json()["approved_by"] == "bob"
 
