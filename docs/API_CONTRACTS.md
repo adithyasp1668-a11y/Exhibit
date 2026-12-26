@@ -16,6 +16,7 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/ask | Send question and render answer with cited_exhibits. |
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
+| POST CASE/impact | Reviewer required. Counts the failed requests again and returns the result. See Business impact below. |
 | GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
 
@@ -30,6 +31,25 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 - To replace a service in a test or demo, pass it to `create_app()`. `demo/offline.py` is an example.
 
 `backend/tests/test_api.py` lists every public path. Add new paths there.
+
+## Business impact
+
+`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation and each successful recovery check, and a reviewer can ask for a new measurement. Money is not estimated.
+
+`impact.services` holds the alerting service and `frontend`, where customers arrive. Services call each other, so one failed click can count on both. Do not add them up.
+
+| status | Meaning |
+|---|---|
+| failing | The newest reading is still above the usual level. failing_until is null. |
+| recovered | The error rate went up and came back. |
+| no_extra_failures | The error rate stayed at its usual level, for example when requests were only slow. failed_requests is 0. |
+| no_data | Prometheus has no readings around the alert. failed_requests is null. Show it as not measured, never as zero. |
+
+- failed_requests and total_requests cover failing_from until failing_until. They are estimates from request rates read every 10 seconds.
+- The usual error rate is the median between 30 and 15 minutes before the alert. An error rate counts as failing when it is more than 2 points above the usual rate and more than double it. Above 5%, the limit in the alert rules, it always counts.
+- Failures are looked for from 15 minutes before the alert until 24 hours after it. Five minutes at the usual level separate two incidents.
+- Only requests that reached the service are counted. When a service is down, look at `frontend` for what customers got.
+- A measurement returns 409 during an investigation, and 503 when Prometheus does not answer. It also returns 409 when the metrics have since been deleted, and the saved result stays. The simulator holds one fault at a time, so injecting another one deletes them.
 
 ## Transactions
 

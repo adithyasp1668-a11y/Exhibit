@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from ..auth import require_reviewer
 from ..cases import CaseService, NotFound
 from ..orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
-from ..schemas import AskIn, AskOut, AuditEntry, Incident, IncidentStatus, ReviewIn
+from ..schemas import AskIn, AskOut, AuditEntry, Impact, Incident, IncidentStatus, ReviewIn
 from ..services.copilot import Copilot
 from ..store import CaseStore
 from .deps import get_cases, get_copilot, get_orchestrator, get_store
@@ -57,6 +57,7 @@ def start_investigation(
 ) -> Incident:
     inc = cases.start_investigation(incident_id)
     background_tasks.add_task(orchestrator.investigate, incident_id)
+    background_tasks.add_task(cases.refresh_impact, incident_id)
     return inc
 
 
@@ -111,6 +112,15 @@ def submit_review(
     cases: CaseService = Depends(get_cases),
 ) -> Incident:
     return cases.record_review(incident_id, payload, reviewer)
+
+
+@router.post("/incidents/{incident_id}/impact", response_model=Impact, responses=errors(400, 404, 409, *REVIEWER_ERRORS))
+def measure_impact(
+    incident_id: str, reviewer: str = Depends(require_reviewer), cases: CaseService = Depends(get_cases)
+) -> Impact:
+    """Counts the failed requests again and saves the result as `impact` on the incident. Exhibit also does this itself
+    after each investigation and recovery check."""
+    return cases.measure_impact(incident_id, reviewer)
 
 
 @router.post("/incidents/{incident_id}/ask", response_model=AskOut, responses=errors(404, 500, 503))

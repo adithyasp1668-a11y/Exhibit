@@ -231,6 +231,8 @@ exhibit/
 │   │   ├── tools/                # prometheus.py, jaeger.py, logs.py, k8s.py, changes.py
 │   │   ├── proof_linker.py       # validates citations, labels hypotheses
 │   │   ├── action_gate.py        # dry run, approval, block, audit
+│   │   ├── recovery.py           # fresh readings after an approved action
+│   │   ├── impact.py             # failed requests during an incident
 │   │   ├── schemas.py            # Pydantic models + Gemini response schema
 │   │   ├── store.py              # reads and writes case files, evidence, audit and transactions
 │   │   └── db.py                 # SQLite tables and connections (SQLAlchemy)
@@ -494,6 +496,7 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account) |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
+| `POST` | `/api/incidents/{id}/impact` | Count the failed requests again. The result is `impact` in the case file |
 | `GET` | `/api/incidents/{id}/transactions` | Every dry run, approved command and recovery check on this incident, with its outcome |
 | `GET` | `/api/transactions`, `/api/transactions/{transaction_id}` | The same for all incidents, newest first. Optional `status`, `kind`, `limit`, `offset` |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |

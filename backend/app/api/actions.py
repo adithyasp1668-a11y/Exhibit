@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from ..auth import require_reviewer
 from ..cases import CaseService
@@ -43,7 +43,13 @@ def block_incident_action(
 
 @router.post("/recovery", response_model=ProposedAction)
 def check_recovery(
-    incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer), cases: CaseService = Depends(get_cases)
+    incident_id: str,
+    action_id: str,
+    background_tasks: BackgroundTasks,
+    reviewer: str = Depends(require_reviewer),
+    cases: CaseService = Depends(get_cases),
 ) -> ProposedAction:
     """Records fresh simulator readings after an approved action. It does not clear the alert."""
-    return cases.check_recovery(incident_id, action_id, reviewer)
+    checked = cases.check_recovery(incident_id, action_id, reviewer)
+    background_tasks.add_task(cases.refresh_impact, incident_id)
+    return checked

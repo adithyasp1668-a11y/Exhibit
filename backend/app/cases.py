@@ -17,12 +17,14 @@ incident at a time.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
+from . import impact
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -30,6 +32,7 @@ from .schemas import (
     AlertIn,
     AlertmanagerAlert,
     GeminiActionOut,
+    Impact,
     Incident,
     ProposedAction,
     ReviewEntry,
@@ -37,10 +40,12 @@ from .schemas import (
     TimelineEntry,
     Transaction,
     TransactionKind,
-    TransactionStatus,
     is_valid_service_name,
 )
 from .store import CaseStore, Unit
+from .tools.prometheus import MetricsUnavailable
+
+log = logging.getLogger("exhibit")
 
 T = TypeVar("T")
 
@@ -65,6 +70,12 @@ class Forbidden(CaseError):
 
 class Invalid(CaseError):
     status_code = 422
+
+
+class Unavailable(CaseError):
+    """Something this step needs did not answer."""
+
+    status_code = 503
 
 
 REVIEWABLE = ("diagnosed", "confirmed", "rejected")
@@ -215,6 +226,47 @@ class CaseService:
             unit.save_incident(inc)
             unit.audit(incident_id, "investigation_started", {})
         return inc
+
+    # -- business impact ----------------------------------------------------
+
+    def measure_impact(self, incident_id: str, actor: Optional[str] = None) -> Impact:
+        """Count the requests that failed so far and save the result on the case. Without an actor, Exhibit did it itself."""
+        inc = self.get(incident_id)
+        self._refuse_if_investigating(inc)
+        try:
+            found = impact.measure(inc, datetime.fromisoformat(self.now()))
+        except MetricsUnavailable as exc:
+            raise Unavailable(f"The failed requests cannot be counted: {exc}") from exc
+        except ValueError as exc:
+            raise CaseError(f"The failed requests cannot be counted: {exc}") from exc
+
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            self._refuse_if_investigating(inc)
+            self._refuse_if_forgotten(inc.impact, found)
+            inc.impact = found
+            unit.save_incident(inc)
+            unit.audit(incident_id, "impact_measured", {**({"actor": actor} if actor else {}), **found.model_dump()})
+        return found
+
+    def refresh_impact(self, incident_id: str) -> None:
+        """Measure again in the background. A failure here must not affect the step before it."""
+        try:
+            self.measure_impact(incident_id)
+        except CaseError as exc:
+            log.warning("Impact of %s not measured: %s", incident_id, exc)
+
+    def _refuse_if_investigating(self, inc: Incident) -> None:
+        if inc.status == "investigating":  # the investigation saves the whole case when it ends
+            raise Conflict("Wait for the investigation to finish")
+
+    def _refuse_if_forgotten(self, saved: Optional[Impact], found: Impact) -> None:
+        """Failed requests cannot un-fail, so a lower count means the metrics have been deleted or reset."""
+        counts = {s.service: s.failed_requests or 0 for s in found.services}
+        for s in saved.services if saved else []:
+            # The newest readings can still settle by a few requests.
+            if counts.get(s.service, 0) < 0.9 * (s.failed_requests or 0):
+                raise Conflict("The metrics no longer cover this whole incident, so the saved measurement was kept")
 
     # -- human review -----------------------------------------------------
 

@@ -188,6 +188,26 @@ class AskOut(BaseModel):
     cited_exhibits: List[str] = Field(default_factory=list)
 
 
+class ServiceImpact(BaseModel):
+    """Requests that one service answered with an error during an incident. A missing number was not measured; it is not zero."""
+
+    service: str
+    # failing: the newest reading is still above the usual level. no_extra_failures: it never rose above it, so none are counted.
+    status: Literal["failing", "recovered", "no_extra_failures", "no_data"]
+    failed_requests: Optional[int] = None
+    total_requests: Optional[int] = None  # all requests from failing_from until failing_until
+    error_rate_pct: Optional[float] = None
+    peak_error_rate_pct: Optional[float] = None
+    usual_error_rate_pct: Optional[float] = None
+    failing_from: Optional[str] = None
+    failing_until: Optional[str] = None
+
+
+class Impact(BaseModel):
+    measured_at: str
+    services: List[ServiceImpact]
+
+
 IncidentStatus = Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"]
 
 
@@ -218,6 +238,7 @@ class Incident(BaseModel):
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
+    impact: Optional[Impact] = None
     error: Optional[str] = None
 
 
