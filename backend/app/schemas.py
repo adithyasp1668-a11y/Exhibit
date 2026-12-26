@@ -73,7 +73,31 @@ class RecoveryCheck(BaseModel):
     below_limit: bool
 
 
+class SimulatedReading(BaseModel):
+    """One metric at the end of a trial run, with and without the command."""
+
+    service: str
+    metric: Literal["error_rate", "p95_latency", "restarts"]
+    unit: str
+    limit: float  # healthy means below this
+    without_command: float
+    with_command: float
+
+
+class ActionSimulation(BaseModel):
+    """What the command did on a copy of the simulated cluster. A prediction by the simulator, not a measurement."""
+
+    verdict: Literal["recovers", "does_not_recover", "not_needed", "makes_worse"]
+    summary: str
+    simulated_at: str
+    simulated_by: str
+    duration_s: int
+    recovers_after_s: Optional[int] = None  # set when the verdict is recovers, except for restart alerts
+    readings: List[SimulatedReading]  # the alert's own metric first
+
+
 class ProposedAction(BaseModel):
+    simulation: Optional[ActionSimulation] = None  # the newest trial run
     recovery: Optional[RecoveryCheck] = None
     id: str
     description: str
@@ -249,7 +273,7 @@ class AuditEntry(BaseModel):
     timestamp: str
 
 
-TransactionKind = Literal["dry_run", "execute", "recovery_check"]
+TransactionKind = Literal["simulation", "dry_run", "execute", "recovery_check"]
 # interrupted: Exhibit cannot tell whether the step took effect.
 TransactionStatus = Literal["running", "succeeded", "failed", "interrupted"]
 

@@ -16,6 +16,7 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/ask | Send question and render answer with cited_exhibits. |
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview. Blocking requires reason. Refresh the case and audit after changes. |
+| POST CASE/actions/{action_id}/simulate | Reviewer required. Tries the command on a copy of the simulated cluster and returns the action with `simulation` filled in. See Trial runs below. |
 | POST CASE/impact | Reviewer required. Counts the failed requests again and returns the result. See Business impact below. |
 | GET CASE/transactions, /api/transactions, /api/transactions/{transaction_id} | Steps Exhibit took. See Transactions below. The full list accepts status, kind, limit (default 50, at most 200) and offset, and sets X-Total-Count. |
 | GET /api/transactions/incomplete | Steps that need attention, newest first. Accepts incident_id. See Incomplete transactions below. |
@@ -52,13 +53,32 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 - Only requests that reached the service are counted. When a service is down, look at `frontend` for what customers got.
 - A measurement returns 409 during an investigation, and 503 when Prometheus does not answer. It also returns 409 when the metrics have since been deleted, and the saved result stays. The simulator holds one fault at a time, so injecting another one deletes them.
 
+## Trial runs
+
+A trial run predicts what a proposed command would do, before anyone approves it. The simulator copies the cluster, runs the command on the copy, and moves the copy five minutes ahead. A second copy runs ahead without the command. The cluster itself does not change. The newest result is `simulation` on the action.
+
+| verdict | Meaning |
+|---|---|
+| recovers | With the command, every reading ends below its limit. |
+| does_not_recover | At least one reading is still at or over its limit. |
+| not_needed | Every reading is below its limit without the command too. |
+| makes_worse | The command pushes a reading over its limit, or raises an error rate by more than 2 points. |
+
+- Show `summary`. It gives the verdict with its numbers in one or two sentences.
+- `readings` holds the metric of the alert first, then the error rate of the alerting service and of `frontend`. Each has `limit`, `without_command` and `with_command`: the worst value in the last minute, or for restarts how many were added in five minutes. The limit comes from the alert. For the other error rates it is 5%, as in the alert rules.
+- `recovers_after_s` says how long the fix took. It is null for restart alerts and for other verdicts.
+- A trial run is optional. It does not replace the dry run, and approval does not check the verdict. Show the verdict next to the Approve button.
+- The result stays after approval, so it can be compared with the recovery check. Small differences are normal, because the two read different moments. It is removed when the outcome of a command is unknown. A new trial run then shows what running the command again would do.
+- It returns 409 on a real cluster, for alerts other than error rate, p95 latency or restarts in 5m, for `scale` (the simulator does not model replicas), and once the action has run or is blocked. It returns 400 when the command fails on the copy and 503 when the simulator does not answer.
+- The prediction is only as good as the simulator. It says nothing about a real cluster.
+
 ## Transactions
 
 A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review or a block, are only in the audit trail.
 
 | Field | Values |
 |---|---|
-| kind | dry_run, execute (an approved command) or recovery_check |
+| kind | simulation (a trial run), dry_run, execute (an approved command) or recovery_check |
 | status | running, succeeded, failed or interrupted |
 | detail | What the step returned, or why it did not succeed |
 
@@ -79,7 +99,7 @@ Audit entries for these steps carry the matching transaction_id. Databases from 
 | outcome_unknown | An approved command was cut off and may have run. | A later approved command, or blocking the action. |
 | recovery_not_confirmed | The command ran, but the latest recovery check is missing or still above the limit. | A recovery check below the limit. |
 
-An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
+An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted trial runs, dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
 
 ## Verified locally
 

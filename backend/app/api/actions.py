@@ -15,6 +15,14 @@ router = APIRouter(
 )
 
 
+@router.post("/simulate", response_model=ProposedAction, responses=errors(400, 403))
+def simulate_incident_action(
+    incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer), cases: CaseService = Depends(get_cases)
+) -> ProposedAction:
+    """Tries the command on a copy of the simulated cluster. The result is `simulation` in the action; nothing is changed."""
+    return cases.simulate(incident_id, action_id, reviewer)
+
+
 @router.post("/dry-run", response_model=ProposedAction, responses=errors(400, 403))
 def dry_run_incident_action(
     incident_id: str, action_id: str, reviewer: str = Depends(require_reviewer), cases: CaseService = Depends(get_cases)

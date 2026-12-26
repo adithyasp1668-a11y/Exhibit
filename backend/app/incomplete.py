@@ -1,7 +1,7 @@
 """Finds steps that Exhibit started but nobody can call finished.
 
-A step still within its time limit is left out: it is only running. So are interrupted dry runs and
-recovery checks, because they change nothing and can simply be run again.
+A step still within its time limit is left out: it is only running. So are interrupted trial runs, dry
+runs and recovery checks, because they change nothing and can simply be run again.
 """
 
 from __future__ import annotations

@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from . import telemetry
+from . import telemetry, trial
 from .model import SERVICES, Cluster, iso
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -145,6 +145,12 @@ class Kubectl(BaseModel):
     argv: List[str] = Field(..., min_length=2, max_length=20)
 
 
+class Trial(Kubectl):
+    queries: List[str] = Field(..., min_length=1, max_length=10)  # PromQL, as for /api/v1/query_range
+    seconds: int = Field(300, ge=60, le=3600)
+    step: int = Field(10, ge=5, le=60)
+
+
 def observed(service: str, metric: str, at: float) -> str:
     if "restart" in metric:
         return f"{len(cluster.deaths(service, at))} restarts"
@@ -226,8 +232,16 @@ def outage(body: Outage) -> Dict[str, Any]:
 
 @app.post("/sim/kubectl")
 def kubectl(body: Kubectl) -> Dict[str, Any]:
-    code, output = cluster.kubectl(body.argv)
+    with lab_lock:
+        code, output = cluster.kubectl(body.argv)
     return {"exit_code": code, "output": output}
+
+
+@app.post("/sim/trial")
+def try_kubectl(body: Trial) -> Dict[str, Any]:
+    """Run a command on a copy of the cluster and read the metrics that would follow."""
+    with lab_lock:  # nothing may change the cluster between the two copies
+        return trial.run(cluster, body.argv, body.queries, body.seconds, body.step)
 
 
 @app.get("/health")

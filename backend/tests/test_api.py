@@ -33,6 +33,7 @@ CONTRACT = {
     "POST /api/incidents/{incident_id}/review",
     "POST /api/incidents/{incident_id}/impact",
     "POST /api/incidents/{incident_id}/ask",
+    "POST /api/incidents/{incident_id}/actions/{action_id}/simulate",
     "POST /api/incidents/{incident_id}/actions/{action_id}/dry-run",
     "POST /api/incidents/{incident_id}/actions/{action_id}/approve",
     "POST /api/incidents/{incident_id}/actions/{action_id}/block",

@@ -7,12 +7,13 @@ directly and every endpoint gets them the same way:
   diagnosed / confirmed / rejected --review--> confirmed (accept, correct) | rejected
   action: pending --dry run--> dry_run_ready --approve--> approved
           pending | dry_run_ready --block--> blocked
-          no dry run or approval while its diagnosis stands rejected or corrected
+          pending | dry_run_ready --trial run--> unchanged, with a prediction
+          no trial run, dry run or approval while its diagnosis stands rejected or corrected
           back to pending if the outcome of an approved command is unknown
 
-Dry runs, approved commands and recovery checks are transactions: recorded as
-running before they start and closed with their outcome. Only one can run on an
-incident at a time.
+Trial runs, dry runs, approved commands and recovery checks are transactions:
+recorded as running before they start and closed with their outcome. Only one
+can run on an incident at a time.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
-from . import impact, incomplete
+from . import impact, incomplete, simulation
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -323,7 +324,12 @@ class CaseService:
 
     def _refuse_if_running(self, unit: Unit, incident_id: str) -> None:
         for tx in unit.running_transactions(incident_id):
-            step = {"dry_run": "A dry run", "execute": "The approved command", "recovery_check": "A recovery check"}[tx.kind]
+            step = {
+                "simulation": "A trial run",
+                "dry_run": "A dry run",
+                "execute": "The approved command",
+                "recovery_check": "A recovery check",
+            }[tx.kind]
             raise Conflict(f"{step} started by {tx.actor} is still running. Wait for it to finish")
 
     def _refuse_if_overruled(self, inc: Incident) -> None:
@@ -374,7 +380,8 @@ class CaseService:
         if tx.kind != "execute" or not action or action.id != tx.action_id:
             return
         # The command may have run, and running `rollout undo` twice restores the bad revision. Start the gate over.
-        inc.proposed_action = action.model_copy(update={"status": "pending"})
+        # An earlier prediction started from a cluster on which the command had not run.
+        inc.proposed_action = action.model_copy(update={"status": "pending", "simulation": None})
         note = f"Outcome unknown: {reason}. Check the cluster before running this again"
         self._log(inc, "failed", tx.actor, note)
         inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action approved by {tx.actor} may have run. {note}"))
@@ -397,6 +404,45 @@ class CaseService:
                     self._interrupt(unit, tx, "The result of this step was never saved")
 
     # -- steps ----------------------------------------------------------------
+
+    def simulate(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+        """Run the command on a copy of the simulated cluster and save what it did there. Approval does not depend on it."""
+        self._close_stuck(incident_id)
+        base = simulator_url()
+        with self.store.unit() as unit:
+            inc, action = self._action(unit, incident_id, action_id)
+            if action.status not in ("pending", "dry_run_ready"):
+                raise Conflict(f"Action is {action.status}; only a pending action can be simulated")
+            if not base or inc.data_source != "simulated":
+                raise Conflict("A trial run needs the cluster simulator. A real cluster cannot be copied")
+            self._refuse_if_overruled(inc)
+            cmd = self._command(action)
+            reason = simulation.why_not(inc, cmd)
+            if reason:
+                raise Conflict(reason)
+            tx = self._open(unit, inc, action, "simulation", actor)
+
+        now = datetime.fromisoformat(self.now())
+        found, failure = self._attempt(tx, lambda: simulation.predict(base, inc, cmd, actor, now), simulation.TrialFailed)
+
+        with self.store.unit() as unit:
+            if failure:
+                unit.finish_transaction(tx.id, "failed", str(failure))
+            else:
+                inc, action = self._action(unit, incident_id, action_id)
+                inc.proposed_action = action.model_copy(update={"simulation": found})
+                unit.save_incident(inc)
+                unit.audit(
+                    incident_id,
+                    "action_simulated",
+                    {"action_id": action.id, "actor": actor, "transaction_id": tx.id, "simulation": found.model_dump()},
+                )
+                unit.finish_transaction(tx.id, "succeeded", found.summary)
+        if isinstance(failure, simulation.SimulatorDown):
+            raise Unavailable(str(failure)) from failure
+        if failure:
+            raise CaseError(f"Trial run failed:\n{failure}") from failure
+        return inc.proposed_action
 
     def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
         self._close_stuck(incident_id)

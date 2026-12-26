@@ -79,7 +79,7 @@ One alert in  ──►  Exhibit collects only the telemetry it needs
 - **Selective data collection:** Gemini requests telemetry through tools (metrics, traces, logs, events, recent changes) for a specific service and time window, instead of receiving raw dumps.
 - **Retry when proof is missing:** if confidence is low or evidence is missing, Exhibit fetches more data, up to N attempts. Each attempt is logged.
 - **Human review:** accept / correct / reject the diagnosis, with a reason. Every decision goes in an audit log.
-- **Guarded actions:** a proposed remediation (e.g. `kubectl rollout undo`) is shown as a server-side dry run first, then **Approve** or **Block**. The default access is read-only.
+- **Guarded actions:** a proposed remediation (e.g. `kubectl rollout undo`) is shown as a server-side dry run first, then **Approve** or **Block**. On the simulator, a trial run on a copy of the cluster predicts whether the command helps. The default access is read-only.
 - **Case file:** each incident produces a case file with the alert, ranked causes, exhibits, investigation history, timeline, reviewer decisions, and time / token / cost metrics.
 - **Built-in evaluation:** one script reruns every fault scenario and compares Exhibit with the baseline.
  
@@ -231,6 +231,7 @@ exhibit/
 │   │   ├── tools/                # prometheus.py, jaeger.py, logs.py, k8s.py, changes.py
 │   │   ├── proof_linker.py       # validates citations, labels hypotheses
 │   │   ├── action_gate.py        # dry run, approval, block, audit
+│   │   ├── simulation.py         # tries a command on a copy of the simulated cluster
 │   │   ├── recovery.py           # fresh readings after an approved action
 │   │   ├── impact.py             # failed requests during an incident
 │   │   ├── incomplete.py         # steps that were started but never finished
@@ -493,12 +494,13 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | `GET` | `/api/incidents/{id}/stream` | Server-sent events: tool calls and progress, live |
 | `GET` | `/api/exhibits/{exhibit_id}` | Exhibit content (log lines, metric series, trace, event) |
 | `POST` | `/api/incidents/{id}/review` | `{decision: accept \| correct \| reject, reason, corrected_cause?}` |
+| `POST` | `/api/incidents/{id}/actions/{action_id}/simulate` | Predict the effect of a proposed action on a copy of the simulated cluster |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/dry-run` | Server-side dry run of a proposed action |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account) |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
 | `POST` | `/api/incidents/{id}/impact` | Count the failed requests again. The result is `impact` in the case file |
-| `GET` | `/api/incidents/{id}/transactions` | Every dry run, approved command and recovery check on this incident, with its outcome |
+| `GET` | `/api/incidents/{id}/transactions` | Every trial run, dry run, approved command and recovery check on this incident, with its outcome |
 | `GET` | `/api/transactions`, `/api/transactions/{transaction_id}` | The same for all incidents, newest first. Optional `status`, `kind`, `limit`, `offset` |
 | `GET` | `/api/transactions/incomplete` | Stuck steps, commands with an unknown outcome and fixes nobody confirmed. Optional `incident_id` |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
