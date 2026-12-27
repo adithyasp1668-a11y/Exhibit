@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Service
+metadata: {name: jaeger, namespace: observability}
+spec:
+  selector: {app: jaeger}
+  ports:
+    - {name: query, port: 16686}
+    - {name: otlp-grpc, port: 4317}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: jaeger, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: jaeger}
+  template:
+    metadata:
+      labels: {app: jaeger}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: jaeger
+          # The backend uses the HTTP query API removed in Jaeger 2.21.
+          image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+          args: ["--config=/etc/exibit/jaeger.yaml"]
+          env:
+            - {name: GOMEMLIMIT, value: 380MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          readinessProbe:
+            httpGet: {port: 16686, path: /api/services}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/exibit, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: lab-jaeger}

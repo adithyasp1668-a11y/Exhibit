@@ -43,7 +43,7 @@ function explain(detail: unknown, status: number): string {
   return status >= 500 ? OFFLINE : `The request failed (${status}).`;
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init: RequestInit = {},
   timeout = 15_000,

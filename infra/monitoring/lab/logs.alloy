@@ -1,0 +1,129 @@
+logging {
+  level = "warn"
+}
+
+discovery.kubernetes "boutique" {
+  role = "pod"
+  namespaces {
+    names = ["boutique"]
+  }
+  selectors {
+    role  = "pod"
+    label = "app in (frontend,checkoutservice,paymentservice,shippingservice)"
+  }
+}
+
+discovery.relabel "checkout" {
+  targets = discovery.kubernetes.boutique.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["app"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    target_label = "namespace"
+    replacement  = "boutique"
+  }
+  rule {
+    target_label = "environment_id"
+    replacement  = "exibit-lab"
+  }
+}
+
+loki.source.kubernetes "checkout" {
+  targets    = discovery.relabel.checkout.output
+  forward_to = [loki.process.safe.receiver]
+}
+
+loki.process "safe" {
+  forward_to = [loki.write.local.receiver]
+
+  // Reconstruct each event from a closed vocabulary. Never use the
+  // original log text as a fallback for an unrecognized entry.
+  stage.json {
+    drop_malformed = true
+    expressions = {
+      msg = "message",
+      level = "severity",
+      request = `"http.req.id"`,
+      route = `"http.req.path"`,
+      status = `"http.resp.status"`,
+      elapsed = `"http.resp.took_ms"`,
+      trace = "trace_id",
+      transaction = "transaction_id",
+    }
+  }
+  stage.template {
+    source = "safe"
+    template = `{{- $msg := .msg | default "" | toString -}}
+{{- $status := .status | default "" | toString -}}
+{{- $level := .level | default "" | toString | lower -}}
+{{- $op := "" -}}
+{{- $result := "observed" -}}
+{{- if eq $msg "request complete" -}}
+  {{- $op = "HTTP" -}}
+  {{- if eq .route "/cart/checkout" -}}{{- $op = "CheckoutHTTP" -}}{{- end -}}
+  {{- $result = "completed" -}}
+{{- else if hasPrefix "[PlaceOrder] " $msg -}}
+  {{- $op = "PlaceOrder" -}}{{- $result = "started" -}}
+{{- else if hasPrefix "payment went through (transaction_id:" $msg -}}
+  {{- $op = "PaymentReceipt" -}}{{- $result = "acknowledged" -}}
+{{- else if hasPrefix "Transaction processed:" $msg -}}
+  {{- $op = "Charge" -}}{{- $result = "processed" -}}
+{{- else if hasPrefix "PaymentService#Charge invoked" $msg -}}
+  {{- $op = "Charge" -}}{{- $result = "invoked" -}}
+{{- else if or (hasPrefix "[ShipOrder] " $msg) (hasPrefix "[GetQuote] " $msg) -}}
+  {{- $op = "ShipOrder" -}}
+  {{- if hasPrefix "[GetQuote] " $msg -}}{{- $op = "GetQuote" -}}{{- end -}}
+  {{- if hasSuffix "received request" $msg -}}{{- $result = "received" -}}{{- end -}}
+  {{- if hasSuffix "completed request" $msg -}}{{- $result = "completed" -}}{{- end -}}
+{{- end -}}
+{{- $severity := "info" -}}
+{{- if or (regexMatch "^(error|fatal|panic)$" $level) (regexMatch "^5[0-9]{2}$" $status) -}}
+  {{- $severity = "error" -}}
+{{- else if or (regexMatch "^(warn|warning)$" $level) (regexMatch "^4[0-9]{2}$" $status) -}}
+  {{- $severity = "warn" -}}
+{{- end -}}
+{{- if and (eq $op "") (ne $severity "info") -}}{{- $op = "Application" -}}{{- end -}}
+{{- if eq $op "" -}}SKIP{{- else -}}
+operation={{$op}} outcome={{$result}} severity={{$severity}}
+{{- if regexMatch "^[1-5][0-9]{2}$" $status }} http_status={{$status}}{{end -}}
+{{- with .elapsed }}{{if regexMatch "^[0-9]{1,7}$" (toString .) }} duration_ms={{.}}{{end}}{{end -}}
+{{- $uuid := "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$" -}}
+{{- with .request }}{{if regexMatch $uuid (toString .) }} request_id={{.}}{{end}}{{end -}}
+{{- with .trace }}{{if regexMatch "^[a-f0-9]{32}$" (toString .) }} trace_id={{.}}{{end}}{{end -}}
+{{- with .transaction }}{{if regexMatch $uuid (toString .) }} transaction_id={{.}}{{end}}{{end -}}
+{{- end -}}`
+  }
+  stage.output {
+    source = "safe"
+  }
+  // Reject raw JSON, skipped events and template failures before export.
+  stage.match {
+    selector = `{namespace="boutique"} !~ "^operation=[A-Za-z]+ outcome=[a-z]+ severity=(info|warn|error)( [a-z_]+=[a-f0-9-]+)*$"`
+    action = "drop"
+    drop_counter_reason = "unrecognized_boutique_event"
+  }
+  stage.regex {
+    expression = `severity=(?P<severity>info|warn|error)`
+  }
+  stage.labels {
+    values = { severity = "" }
+  }
+  stage.label_keep {
+    values = ["namespace", "app", "service", "environment_id", "pod", "severity"]
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -11,6 +11,7 @@ import {
 } from "@/components/live/bits";
 import { FixPanel, SettleForm } from "@/components/live/fix-panel";
 import { Lab } from "@/components/live/lab";
+import { Purchases } from "@/components/live/purchases";
 import { useLive, useLoad, useSignIn } from "@/components/live/provider";
 import { alertTitle, caseState, when, type Tone } from "@/lib/live/cases";
 import { api } from "@/lib/live/client";
@@ -30,7 +31,7 @@ const RESULT: Record<RunStep["status"], [Tone, string]> = {
   failed: ["bad", "Failed"],
   interrupted: ["act", "Result not known"],
 };
-const TABS = ["Fixes", "Needs a check", "Every step", "Practice"] as const;
+const TABS = ["Customer orders", "Fixes", "Needs a check", "Every step", "Practice"] as const;
 type Tab = (typeof TABS)[number];
 
 function Fixes() {
@@ -197,6 +198,7 @@ export function Recovery({ initial = "Fixes" }: { initial?: Tab }) {
             </button>
           ))}
         </div>
+        {tab === "Customer orders" && <Purchases />}
         {tab === "Fixes" && <Fixes />}
         {tab === "Needs a check" &&
           (openSteps.length ? (

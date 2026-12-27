@@ -52,7 +52,7 @@ def create_app(
         allow_origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"), "http://127.0.0.1:3000"],
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
         expose_headers=["X-Total-Count"],
     )
     app.add_exception_handler(CaseError, case_error)
@@ -68,6 +68,8 @@ def create_app(
     app.state.copilot = copilot or Copilot(store)
 
     app.include_router(api_router)
+    from .purchases import router as purchases
+    app.include_router(purchases)
     if simulator_url():
         app.include_router(lab_router(cases))
     return app

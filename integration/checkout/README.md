@@ -1,0 +1,76 @@
+# Single-machine EXIBIT integration
+
+Run from the Exhibit repository root. Keep this developer setup on loopback. It combines the team’s existing incident, action and SSE endpoints with a customer checkout ledger. The two histories have separate identities and approval flows.
+
+## What to show
+
+1. Open [Customer orders](http://127.0.0.1:3000/transactions) and sign in using the operator token. The operator can see all synthetic orders. The amount outstanding is the sum of confirmed payment receipts without confirmed fulfillment or independently verified recovery. It is exposure, not a realized loss.
+2. Select a rejected order and open its linked incident. A committed rejection creates a single incident using a deterministic ID derived from the transaction. Alertmanager signals are retained separately. A coincident alert does not establish an order link.
+3. Compare the recorded events, trace IDs, payment and shipment counts. Open [Services](http://127.0.0.1:3000/services) for recent Jaeger parent-child connections and Prometheus measurements. The service map refreshes every 30 seconds and identifies when it is limited to saved cases.
+4. Use **Investigate with Fault DNA** on the order for Member 3's journal and telemetry analysis. The general incident investigation button still uses the team's original orchestrator. They have separate result models. The AI cannot execute a shipping plan. If the model is unconfigured or evidence is missing, read the status and evidence directly. Never present an unavailable result as a diagnosis.
+5. Inspect shipping health and the still-open purchase independently. Preview checks the original payment, explicit rejection, retained fixture, deployment revision, two availability samples, recent successful ShipOrder traffic and cleared alerts. It can expire or be refused.
+6. Stop at preview unless the operator has explicitly authorized this particular order. Only with separate approval, review the exact order, enter a reason and approve. Execute the approved action once. Wait for the three new journal events and verify. A missing response requires reconciliation by action ID. Do not click retry for an unknown shipment. Service repair and order resolution are separate.
+
+## Private local state
+
+The local profile uses a sibling directory `../.work/local-integration/` outside the team repository. Keep the entire directory private. It contains the local SQLite database, credentials, approval signing key and evidence. This machine uses Windows 11, Docker Desktop with Ubuntu-24.04 integration, Python 3.12 and Node 24. The existing virtual environment is `../.work/team312`. Keep the environment on this host. On a fresh checkout prepare it in PowerShell with Python 3.12 and npm available.
+
+```powershell
+py -3.12 -m venv ../.work/team312
+& ../.work/team312/Scripts/python.exe -m pip install -r backend/requirements.txt -r member3/intelligence/requirements.txt
+npm.cmd --prefix frontend ci --ignore-scripts --no-audit --no-fund
+npm.cmd --prefix frontend run build
+```
+
+Use [the infrastructure runbook](../../infra/monitoring/lab/README.md) to prepare a new host. For an existing lab start Docker Desktop, inspect `bash infra/monitoring/lab/lab.sh status` in WSL and start the named node only if stopped. The checkout and shipping deployments must match the recovery build. On an approved first installation only, build the adapter in WSL with `bash faults/guard/recovery/build.sh ../.work/boutique --test`, run `& ../.work/team312/Scripts/python.exe integration/checkout/provision.py --approved-local-install` from PowerShell, then run `bash faults/guard/recovery/observer.sh --install` and `bash faults/guard/recovery/install.sh --install` in WSL. Provisioning creates separate observer, reader and execution identities. Only the verification key is sent to the adapter. It never replaces an existing Secret.
+
+## Restart the local demo
+
+Skip processes already running. Open separate terminals in the repo root. In WSL run the following long-running forwards, one per terminal. Add `$HOME/.local/bin` to PATH for kubectl. Never publish these ports to a shared network.
+
+```bash
+bash infra/monitoring/lab/forward.sh
+kubectl --context kind-exibit-lab -n boutique port-forward --address=127.0.0.1 deployment/exibit-observer 8766:8766
+kubectl --context kind-exibit-lab -n boutique port-forward --address=127.0.0.1 deployment/exibit-recovery 8765:8765
+```
+
+In PowerShell, start each long-running command separately. Wait for API readiness before starting watch.
+
+```powershell
+& ../.work/team312/Scripts/python.exe -B integration/checkout/local.py api
+npm.cmd --prefix frontend run start -- --hostname 127.0.0.1
+& ../.work/team312/Scripts/python.exe -B integration/checkout/local.py watch
+```
+
+The watch process reads the lab journal in SQLite read-only mode via WSL kubectl, posts events through the authenticated backend intake and mirrors the last 100 Alertmanager receipts every ten seconds. It uses the trusted operator host, not the browser or the model. Use `sync` instead of `watch` for one pass. It leaves the cluster sender's independent acknowledgement table unchanged. A later shared HTTPS deployment will receive its own backlog and must deduplicate by event ID. See [sender handoff](../../faults/guard/HANDOFF.md).
+
+In another PowerShell terminal, check the dashboard connections and copy only the reviewer token for your local sign-in dialog. Clear the clipboard after pasting. Do not send the token in chat.
+
+```powershell
+& ../.work/team312/Scripts/python.exe -B integration/checkout/local.py check
+(Get-Content ../.work/local-integration/access.json -Raw | ConvertFrom-Json).operator | Set-Clipboard
+```
+
+Use Ctrl+C in the launch terminals to stop the local app and forwards. Keep the Docker node and its persistent storage intact.
+
+## Gemini and testing
+
+Put the provider settings in the private `../.work/local-integration/.env` and restart the API. Use an enabled Gemini model and real project quota limits. Set GEMINI_API_KEY, GEMINI_MODEL, GEMINI_RPM and GEMINI_DAILY. The launcher maps the API key to GOOGLE_API_KEY for ADK. The Member 3 quota ledger controls that package only. The original incident orchestrator has its own calls. No provider call is needed for the isolated tests. Never commit credentials or blind test answers.
+
+```powershell
+$py=(Resolve-Path ../.work/team312/Scripts/python.exe).Path
+Push-Location backend
+& $py -m pytest tests -q
+Pop-Location
+Push-Location member3
+& $py -m pytest intelligence/tests -q
+Pop-Location
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend run typecheck
+wsl.exe -d Ubuntu-24.04 -- bash integration/checkout/check.sh
+```
+
+The last check uses the prebuilt recovery test image with an ephemeral journal, temporary test signing identity, fixture payment receipts, substituted cluster readiness and the real shipping binary on container loopback. Both FastAPI apps run through test clients. It covers rejected pre-approval execution, wrong revision, signed approval, double submission, delayed events, verification and a conflicting replay. It cannot modify the running lab.
+
+The local browser proxy only exposes the new order and service routes. `POST /api/v1/transactions/events` is server-only. Legacy `/api` routes keep their existing paths. Inspect the local [OpenAPI schema](http://127.0.0.1:8000/openapi.json) for the exact contract. For another computer use a protected tunnel, independent credentials and an approved network configuration. Do not copy the private state directory.

@@ -1,0 +1,35 @@
+# promtool test rules inside the running Prometheus container.
+rule_files: [/etc/lab/rules.yml]
+evaluation_interval: 10s
+tests:
+  - name: single error creates the first error series then expires
+    interval: 10s
+    input_series:
+      - series: 'exibit_requests_total{namespace="boutique",service="checkoutservice",span_kind="SPAN_KIND_CLIENT",operation="hipstershop.ShippingService/ShipOrder",outcome="ERROR"}'
+        values: '_ _ 1+0x10'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: CheckoutShippingFailure
+        exp_alerts: []
+      - eval_time: 20s
+        alertname: CheckoutShippingFailure
+        exp_alerts:
+          - exp_labels: {source: exhibit, namespace: boutique, service: checkoutservice, severity: critical, metric: ship_order_errors}
+            exp_annotations:
+              summary: Checkout observed a failed ShipOrder call. Verify payment and order state.
+              threshold: 'Any failed ShipOrder in 1m'
+              observed_value: '1 estimated errors'
+      - eval_time: 90s
+        alertname: CheckoutShippingFailure
+        exp_alerts: []
+  - name: ignore unrelated namespace and short deployment restart
+    interval: 10s
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="other",deployment="shippingservice"}'
+        values: '0+0x6'
+      - series: 'kube_deployment_status_replicas_available{namespace="boutique",deployment="shippingservice"}'
+        values: '1 0 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 40s
+        alertname: BoutiqueServiceUnavailable
+        exp_alerts: []

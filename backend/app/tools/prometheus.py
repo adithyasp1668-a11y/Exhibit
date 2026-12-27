@@ -68,11 +68,20 @@ class MetricsUnavailable(Exception):
 def read_range(service: str, metric: str, start: str, end: str, step: str = "30s") -> List[Tuple[float, float]]:
     """(time, value) pairs of one of METRICS. A step without a value, such as an error rate without traffic, is left out."""
     prom_url = os.getenv("PROMETHEUS_URL", "http://localhost:9090").rstrip("/")
+    query = METRICS[metric].query.format(s=service)
+    if os.getenv("EXIBIT_LAB") == "1":
+        query = (query.replace("traces_span_metrics_calls_total","exibit_requests_total")
+                 .replace("traces_span_metrics_duration_milliseconds_bucket","exibit_request_duration_seconds_bucket")
+                 .replace('service_name=', 'namespace="boutique",service=')
+                 .replace('status_code="STATUS_CODE_ERROR"', 'outcome="ERROR"')
+                 .replace('pod=~', 'namespace="boutique",pod=~'))
+        if metric == "p95_latency":
+            query = "(" + query + ") * 1000"
     try:
         with httpx.Client(timeout=5.0) as client:
             resp = client.get(
                 f"{prom_url}/api/v1/query_range",
-                params={"query": METRICS[metric].query.format(s=service), "start": start, "end": end, "step": step},
+                params={"query": query, "start": start, "end": end, "step": step},
             )
             resp.raise_for_status()
             results = resp.json().get("data", {}).get("result", [])

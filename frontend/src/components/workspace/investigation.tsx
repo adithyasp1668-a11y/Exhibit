@@ -10,6 +10,7 @@ import {
   ScanLine,
 } from "lucide-react";
 import { Blank, Heading, Panel } from "./common";
+import { Purchases } from "@/components/live/purchases";
 import { AskBox } from "@/components/live/ask-box";
 import { Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
@@ -284,6 +285,9 @@ export function Investigation({ id }: { id: string }) {
       >
         <StartButton key={item.id} item={item} />
       </Heading>
+      {item.alert_name==="CheckoutShipmentRejected" && (
+        <Panel title="Customer recovery"><Purchases incident={item.id}/></Panel>
+      )}
       <div className="case-line">
         <StateTag item={item} />
         <span className="severity" data-level={item.severity}>

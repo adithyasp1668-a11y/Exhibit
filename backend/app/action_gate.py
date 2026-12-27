@@ -58,6 +58,8 @@ class ActionRunner:
         self.kubeconfig = kubeconfig if kubeconfig is not None else os.getenv("REMEDIATION_KUBECONFIG") or None
 
     def _run(self, cmd: RemediationCommand, dry_run: bool, timeout: int) -> str:
+        if os.getenv("EXIBIT_LAB") == "1" and self.executor is subprocess_executor and not self.kubeconfig:
+            raise RuntimeError("No scoped remediation identity configured. Use the lab approval workflow.")
         argv = cmd.argv(dry_run=dry_run, kubeconfig=self.kubeconfig)
         code, output = self.executor(argv, timeout)
         shown = " ".join(cmd.argv(dry_run=dry_run))  # never echo the kubeconfig path
