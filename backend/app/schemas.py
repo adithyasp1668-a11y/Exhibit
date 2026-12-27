@@ -129,9 +129,36 @@ class RecoveryConfirmation(BaseModel):
     confirmed_at: str
 
 
+class WatchReading(BaseModel):
+    checked_at: str
+    value: float  # the highest of the three samples in one check
+    below_limit: bool
+
+
+# came_back: healthy for a while, then not any more. unknown: the readings do not allow an answer.
+WatchStatus = Literal["watching", "recovered", "came_back", "not_recovered", "unknown"]
+
+
+class RecoveryWatch(BaseModel):
+    """The checks that Exhibit makes by itself for a few minutes after a fix ran."""
+
+    status: WatchStatus
+    summary: str
+    service: str
+    metric: Literal["error_rate", "p95_latency"]
+    unit: str
+    limit: float  # healthy means below this
+    started_at: str
+    ends_at: str
+    finished_at: Optional[str] = None
+    healthy_since: Optional[str] = None
+    readings: List[WatchReading] = Field(default_factory=list)  # oldest first
+
+
 class ProposedAction(BaseModel):
     simulation: Optional[ActionSimulation] = None  # the newest trial run
-    recovery: Optional[RecoveryCheck] = None
+    recovery: Optional[RecoveryCheck] = None  # the newest reading, whoever asked for it
+    recovery_watch: Optional[RecoveryWatch] = None  # None if Exhibit cannot measure this alert
     recovery_confirmation: Optional[RecoveryConfirmation] = None
     id: str
     description: str

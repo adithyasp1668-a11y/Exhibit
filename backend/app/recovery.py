@@ -29,6 +29,34 @@ def alert_limit(incident):
     return AlertLimit(*spec, limit)
 
 
+def measurable(incident):
+    """The limit that a recovery check compares with, or None if Exhibit cannot check this incident by itself."""
+    if incident.data_source != "simulated":
+        return None
+    try:
+        return alert_limit(incident)
+    except ValueError:
+        return None
+
+
+def simulator_alert(incident):
+    """The simulator's own fingerprint for the alert behind an incident. None if a person reported it."""
+    return (incident.alert_fingerprint or "").partition("@")[0] or None
+
+
+def still_current(base, incident):
+    """Whether the simulator still runs this incident's exercise. Raises ValueError if it does not answer."""
+    alert = simulator_alert(incident)
+    if not alert:
+        return True  # not tied to an exercise, so there is nothing to compare
+    try:
+        response = httpx.get(base + "/sim/current", params={"alert": alert}, timeout=3)
+        response.raise_for_status()
+        return bool(response.json()["current"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise ValueError("The simulator did not say which exercise it runs.") from None
+
+
 def observe(base, incident, executed_at, now):
     end = int(now.timestamp())
     start = end - 10

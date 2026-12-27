@@ -131,8 +131,13 @@ def test_the_next_step_fits_the_cluster(desk):
     simulated, real = desk.case(), desk.case(data_source="cluster")
     desk.fix(simulated)
     desk.fix(real)
-    by_case = {i.transaction.incident_id: i.next_step for i in desk.svc.incomplete_transactions()}
-    assert "Run a recovery check" in by_case[simulated] and "Look at its metrics" in by_case[real]
+
+    def next_steps():
+        return {i.transaction.incident_id: i.next_step for i in desk.svc.incomplete_transactions()}
+
+    assert "Exhibit checks checkoutservice" in next_steps()[simulated] and "Look at its metrics" in next_steps()[real]
+    desk.clock.ahead = timedelta(minutes=7)  # nothing took the readings, so do not send anyone to wait for them
+    assert "Run a recovery check" in next_steps()[simulated]
 
 
 # -- stuck steps ----------------------------------------------------------------------

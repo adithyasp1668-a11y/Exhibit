@@ -81,6 +81,19 @@ class Unit:
         self._session.flush()  # assigns the ID, and fails here if a step is already running
         return _transaction(row)
 
+    def record_transaction(
+        self, incident_id: str, action_id: str, kind: TransactionKind, status: TransactionStatus, started_at: str, detail: str,
+        actor: str, command: Optional[str],
+    ) -> Transaction:
+        """Add a step that is already over. It never holds up the incident's other steps."""
+        row = TransactionRow(
+            incident_id=incident_id, action_id=action_id, kind=kind, status=status, actor=actor, command=command,
+            started_at=started_at, finished_at=_now(), detail=detail,
+        )
+        self._session.add(row)
+        self._session.flush()  # assigns the ID
+        return _transaction(row)
+
     def finish_transaction(self, transaction_id: int, status: TransactionStatus, detail: Optional[str]) -> None:
         """Record the outcome once. A finished transaction never changes."""
         done = self._session.execute(
@@ -145,6 +158,12 @@ class CaseStore:
         with self._read() as session:
             rows = session.scalars(select(IncidentRow.data).order_by(*newest_first)).all()
         return [Incident.model_validate_json(data) for data in rows]
+
+    def watched_incidents(self) -> List[str]:
+        """The incidents whose service is being watched after a fix."""
+        status = func.json_extract(IncidentRow.data, "$.proposed_action.recovery_watch.status")
+        with self._read() as session:
+            return list(session.scalars(select(IncidentRow.id).where(status == "watching")))
 
     def find_by_fingerprint(self, fingerprint: str) -> Optional[Incident]:
         return next((i for i in self.list_incidents() if i.alert_fingerprint == fingerprint), None)

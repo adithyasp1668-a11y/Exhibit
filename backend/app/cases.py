@@ -13,6 +13,7 @@ directly and every endpoint gets them the same way:
           approving after a failed trial run needs a reason
           back to pending if the outcome of an approved command is unknown,
           then approved if a reviewer records that it ran
+          approved: Exhibit checks the service for a few minutes, see watch.py
 
 Trial runs, comparisons, dry runs, approved commands and recovery checks are transactions:
 recorded as running before they start and closed with their outcome. Only one
@@ -28,7 +29,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
-from . import comparison, impact, incomplete, simulation
+from . import comparison, impact, incomplete, recovery, simulation, watch
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -42,6 +43,7 @@ from .schemas import (
     IncompleteTransaction,
     ProposedAction,
     RecoveryConfirmation,
+    RecoveryWatch,
     ReviewEntry,
     ReviewIn,
     SettleIn,
@@ -627,6 +629,7 @@ class CaseService:
                             "approval_reason": reason or None,
                             "executed_at": self.now(),
                             "execution_output": output,
+                            "recovery_watch": self._begin_watch(inc),
                         }
                     )
                     simulated = inc.data_source == "simulated"
@@ -647,9 +650,66 @@ class CaseService:
             raise CaseError(f"The command failed:\n{failure}") from failure
         return inc.proposed_action
 
-    def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
-        from .recovery import observe
+    def _begin_watch(self, inc: Incident) -> Optional[RecoveryWatch]:
+        limit = recovery.measurable(inc)
+        return watch.begin(inc.service, limit, datetime.fromisoformat(self.now())) if limit else None
 
+    def watch_recoveries(self) -> None:
+        """Take the next reading for every fix that is being watched. watch.run calls this every few seconds."""
+        for incident_id in self.store.watched_incidents():
+            try:
+                self._watch(incident_id)
+            except Exception:  # one broken case must not stop the checks of the others
+                log.exception("Recovery check of %s skipped", incident_id)
+
+    def _watch(self, incident_id: str) -> None:
+        base, now = simulator_url(), datetime.fromisoformat(self.now())
+        inc = self.get(incident_id)
+        action = inc.proposed_action
+        if not action or not action.recovery_watch or not action.executed_at:
+            return
+        check, current = None, True
+        try:
+            if base:
+                check = recovery.observe(base, inc, datetime.fromisoformat(action.executed_at), now)
+                # Asked after the reading, so a reading from after the exercise ended is never used.
+                current = recovery.still_current(base, inc)
+        except ValueError as exc:
+            log.info("No recovery reading for %s: %s", incident_id, exc)
+            check = None
+
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            before = inc.proposed_action.recovery_watch if inc.proposed_action else None
+            if before != action.recovery_watch:
+                return  # a rerun of the investigation replaced the action meanwhile
+            after = watch.add(before, check, now) if current else watch.stop(before, now)
+            update: Dict[str, Any] = {"recovery_watch": after}
+            if check and current:
+                update["recovery"] = check
+            inc.proposed_action = inc.proposed_action.model_copy(update=update)
+            finished = after.status != "watching"
+            if finished:
+                self._end_watch(unit, inc, after)
+            unit.save_incident(inc)
+        if finished:
+            self.refresh_impact(incident_id)
+
+    def _end_watch(self, unit: Unit, inc: Incident, found: RecoveryWatch) -> None:
+        """Record the whole watch as one step. It was never a running one, because that would lock the incident."""
+        action = inc.proposed_action
+        inc.timeline.append(TimelineEntry(time=self.now(), text=found.summary))
+        tx = unit.record_transaction(
+            inc.id, action.id, "recovery_check", "failed" if found.status == "unknown" else "succeeded", found.started_at,
+            found.summary, watch.ACTOR, action.command,
+        )
+        unit.audit(
+            inc.id,
+            "recovery_watched",
+            {"action_id": action.id, "actor": watch.ACTOR, "transaction_id": tx.id, "watch": found.model_dump()},
+        )
+
+    def check_recovery(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
         self._close_stuck(incident_id)
         base = simulator_url()
         with self.store.unit() as unit:
@@ -659,7 +719,7 @@ class CaseService:
             tx = self._open(unit, inc, action, "recovery_check", actor)
 
         executed_at, now = datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now())
-        check, failure = self._attempt(tx, lambda: observe(base, inc, executed_at, now), ValueError)
+        check, failure = self._attempt(tx, lambda: recovery.observe(base, inc, executed_at, now), ValueError)
 
         with self.store.unit() as unit:
             if failure:
@@ -705,7 +765,10 @@ class CaseService:
             if action and result == "ran":
                 # A trial run made since then started from a cluster on which the command had already run.
                 inc.proposed_action = action.model_copy(
-                    update={"status": "approved", "approved_by": tx.actor, "executed_at": tx.started_at, "simulation": None}
+                    update={
+                        "status": "approved", "approved_by": tx.actor, "executed_at": tx.started_at, "simulation": None,
+                        "recovery_watch": self._begin_watch(inc),
+                    }
                 )
                 inc.fix_comparison = None
             elif action and result in ("recovered", "not_recovered"):

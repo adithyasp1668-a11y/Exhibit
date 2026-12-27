@@ -6,12 +6,16 @@ demo and the tests do. Routes reach them through api/deps.py.
 
 from __future__ import annotations
 
+import asyncio
 import os
-from typing import Optional
+import threading
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import watch
 from .action_gate import simulator_url
 from .api import api_router
 from .api.errors import case_error, store_unavailable
@@ -27,10 +31,21 @@ def create_app(
     orchestrator: Optional[InvestigationOrchestrator] = None,
     copilot: Optional[Copilot] = None,
 ) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        stopped = threading.Event()
+        # A thread, because the readings and the database calls would block the event loop.
+        watcher = threading.Thread(target=watch.run, args=(app.state.cases.watch_recoveries, stopped), name="recovery-watch", daemon=True)
+        watcher.start()
+        yield
+        stopped.set()
+        await asyncio.to_thread(watcher.join, 10)
+
     app = FastAPI(
         title="Exhibit API",
         description="Evidence-backed AI incident investigation for cloud-native systems.",
         version="0.1.0",
+        lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
