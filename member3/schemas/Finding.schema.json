@@ -1,0 +1,325 @@
+{
+  "$defs": {
+    "Cell": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis_id": {
+          "title": "Hypothesis Id",
+          "type": "string"
+        },
+        "evidence_id": {
+          "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "supports",
+            "contradicts",
+            "neutral",
+            "unknown"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "predicate": {
+          "title": "Predicate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypothesis_id",
+        "evidence_id",
+        "verdict",
+        "predicate"
+      ],
+      "title": "Cell",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis_id": {
+          "title": "Hypothesis Id",
+          "type": "string"
+        },
+        "service": {
+          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "title": "Service",
+          "type": "string"
+        },
+        "fault_type": {
+          "enum": [
+            "unavailable",
+            "latency",
+            "bad_endpoint",
+            "operation_rejected"
+          ],
+          "title": "Fault Type",
+          "type": "string"
+        },
+        "rationale": {
+          "title": "Rationale",
+          "type": "string"
+        },
+        "supporting_ids": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "title": "Supporting Ids",
+          "type": "array"
+        },
+        "contradicting_ids": {
+          "items": {
+            "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+            "type": "string"
+          },
+          "title": "Contradicting Ids",
+          "type": "array"
+        },
+        "uncertainty": {
+          "title": "Uncertainty",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypothesis_id",
+        "service",
+        "fault_type",
+        "rationale",
+        "supporting_ids",
+        "contradicting_ids",
+        "uncertainty"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Sensitivity": {
+      "additionalProperties": false,
+      "properties": {
+        "omitted_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "prometheus",
+                "jaeger",
+                "kubernetes",
+                "loki",
+                "journal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Omitted Source"
+        },
+        "omitted_evidence_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Omitted Evidence Id"
+        },
+        "lead_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lead Id"
+        },
+        "outcome": {
+          "enum": [
+            "stable",
+            "changed",
+            "inconclusive"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lead_id",
+        "outcome"
+      ],
+      "title": "Sensitivity",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        },
+        "retries": {
+          "default": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "elapsed_ms": {
+          "default": 0,
+          "title": "Elapsed Ms",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "outcome": {
+      "enum": [
+        "provisional",
+        "inconclusive",
+        "unavailable"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "lead_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Lead Id"
+    },
+    "matrix": {
+      "items": {
+        "$ref": "#/$defs/Cell"
+      },
+      "title": "Matrix",
+      "type": "array"
+    },
+    "critical_ids": {
+      "items": {
+        "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "title": "Critical Ids",
+      "type": "array"
+    },
+    "contradictions": {
+      "items": {
+        "$ref": "#/$defs/Cell"
+      },
+      "title": "Contradictions",
+      "type": "array"
+    },
+    "missing_checks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing Checks",
+      "type": "array"
+    },
+    "next_check": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next Check"
+    },
+    "sensitivity": {
+      "items": {
+        "$ref": "#/$defs/Sensitivity"
+      },
+      "title": "Sensitivity",
+      "type": "array"
+    },
+    "model_status": {
+      "enum": [
+        "ok",
+        "unconfigured",
+        "quota_exhausted",
+        "timeout",
+        "invalid_output",
+        "unavailable"
+      ],
+      "title": "Model Status",
+      "type": "string"
+    },
+    "model_id": {
+      "title": "Model Id",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outcome",
+    "hypotheses",
+    "lead_id",
+    "matrix",
+    "critical_ids",
+    "contradictions",
+    "missing_checks",
+    "next_check",
+    "sensitivity",
+    "model_status",
+    "model_id",
+    "usage",
+    "summary"
+  ],
+  "title": "Finding",
+  "type": "object"
+}

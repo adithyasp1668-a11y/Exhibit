@@ -18,7 +18,7 @@ from app.cases import CaseService, build_proposed_action
 from app.gemini_client import GeminiClient, GeminiUnavailable
 from app.orchestrator import InvestigationOrchestrator, _publish, subscribe, unsubscribe, window_for
 from app.remediation import parse_command
-from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut
+from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut, ReviewIn
 from app.store import CaseStore
 from app.tools.changes import get_recent_changes
 from app.tools.jaeger import _trace_edges, get_service_graph, get_traces
@@ -276,9 +276,8 @@ def test_invalid_output_is_repaired_once_then_fails_with_the_raw_text_kept(lab):
 
     inc, _ = lab.run("S10", *tools, says(text("not json")), says(text("still not json")))
     assert inc.status == "failed" and "invalid output twice" in inc.error
-    with lab.store._connect() as conn:
-        rows = conn.execute("SELECT payload FROM audit_log WHERE event_type = 'invalid_model_output'").fetchall()
-    assert "still not json" in rows[0]["payload"]
+    kept = [row["payload"] for row in lab.store.list_audit(inc.id) if row["event"] == "invalid_model_output"]
+    assert "still not json" in str(kept[0])
 
 
 OVERLOADED = RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'High demand.'}}")
@@ -378,6 +377,7 @@ def test_approved_rollback_fixes_the_simulated_fault_and_a_dry_run_does_not(lab)
     act = inc.proposed_action.id
     out = lab.cases.dry_run(inc.id, act, "alice").dry_run_output
     assert "rolled back (server dry run)" in out and lab.sim.state()["injected"]["active"]
+    lab.cases.record_review(inc.id, ReviewIn(decision="accept", reason="Matches CHG-1"), "alice")
     done = lab.cases.approve(inc.id, act, "bob")
     assert "rolled back" in done.execution_output and not lab.sim.state()["injected"]["active"]
     assert "simulated" in lab.cases.get(inc.id).action_log[-1].note

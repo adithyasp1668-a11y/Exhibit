@@ -40,5 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# keep the documented example env file
+# Safe configuration template for fresh clones
 !.env.example

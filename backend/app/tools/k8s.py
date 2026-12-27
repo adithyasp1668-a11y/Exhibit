@@ -12,6 +12,18 @@ from .window import clock, in_window
 MAX_EVENTS = 20
 
 
+def memory_limit_mib(deployment: str, namespace: str) -> Optional[int]:
+    """The memory limit that a deployment's first container has now, or None if there is none or it cannot be read."""
+    try:
+        from kubernetes.utils.quantity import parse_quantity
+
+        found = kube_client().AppsV1Api().list_namespaced_deployment(namespace=namespace, _request_timeout=REQUEST_TIMEOUT)
+        container = next(d for d in found.items if d.metadata.name == deployment).spec.template.spec.containers[0]
+        return int(parse_quantity(container.resources.limits["memory"]) / 2**20)
+    except Exception:  # an unreachable cluster, an unknown deployment or a container without a limit
+        return None
+
+
 def _container_terminations(pods: List[Any]) -> List[Tuple[Optional[datetime], Dict[str, Any]]]:
     """Why containers last died. Kubernetes keeps OOMKilled in pod status, not in namespace events."""
     out = []

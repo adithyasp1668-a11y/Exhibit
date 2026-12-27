@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -151,6 +151,7 @@ class Cluster:
     replicas: Dict[str, int] = field(default_factory=dict)
     down_sources: List[str] = field(default_factory=list)
     scenario: Optional[Dict[str, Any]] = None
+    alert_id: Optional[str] = None  # fingerprint of the alert that the current fault raised
     booted: float = 0.0
 
     def __post_init__(self) -> None:
@@ -162,6 +163,7 @@ class Cluster:
         self.booted = self.clock() - HISTORY_S
         self.faults = []
         self.scenario = None
+        self.alert_id = None
         self.replicas = {s: 1 for s in SERVICES}
         self.revisions = {
             name: [Revision(1, self.booted, dict(svc.env), f"gcr.io/google-samples/microservices-demo/{name}:v0.10.7", svc.limit_mb)]
@@ -197,7 +199,8 @@ class Cluster:
                 f.end = now
 
     def _fault(self, kind: str, service: str) -> Optional[Fault]:
-        return next((f for f in self.faults if f.kind == kind and f.service == service), None)
+        """The newest one, if it happened more than once."""
+        return next((f for f in reversed(self.faults) if f.kind == kind and f.service == service), None)
 
     # -- behaviour ----------------------------------------------------------
 
@@ -211,8 +214,7 @@ class Cluster:
         return 0.0
 
     def wrong_address(self, edge: Edge, t: float) -> float:
-        f = self._fault("bad_config", edge.caller)
-        return f.strength(t) if f and f.env == edge.env else 0.0
+        return max((f.strength(t) for f in self.faults if f.kind == "bad_config" and f.service == edge.caller and f.env == edge.env), default=0.0)
 
     def edge_failure(self, edge: Edge, t: float) -> float:
         return max(self.wrong_address(edge, t), self.down_share(edge.callee, t), self.error_share(edge.callee, t))
@@ -321,8 +323,11 @@ class Cluster:
             if not dry:
                 history.append(Revision(history[-1].number + 1, now, dict(goal.env), goal.image, goal.limit_mb))
                 f = self._fault("bad_config", target)
-                if f and f.end is None and goal.env.get(f.env) != f.value:
+                bad = f is not None and goal.env.get(f.env) == f.value
+                if f and f.end is None and not bad:
                     f.end = now
+                elif f and f.end is not None and bad:  # a second undo goes back to the revision that failed
+                    self.faults.append(replace(f, start=now, end=None))
             return 0, f"deployment.apps/{target} rolled back{suffix}"
         if args[0] == "patch" and dry:  # how a restart is dry run, see remediation.py
             return 0, f"deployment.apps/{target} patched{suffix}"

@@ -79,7 +79,8 @@ One alert in  ──►  Exhibit collects only the telemetry it needs
 - **Selective data collection:** Gemini requests telemetry through tools (metrics, traces, logs, events, recent changes) for a specific service and time window, instead of receiving raw dumps.
 - **Retry when proof is missing:** if confidence is low or evidence is missing, Exhibit fetches more data, up to N attempts. Each attempt is logged.
 - **Human review:** accept / correct / reject the diagnosis, with a reason. Every decision goes in an audit log.
-- **Guarded actions:** a proposed remediation (e.g. `kubectl rollout undo`) is shown as a server-side dry run first, then **Approve** or **Block**. The default access is read-only.
+- **Guarded actions:** a proposed remediation (e.g. `kubectl rollout undo`) is shown as a server-side dry run first, then **Approve** or **Block**. On the simulator, a trial run on a copy of the cluster predicts whether the command helps. Approving against a failed trial run needs a reason. The default access is read-only.
+- **Verified recovery:** after a fix ran on the simulator, Exhibit keeps checking the service for five minutes. It then marks it as recovered, or warns as soon as the problem comes back. Where it cannot measure, a reviewer confirms by hand, with a note saying how they know.
 - **Case file:** each incident produces a case file with the alert, ranked causes, exhibits, investigation history, timeline, reviewer decisions, and time / token / cost metrics.
 - **Built-in evaluation:** one script reruns every fault scenario and compares Exhibit with the baseline.
  
@@ -221,14 +222,25 @@ exhibit/
 │   └── scenarios/                # scenario definitions with the known cause (answer key)
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               # FastAPI app and routes
+│   │   ├── main.py               # entry point for uvicorn
+│   │   ├── factory.py            # builds the app and the services it owns
+│   │   ├── api/                  # routes: system, alerts, incidents, fixes, actions, transactions, evaluation
+│   │   ├── services/             # copilot, service health, evaluation results
+│   │   ├── cases.py              # incident lifecycle, review and approval rules
 │   │   ├── orchestrator.py       # Gemini tool-calling investigation loop
 │   │   ├── gemini_client.py      # SDK wrapper, retries, backoff, token accounting
 │   │   ├── tools/                # prometheus.py, jaeger.py, logs.py, k8s.py, changes.py
 │   │   ├── proof_linker.py       # validates citations, labels hypotheses
 │   │   ├── action_gate.py        # dry run, approval, block, audit
+│   │   ├── simulation.py         # tries commands on copies of the simulated cluster
+│   │   ├── comparison.py         # picks the fixes worth trying and ranks them
+│   │   ├── recovery.py           # fresh readings after an approved action
+│   │   ├── watch.py              # keeps checking for a few minutes after a fix
+│   │   ├── impact.py             # failed requests during an incident
+│   │   ├── incomplete.py         # steps that were started but never finished
 │   │   ├── schemas.py            # Pydantic models + Gemini response schema
-│   │   └── store.py              # SQLite case files
+│   │   ├── store.py              # reads and writes case files, evidence, audit and transactions
+│   │   └── db.py                 # SQLite tables and connections (SQLAlchemy)
 │   └── requirements.txt
 ├── baseline/
 │   └── raw_log_prompt.py         # single raw-log Gemini prompt baseline
@@ -478,18 +490,25 @@ An [earlier degraded run](docs/LIVE_CHECK.md) with Jaeger unavailable ranked the
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/alerts` | Submit an alert (or receive one from the Alertmanager webhook) and create an incident |
-| `GET` | `/api/incidents` | List incidents with status |
+| `GET` | `/api/incidents` | List incidents, newest first. Optional `status`, `service`, `severity`, `limit`, `offset` |
 | `GET` | `/api/incidents/{id}` | Full case file: causes, exhibits, history, metrics |
 | `GET` | `/api/incidents/{id}/audit` | Append-only audit trail of alert receipt, investigation, review and action events |
 | `POST` | `/api/incidents/{id}/investigate` | Start or rerun the investigation |
 | `GET` | `/api/incidents/{id}/stream` | Server-sent events: tool calls and progress, live |
 | `GET` | `/api/exhibits/{exhibit_id}` | Exhibit content (log lines, metric series, trace, event) |
 | `POST` | `/api/incidents/{id}/review` | `{decision: accept \| correct \| reject, reason, corrected_cause?}` |
+| `POST` | `/api/incidents/{id}/actions/{action_id}/simulate` | Predict the effect of a proposed action on a copy of the simulated cluster |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/dry-run` | Server-side dry run of a proposed action |
-| `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account) |
+| `POST` | `/api/incidents/{id}/actions/{action_id}/approve` | Execute after explicit approval (scoped account). The diagnosis must be accepted first. `{reason}` is required if the latest trial run failed |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/recovery` | Record a reviewer-requested simulator observation after execution |
 | `POST` | `/api/incidents/{id}/actions/{action_id}/block` | Block a proposed action |
+| `POST` | `/api/incidents/{id}/impact` | Count the failed requests again. The result is `impact` in the case file |
+| `GET` | `/api/incidents/{id}/transactions` | Every trial run, dry run, approved command and recovery check on this incident, with its outcome |
+| `GET` | `/api/transactions`, `/api/transactions/{transaction_id}` | The same for all incidents, newest first. Optional `status`, `kind`, `limit`, `offset` |
+| `GET` | `/api/transactions/incomplete` | Stuck steps, commands with an unknown outcome and fixes nobody confirmed. Optional `incident_id` |
+| `POST` | `/api/transactions/{transaction_id}/settle` | `{result: ran \| did_not_run \| recovered \| not_recovered, note}`: record by hand what Exhibit could not find out |
 | `GET` | `/api/eval/latest` | Latest evaluation summary for the dashboard |
+| `GET` | `/health`, `/ready` | The process is up; the case database also answers |
  
 ## Frontend
  

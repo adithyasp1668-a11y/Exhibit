@@ -9,7 +9,7 @@ ready() {
 }
 if ready; then
   echo "Demo already running at $url"
-  echo "Reviewer token: demo-reviewer-0001"
+  echo "Reviewer tokens: demo-reviewer-0001 (opened the incidents), demo-reviewer-0002 (can approve fixes)"
   exit 0
 fi
 for port in 19900 18001 3101; do
@@ -50,7 +50,7 @@ for attempt in {1..60}; do
   kill -0 "$api"
   kill -0 "$web"
   if ready; then
-    printf '\nExhibit demo: %s\nReviewer token: demo-reviewer-0001\nPress Ctrl+C to stop.\n' "$url"
+    printf '\nExhibit demo: %s\nReviewer tokens: demo-reviewer-0001 (opened the incidents), demo-reviewer-0002 (can approve fixes)\nPress Ctrl+C to stop.\n' "$url"
     while kill -0 "$api" 2>/dev/null && kill -0 "$web" 2>/dev/null; do sleep 1; done
     break
   fi

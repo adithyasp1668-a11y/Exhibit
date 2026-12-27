@@ -1,83 +1,169 @@
+"""Case files, evidence, the audit trail and transactions, kept in SQLite.
+
+Single reads and writes are methods on CaseStore. When a check and the change
+that depends on it must not be separated, use `with store.unit() as unit:`.
+Everything in the block is committed together, or not at all if it raises.
+"""
+
 from __future__ import annotations
 
 import json
 import os
-import sqlite3
-from contextlib import closing, contextmanager
-from typing import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from .schemas import Incident, SimilarIncidentRef
+from sqlalchemy import func, literal_column, select, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from .db import AuditRow, ExhibitCounterRow, ExhibitRow, IncidentRow, LabAnswerRow, TransactionRow, open_database
+from .schemas import Incident, SimilarIncidentRef, Transaction, TransactionKind, TransactionStatus
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "exhibit.db"
 
 
+class StoreUnavailable(Exception):
+    """The case database cannot be read."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _incident(session: Session, incident_id: str) -> Optional[Incident]:
+    data = session.scalar(select(IncidentRow.data).where(IncidentRow.id == incident_id))
+    return Incident.model_validate_json(data) if data else None
+
+
+def _transaction(row: TransactionRow) -> Transaction:
+    return Transaction.model_validate(row, from_attributes=True)
+
+
+class Unit:
+    """Reads and writes that hold the write lock and are committed together. Keep slow work outside it."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_incident(self, incident_id: str) -> Optional[Incident]:
+        return _incident(self._session, incident_id)
+
+    def add_incident(self, incident: Incident) -> None:
+        self._session.add(IncidentRow(id=incident.id, created_at=_now(), data=incident.model_dump_json()))
+
+    def save_incident(self, incident: Incident) -> None:
+        self._session.execute(update(IncidentRow).where(IncidentRow.id == incident.id).values(data=incident.model_dump_json()))
+
+    def audit(self, incident_id: str, event_type: str, payload: Dict[str, Any]) -> None:
+        self._session.add(AuditRow(incident_id=incident_id, event_type=event_type, payload=json.dumps(payload), created_at=_now()))
+
+    def running_transactions(self, incident_id: Optional[str] = None) -> List[Transaction]:
+        query = select(TransactionRow).where(TransactionRow.status == "running").order_by(TransactionRow.id)
+        if incident_id is not None:
+            query = query.where(TransactionRow.incident_id == incident_id)
+        return [_transaction(row) for row in self._session.scalars(query)]
+
+    def start_transaction(
+        self, incident_id: str, action_id: str, kind: TransactionKind, actor: str, command: Optional[str]
+    ) -> Transaction:
+        row = TransactionRow(
+            incident_id=incident_id,
+            action_id=action_id,
+            kind=kind,
+            status="running",
+            actor=actor,
+            command=command,
+            started_at=_now(),
+        )
+        self._session.add(row)
+        self._session.flush()  # assigns the ID, and fails here if a step is already running
+        return _transaction(row)
+
+    def record_transaction(
+        self, incident_id: str, action_id: str, kind: TransactionKind, status: TransactionStatus, started_at: str, detail: str,
+        actor: str, command: Optional[str],
+    ) -> Transaction:
+        """Add a step that is already over. It never holds up the incident's other steps."""
+        row = TransactionRow(
+            incident_id=incident_id, action_id=action_id, kind=kind, status=status, actor=actor, command=command,
+            started_at=started_at, finished_at=_now(), detail=detail,
+        )
+        self._session.add(row)
+        self._session.flush()  # assigns the ID
+        return _transaction(row)
+
+    def finish_transaction(self, transaction_id: int, status: TransactionStatus, detail: Optional[str]) -> None:
+        """Record the outcome once. A finished transaction never changes."""
+        done = self._session.execute(
+            update(TransactionRow)
+            .where(TransactionRow.id == transaction_id, TransactionRow.status == "running")
+            .values(status=status, detail=detail, finished_at=_now())
+        )
+        if done.rowcount != 1:
+            raise RuntimeError(f"Transaction {transaction_id} is not running")
+
+
 class CaseStore:
-    """SQLite-backed store for incident case files, exhibits, and audit logs."""
+    """SQLite-backed store for incident case files, exhibits, audit logs and transactions."""
 
     def __init__(self, db_path: Optional[str] = None) -> None:
         self.db_path = str(db_path or os.getenv("EXHIBIT_DB_PATH") or DEFAULT_DB_PATH)
-        self._init_db()
+        self.engine = open_database(self.db_path)
+        self._writer = self.engine.execution_options(writes=True)
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        # SQLite's transaction context commits or rolls back but leaves the handle open.
-        with closing(sqlite3.connect(self.db_path, check_same_thread=False)) as conn:
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL;")
-            with conn:
-                yield conn
+    def _read(self) -> Iterator[Session]:
+        with Session(self.engine) as session:
+            yield session
 
-    def _init_db(self) -> None:
-        with self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS incidents (
-                    id TEXT PRIMARY KEY,
-                    created_at TEXT NOT NULL,
-                    data TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS lab_answers (
-                    incident_id TEXT PRIMARY KEY,
-                    truth TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS exhibits (
-                    id TEXT PRIMARY KEY,
-                    incident_id TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    data TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS audit_log (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    incident_id TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    payload TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS exhibit_counters (
-                    prefix TEXT PRIMARY KEY,
-                    last INTEGER NOT NULL
-                );
-                """
-            )
+    @contextmanager
+    def _write(self) -> Iterator[Session]:
+        with Session(self._writer) as session, session.begin():
+            yield session
+
+    @contextmanager
+    def unit(self) -> Iterator[Unit]:
+        with self._write() as session:
+            yield Unit(session)
+
+    def check(self) -> None:
+        """Raise StoreUnavailable unless the case tables can be read."""
+        try:
+            with self._read() as session:
+                session.execute(select(IncidentRow.id).limit(1)).first()
+        except SQLAlchemyError as exc:
+            reason = getattr(exc, "orig", None) or type(exc).__name__
+            raise StoreUnavailable(f"The case database is not available: {reason}") from exc
+
+    # -- case files ---------------------------------------------------------
 
     def create_incident(self, incident: Incident) -> Incident:
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO incidents (id, created_at, data) VALUES (?, ?, ?)",
-                (incident.id, now, incident.model_dump_json()),
-            )
+        with self.unit() as unit:
+            unit.add_incident(incident)
+        return incident
+
+    def get_incident(self, incident_id: str) -> Optional[Incident]:
+        with self._read() as session:
+            return _incident(session, incident_id)
+
+    def update_incident(self, incident: Incident) -> Incident:
+        with self.unit() as unit:
+            unit.save_incident(incident)
         return incident
 
     def list_incidents(self) -> List[Incident]:
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT data FROM incidents ORDER BY created_at DESC"
-            ).fetchall()
-        return [Incident.model_validate_json(r["data"]) for r in rows]
+        newest_first = (IncidentRow.created_at.desc(), literal_column("rowid").desc())
+        with self._read() as session:
+            rows = session.scalars(select(IncidentRow.data).order_by(*newest_first)).all()
+        return [Incident.model_validate_json(data) for data in rows]
+
+    def watched_incidents(self) -> List[str]:
+        """The incidents whose service is being watched after a fix."""
+        status = func.json_extract(IncidentRow.data, "$.proposed_action.recovery_watch.status")
+        with self._read() as session:
+            return list(session.scalars(select(IncidentRow.id).where(status == "watching")))
 
     def find_by_fingerprint(self, fingerprint: str) -> Optional[Incident]:
         return next((i for i in self.list_incidents() if i.alert_fingerprint == fingerprint), None)
@@ -106,121 +192,71 @@ class CaseStore:
                 break
         return matches
 
-    def get_incident(self, incident_id: str) -> Optional[Incident]:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT data FROM incidents WHERE id = ?", (incident_id,)
-            ).fetchone()
-        if not row:
-            return None
-        return Incident.model_validate_json(row["data"])
-
-    @contextmanager
-    def investigation_start(self, incident_id: str) -> Iterator[Optional[Incident]]:
-        """Serialize eligibility, state reset and audit across SQLite connections."""
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident_id,)).fetchone()
-            incident = Incident.model_validate_json(row["data"]) if row else None
-            yield incident
-            if incident is not None:
-                conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (incident.model_dump_json(), incident_id))
-                conn.execute(
-                    "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
-                    (incident_id, "investigation_started", "{}", datetime.now(timezone.utc).isoformat()),
-                )
-
-    def save_recovery(self, incident, actor, check):
-        action = incident.proposed_action
-        payload = {"action_id": action.id, "actor": actor, "observation": check.model_dump()}
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT data FROM incidents WHERE id = ?", (incident.id,)).fetchone()
-            if not row:
-                return False
-            current = Incident.model_validate_json(row["data"])
-            if current.proposed_action != action or current.status == "investigating":
-                return False
-            current.proposed_action.recovery = check
-            conn.execute("UPDATE incidents SET data = ? WHERE id = ?", (current.model_dump_json(), current.id))
-            conn.execute("INSERT INTO audit_log (incident_id,event_type,payload,created_at) VALUES (?,?,?,?)",
-                         (current.id, "recovery_checked", json.dumps(payload), datetime.now(timezone.utc).isoformat()))
-        return True
-
-    def update_incident(self, incident: Incident) -> Incident:
-        with self._connect() as conn:
-            conn.execute(
-                "UPDATE incidents SET data = ? WHERE id = ?",
-                (incident.model_dump_json(), incident.id),
-            )
-        return incident
+    # -- Fault Lab ------------------------------------------------------------
 
     def save_lab_answer(self, incident_id: str, truth: Dict[str, str]) -> None:
         # Isolated from case exports, tool logs, reviewer history and model input.
-        with self._connect() as conn:
-            conn.execute("INSERT INTO lab_answers VALUES (?, ?)", (incident_id, json.dumps(truth)))
+        with self._write() as session:
+            session.add(LabAnswerRow(incident_id=incident_id, truth=json.dumps(truth)))
 
     def lab_answer(self, incident_id: str) -> Optional[Dict[str, str]]:
-        with self._connect() as conn:
-            row = conn.execute("SELECT truth FROM lab_answers WHERE incident_id=?", (incident_id,)).fetchone()
-        return json.loads(row["truth"]) if row else None
+        with self._read() as session:
+            truth = session.scalar(select(LabAnswerRow.truth).where(LabAnswerRow.incident_id == incident_id))
+        return json.loads(truth) if truth else None
+
+    # -- evidence -------------------------------------------------------------
 
     def next_exhibit_id(self, prefix: str) -> str:
         """The next unused ID such as MET-17. Numbers run across all incidents, so an ID names one exhibit only."""
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT last FROM exhibit_counters WHERE prefix = ?", (prefix,)).fetchone()
-            if row is None:
-                taken = [r["id"] for r in conn.execute("SELECT id FROM exhibits WHERE id LIKE ?", (f"{prefix}-%",))]
-                last = max((int(i.rsplit("-", 1)[1]) for i in taken if i.rsplit("-", 1)[1].isdigit()), default=0)
-            else:
-                last = row["last"]
-            conn.execute(
-                "INSERT INTO exhibit_counters (prefix, last) VALUES (?, ?) ON CONFLICT(prefix) DO UPDATE SET last = excluded.last",
-                (prefix, last + 1),
-            )
-        return f"{prefix}-{last + 1}"
+        with self._write() as session:
+            counter = session.get(ExhibitCounterRow, prefix)
+            if counter is None:
+                taken = session.scalars(select(ExhibitRow.id).where(ExhibitRow.id.like(f"{prefix}-%")))
+                numbers = [i.rsplit("-", 1)[1] for i in taken]
+                counter = ExhibitCounterRow(prefix=prefix, last=max((int(n) for n in numbers if n.isdigit()), default=0))
+                session.add(counter)
+            counter.last += 1
+            return f"{prefix}-{counter.last}"
 
     def save_exhibit(self, exhibit_id: str, incident_id: str, data: Dict[str, Any]) -> None:
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
+        with self._write() as session:
             # Exhibits are evidence: written once, never replaced.
-            conn.execute(
-                "INSERT INTO exhibits (id, incident_id, created_at, data) VALUES (?, ?, ?, ?)",
-                (exhibit_id, incident_id, now, json.dumps(data)),
-            )
+            session.add(ExhibitRow(id=exhibit_id, incident_id=incident_id, created_at=_now(), data=json.dumps(data)))
 
     def get_exhibit(self, exhibit_id: str) -> Optional[Dict[str, Any]]:
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT data FROM exhibits WHERE id = ?", (exhibit_id,)
-            ).fetchone()
-        if not row:
-            return None
-        return json.loads(row["data"])
+        with self._read() as session:
+            data = session.scalar(select(ExhibitRow.data).where(ExhibitRow.id == exhibit_id))
+        return json.loads(data) if data else None
+
+    # -- audit trail and transactions -------------------------------------------
 
     def append_audit(self, incident_id: str, event_type: str, payload: Dict[str, Any]) -> None:
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO audit_log (incident_id, event_type, payload, created_at) VALUES (?, ?, ?, ?)",
-                (incident_id, event_type, json.dumps(payload), now),
-            )
+        with self.unit() as unit:
+            unit.audit(incident_id, event_type, payload)
 
     def list_audit(self, incident_id: str) -> List[Dict[str, Any]]:
         """Return a case's append-only audit trail in chronological order."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT id, event_type, payload, created_at FROM audit_log "
-                "WHERE incident_id = ? ORDER BY id ASC",
-                (incident_id,),
-            ).fetchall()
-        return [
-            {
-                "id": row["id"],
-                "event": row["event_type"],
-                "payload": json.loads(row["payload"]),
-                "timestamp": row["created_at"],
-            }
-            for row in rows
-        ]
+        with self._read() as session:
+            rows = session.scalars(select(AuditRow).where(AuditRow.incident_id == incident_id).order_by(AuditRow.id)).all()
+        return [{"id": r.id, "event": r.event_type, "payload": json.loads(r.payload), "timestamp": r.created_at} for r in rows]
+
+    def get_transaction(self, transaction_id: int) -> Optional[Transaction]:
+        with self._read() as session:
+            row = session.get(TransactionRow, transaction_id)
+        return _transaction(row) if row else None
+
+    def list_transactions(
+        self,
+        incident_id: Optional[str] = None,
+        status: Optional[TransactionStatus] = None,
+        kind: Optional[TransactionKind] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> Tuple[List[Transaction], int]:
+        """Newest first, with the number of matches before paging."""
+        filters = {TransactionRow.incident_id: incident_id, TransactionRow.status: status, TransactionRow.kind: kind}
+        where = [column == value for column, value in filters.items() if value is not None]
+        with self._read() as session:
+            total = session.scalar(select(func.count()).select_from(TransactionRow).where(*where)) or 0
+            rows = session.scalars(select(TransactionRow).where(*where).order_by(TransactionRow.id.desc()).limit(limit).offset(offset)).all()
+        return [_transaction(row) for row in rows], total

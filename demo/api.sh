@@ -5,7 +5,7 @@ mkdir -p demo/.local
 run=$(mktemp -d "$PWD/demo/.local/session.XXXXXX")
 sed 's/127.0.0.1:9900/127.0.0.1:19900/' simulator/kubeconfig.yaml > "$run/kubeconfig"
 export PYTHON_DOTENV_DISABLED=1 GEMINI_API_KEY="" GOOGLE_API_KEY="" KUBECONFIG="$run/kubeconfig"
-export EXHIBIT_DB_PATH="$run/dummy.db" EXHIBIT_REVIEWERS="Asha Demo:demo-reviewer-0001"
+export EXHIBIT_DB_PATH="$run/dummy.db" EXHIBIT_REVIEWERS="Asha Demo:demo-reviewer-0001,Ben Demo:demo-reviewer-0002"
 export EXHIBIT_SIMULATOR_URL=http://127.0.0.1:19900 FRONTEND_ORIGIN=http://127.0.0.1:3101
 export PROMETHEUS_URL="$EXHIBIT_SIMULATOR_URL" LOKI_URL="$EXHIBIT_SIMULATOR_URL" JAEGER_URL="$EXHIBIT_SIMULATOR_URL"
 export ALERT_WEBHOOK_URL=http://127.0.0.1:18001/api/alerts/alertmanager K8S_NAMESPACE=default

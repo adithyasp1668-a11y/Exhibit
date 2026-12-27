@@ -1,0 +1,170 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence_id": {
+      "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "incident_id": {
+      "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+      "title": "Incident Id",
+      "type": "string"
+    },
+    "evidence_version": {
+      "title": "Evidence Version",
+      "type": "integer"
+    },
+    "source": {
+      "enum": [
+        "prometheus",
+        "jaeger",
+        "kubernetes",
+        "loki",
+        "journal"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "service": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Service",
+      "type": "string"
+    },
+    "namespace": {
+      "const": "boutique",
+      "title": "Namespace",
+      "type": "string"
+    },
+    "query": {
+      "title": "Query",
+      "type": "string"
+    },
+    "window_start": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Window Start",
+      "type": "string"
+    },
+    "window_end": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Window End",
+      "type": "string"
+    },
+    "observed_at": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Observed At"
+    },
+    "received_at": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Received At",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "empty",
+        "stale",
+        "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "ge": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Value"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "enum": [
+            "bool",
+            "ms",
+            "count"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unit"
+    },
+    "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+    },
+    "source_ref": {
+      "title": "Source Ref",
+      "type": "string"
+    },
+    "trace_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Trace Id"
+    },
+    "span_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{16}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Span Id"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "incident_id",
+    "evidence_version",
+    "source",
+    "service",
+    "namespace",
+    "query",
+    "window_start",
+    "window_end",
+    "observed_at",
+    "received_at",
+    "status",
+    "value",
+    "unit",
+    "excerpt",
+    "source_ref",
+    "trace_id",
+    "span_id"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}
