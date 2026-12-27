@@ -1141,3 +1141,55 @@ html[data-motion="reduced"] .workspace * {
 .source-lines li {
   align-items: center;
 }
+
+/* Incident preview */
+tr[data-preview] {
+  cursor: pointer;
+}
+.work-dialog[data-overlay="preview"] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(480px, 94vw);
+  height: 100svh;
+  max-height: 100svh;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  animation: preview-in 200ms ease-out;
+}
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+.preview-body {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-height: 100%;
+  padding: 24px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.preview-body .dialog-head {
+  flex-wrap: nowrap;
+  align-items: start;
+  margin: 0;
+}
+.preview-body h3 {
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.preview-body .solid-link {
+  justify-self: start;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-dialog[data-overlay="preview"] {
+    animation: none;
+  }
+}
+.preview-body .quiet-note {
+  margin-top: 6px;
+  padding: 0;
+}

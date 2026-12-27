@@ -101,9 +101,19 @@ export function Waiting({
   );
 }
 
-export function CaseLink({ item }: { item: Case }) {
+export function CaseLink({
+  item,
+  preview,
+}: {
+  item: Case;
+  preview?: boolean;
+}) {
   return (
-    <Link className="case-link" href={`/incidents/${item.id}`}>
+    <Link
+      className="case-link"
+      href={`/incidents/${item.id}`}
+      aria-haspopup={preview ? "dialog" : undefined}
+    >
       <strong>{alertTitle(item.alert_name)}</strong>
       <small>{item.summary}</small>
     </Link>
@@ -122,15 +132,18 @@ export function CaseTable({
   cases,
   columns,
   extra,
+  onPreview,
 }: {
   cases: Case[];
   columns: Column[];
   extra?: { head: string; cell: (item: Case) => ReactNode }[];
+  /** Opens a quick look on a plain click. New-tab clicks still follow the link. */
+  onPreview?: (item: Case) => void;
 }) {
   const cell = (item: Case, column: Column) => {
     switch (column) {
       case "case":
-        return <CaseLink item={item} />;
+        return <CaseLink item={item} preview={Boolean(onPreview)} />;
       case "state":
         return <StateTag item={item} />;
       case "severity":
@@ -162,7 +175,25 @@ export function CaseTable({
         </thead>
         <tbody>
           {cases.map((item) => (
-            <tr key={item.id}>
+            <tr
+              key={item.id}
+              data-preview={onPreview ? true : undefined}
+              onClickCapture={(event) => {
+                if (
+                  !onPreview ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey ||
+                  // Selecting text in a row is not a click on it.
+                  window.getSelection()?.toString()
+                )
+                  return;
+                event.preventDefault();
+                event.stopPropagation();
+                onPreview(item);
+              }}
+            >
               {columns.map((column) => (
                 <td key={column}>{cell(item, column)}</td>
               ))}

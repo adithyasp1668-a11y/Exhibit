@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
+import { CasePreview } from "@/components/live/case-preview";
 import { useLive, useOverlay } from "@/components/live/provider";
 import { Blank, Heading, Panel } from "@/components/workspace/common";
 import { filterCases, type Filters } from "@/lib/live/cases";
@@ -17,6 +18,9 @@ export default function IncidentsPage() {
   const { cases } = useLive();
   const open = useOverlay();
   const [filters, setFilters] = useState(START);
+  const [previewId, setPreviewId] = useState("");
+  // Found again on every refresh, so the panel shows the newest state.
+  const preview = cases?.find((item) => item.id === previewId);
   const set = (change: Partial<Filters>) =>
     setFilters((now) => ({ ...now, ...change }));
   const found = filterCases(cases ?? [], filters);
@@ -93,6 +97,7 @@ export default function IncidentsPage() {
               <CaseTable
                 cases={found}
                 columns={["case", "state", "severity", "service", "opened"]}
+                onPreview={(item) => setPreviewId(item.id)}
               />
             ) : (
               <Blank icon={Search} title="Nothing matches">
@@ -106,6 +111,9 @@ export default function IncidentsPage() {
           </Waiting>
         )}
       </Panel>
+      {preview && (
+        <CasePreview item={preview} onClose={() => setPreviewId("")} />
+      )}
     </>
   );
 }
