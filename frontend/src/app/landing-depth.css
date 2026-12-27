@@ -1,0 +1,816 @@
+/* Depth, motion and interaction for the landing page. Loaded after landing.css.
+   Solid things have the same straight-down thickness as the X in the intro.
+   Outlined things have none, because nothing proves them. */
+
+.lp {
+  --edge-paper: #cbbfa9;
+  --edge-ink: #000;
+  --edge-orange: #a82000;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Reading progress along the bar */
+.lp-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--orange);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+/* Buttons are keys you press */
+.lp .lp-button {
+  box-shadow: 0 6px 0 #7d1700;
+  transition: transform 0.15s var(--out), box-shadow 0.15s var(--out);
+}
+.lp .lp-button:hover {
+  transform: translateY(2px);
+  box-shadow: 0 4px 0 #7d1700;
+}
+.lp .lp-button:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 #7d1700;
+}
+
+/* Hero: the eye sits in the page, leans with its pupil, blinks and shuts as you leave */
+.lp-hero {
+  view-timeline: --hero block;
+}
+.lp .lp-eye {
+  clip-path: none;
+  background: none;
+  cursor: auto;
+  pointer-events: none;
+  perspective: 1400px;
+}
+.lp-eye-body {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(calc((var(--x) - 0.6) * 12deg)) rotateX(calc((0.5 - var(--y)) * 9deg));
+}
+.lp-eye-rim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.lp-eye-rim path {
+  fill: #a82000;
+}
+.lp-eye-rim path:first-child {
+  fill: #7d1700;
+}
+.lp-eye-ball {
+  position: absolute;
+  inset: 0;
+  clip-path: url(#lp-eye-shape);
+  background: var(--cream);
+  cursor: none;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.lp-eye-ball::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(172deg, rgb(70 20 0 / 0.42) 6%, rgb(70 20 0 / 0) 40%), radial-gradient(ellipse 60% 70% at 58% 45%, transparent 55%, rgb(90 50 20 / 0.2));
+  content: "";
+  pointer-events: none;
+}
+.lp-pupil {
+  background: radial-gradient(circle at 36% 28%, #3a3531 0%, #1d1b19 38%, #0f0e0d 100%);
+  box-shadow: 0 1.2cqw 2.4cqw rgb(60 30 10 / 0.35);
+}
+.lp-pupil::before {
+  position: absolute;
+  top: 9%;
+  left: 24%;
+  width: 17%;
+  height: 9%;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0.92;
+  transform: rotate(-28deg);
+  content: "";
+}
+.lp-lid {
+  position: absolute;
+  z-index: 1;
+  right: -6%;
+  left: -6%;
+  height: 82%;
+  pointer-events: none;
+}
+.lp-lid:nth-last-child(2) {
+  top: -8%;
+}
+.lp-lid:last-child {
+  bottom: -8%;
+  height: 40%;
+}
+.lp-lid i {
+  position: absolute;
+  inset: 0;
+  background: #f03600;
+  transform: translateY(-108%);
+}
+.lp-lid:nth-last-child(2) i {
+  border-radius: 0 0 50% 50% / 0 0 26% 26%;
+  box-shadow: 0 6px 0 #a82000;
+}
+.lp-lid:last-child i {
+  background: #dc3000;
+  transform: translateY(108%);
+}
+
+/* Its thickness needs room beside the lead. */
+@media (min-width: 901px) and (min-aspect-ratio: 1/1) {
+  .lp .lp-eye {
+    right: 55%;
+    width: min(82vw, (100svh - var(--bar)) * 1.45, 1400px);
+  }
+}
+
+/* The tour screen is a slab that leans towards the cursor */
+.lp-tilt {
+  transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.3s var(--out);
+}
+.lp .tour-screen {
+  border: 1px solid #4a4841;
+  box-shadow: 0 14px 0 #0b0b0a, 0 15px 0 1px #37352f, 0 44px 60px rgb(0 0 0 / 0.45);
+}
+.tour-item span svg {
+  transition: transform 0.2s var(--out);
+}
+.tour-item[aria-pressed="true"] span svg {
+  transform: scale(1.25);
+}
+.tour-item small {
+  animation: tour-in 0.3s both;
+}
+.tour-visual svg {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.tour-reading path {
+  stroke: #f5efe3;
+  stroke-dasharray: 3 4;
+}
+.tour-reading circle {
+  stroke: #22221f;
+  stroke-width: 3;
+}
+.tour-legend {
+  font-variant-numeric: tabular-nums;
+}
+.tour-digits {
+  display: flex;
+  height: 1em;
+  overflow: hidden;
+  font: 600 clamp(52px, 7vw, 108px) / 1 var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.04em;
+}
+.tour-digits > span,
+.lp-digits mark {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.tour-digits i,
+.lp-digits mark i {
+  display: block;
+  height: 1em;
+  font-style: normal;
+  line-height: 1;
+  transform: translateY(-100%);
+}
+.tour-digits i {
+  color: #ff845c;
+}
+.tour-verdict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tour-verdict button {
+  padding: 12px 22px 13px;
+  border-radius: 999px;
+  background: #ff3b00;
+  color: #191919;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 5px 0 var(--edge-orange);
+  transition: transform 0.15s var(--out), box-shadow 0.15s var(--out);
+}
+.tour-verdict button + button,
+.tour-verdict b + button {
+  background: #45433c;
+  color: #f5efe3;
+  box-shadow: 0 5px 0 #0b0b0a;
+}
+.tour-verdict button:hover {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #0b0b0a;
+}
+.tour-verdict button:active {
+  transform: translateY(5px);
+  box-shadow: none;
+}
+.tour-verdict b {
+  padding: 8px 16px 9px;
+  border: 3px solid #ff845c;
+  border-radius: 6px;
+  color: #ff845c;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  transform: rotate(-5deg);
+}
+.tour-verdict[data-verdict="approved"] b {
+  border-color: #86cdc0;
+  color: #86cdc0;
+}
+
+/* What each tool brings */
+.lp .stack-band span {
+  display: grid;
+  gap: 4px;
+  color: #f5efe3;
+}
+.stack-band small {
+  color: #a8a195;
+  font: 400 14px var(--font-geist-sans), sans-serif;
+  letter-spacing: 0;
+}
+
+/* Port replay: a real switch, and a request you can watch arrive or bounce */
+.lp .port-choice {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e9e0cf;
+  box-shadow: inset 0 3px 0 var(--edge-paper);
+}
+.lp .port-choice::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 5.5px);
+  border-radius: 40px;
+  background: var(--signal);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--signal), #000 45%);
+  content: "";
+  transition: transform 0.3s var(--out), background-color 0.3s;
+}
+.port-replay[data-broken="true"] .port-choice::before {
+  transform: translateX(calc(100% + 3px));
+}
+.lp .port-choice button {
+  position: relative;
+  background: none !important;
+  transition: color 0.2s;
+}
+.port-packet {
+  fill: var(--signal);
+  stroke: var(--cream);
+  stroke-width: 3;
+}
+.port-source {
+  width: max-content;
+  margin-inline: auto;
+  padding: 12px 20px;
+  border-radius: 10px;
+  background: var(--black);
+  color: var(--cream);
+  box-shadow: 0 7px 0 #6d655a;
+}
+.lp .port-visual > svg {
+  margin: 7px 0 0;
+}
+.port-targets {
+  gap: 18px;
+}
+.port-targets > div {
+  padding: 12px 10px 18px;
+  border: 2px solid var(--black);
+  border-radius: 14px;
+  background: #fffcf6;
+  box-shadow: 0 10px 0 var(--edge-paper);
+  transition: background-color 0.3s;
+}
+/* Nothing is there, so it is only an outline. */
+.port-targets > div:last-child {
+  border: 2px dashed #a49a88;
+  background: none;
+  box-shadow: none;
+}
+.port-targets > div:first-child[data-selected="true"] {
+  background: #d5ebe6;
+  box-shadow: 0 10px 0 #7fa8a1;
+}
+.port-targets > div:last-child[data-selected="true"] {
+  border-color: var(--signal);
+}
+
+/* The service map is built from blocks */
+.lp-map .lp-node {
+  border-radius: 12px;
+  box-shadow: 0 8px 0 var(--black);
+  transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s, transform 0.3s var(--out);
+}
+.lp-map .lp-node[data-mood="hurt"] {
+  box-shadow: 0 8px 0 var(--edge-orange);
+}
+.lp-map .lp-node[data-mood="cause"] {
+  border-color: var(--edge-orange);
+  box-shadow: 0 14px 0 var(--edge-orange), 0 26px 26px rgb(120 30 0 / 0.28);
+  transform: translateY(-8px);
+}
+.lp-map .lp-node[data-mood="idle"] {
+  box-shadow: none;
+  transform: translateY(6px);
+}
+.lp-map .dependency-node {
+  box-shadow: 0 4px 0 #b6aa99;
+  transition: transform 0.15s var(--out), box-shadow 0.15s var(--out);
+}
+.lp-map .dependency-node:hover {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #b6aa99;
+}
+.lp-map .dependency-node[aria-pressed="true"] {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.lp-map .lp-exibit {
+  border-radius: 16px;
+  box-shadow: 0 9px 0 var(--edge-paper);
+}
+.lp-map .lp-exibit[data-awake="true"] {
+  box-shadow: 0 9px 0 #6d655a;
+}
+.lp-approve {
+  flex: none;
+  margin-left: auto;
+  padding: 12px 20px 13px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: var(--black);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 0 var(--edge-orange);
+  transition: transform 0.15s var(--out), box-shadow 0.15s var(--out);
+}
+.lp-approve:hover {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 var(--edge-orange);
+}
+.lp-approve:active {
+  transform: translateY(5px);
+  box-shadow: none;
+}
+.lp-steps button {
+  position: relative;
+  overflow: hidden;
+}
+.lp-steps i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--orange);
+  transform-origin: 0 50%;
+  animation: tour-time 3.6s linear both;
+}
+
+/* Evidence is a card on a pile */
+.lp .lp-evidence {
+  border-radius: 18px;
+  box-shadow: 0 12px 0 #6d655a;
+}
+.lp .lp-findings button {
+  border-radius: 14px;
+  transition: transform 0.2s var(--out), box-shadow 0.2s var(--out);
+}
+.lp .lp-findings li[data-active="true"] button {
+  box-shadow: 0 7px 0 var(--edge-orange);
+  transform: translateY(-3px);
+}
+.lp .lp-findings li + li {
+  margin-top: 12px;
+}
+/* A guess gets an outline and no weight. */
+.lp .lp-findings li[data-active="true"]:has(.lp-guess) button {
+  --surface: var(--cream);
+  box-shadow: none;
+  outline: 2px dashed var(--black);
+  outline-offset: -2px;
+  transform: none;
+}
+.lp .lp-findings li:has(.lp-guess) .lp-evidence {
+  border: 2px dashed var(--black);
+  background: var(--cream);
+  color: var(--black);
+  box-shadow: none;
+}
+.lp .lp-findings li:has(.lp-guess) .lp-evidence p {
+  color: var(--quiet);
+}
+
+/* Recovery: the parcels change with the answer you open */
+.lp .story-decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 0 clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+.decision-paths {
+  grid-column: 1 / -1;
+  margin-top: 48px;
+  align-items: start;
+}
+.lp .decision-ask > h2 + p {
+  max-width: 46ch;
+  margin-top: 28px;
+  font-size: clamp(16px, 1.3vw, 20px);
+  line-height: 1.55;
+}
+.parcels svg {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+  overflow: visible;
+}
+.parcels p {
+  display: grid;
+  margin-top: 10px;
+  text-align: center;
+  font: 600 clamp(18px, 1.6vw, 24px) / 1.2 var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.04em;
+}
+.parcels p span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.parcel-floor {
+  fill: #0d0d0c;
+}
+.parcel polygon {
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+.parcel-unknown polygon {
+  fill: #191919;
+  stroke: #cfc8bb;
+  stroke-dasharray: 9 8;
+}
+.parcel-unknown .parcel-tape {
+  fill: none;
+}
+.parcel-known polygon:nth-child(1) {
+  fill: #cfc2aa;
+  stroke: #cfc2aa;
+}
+.parcel-known polygon:nth-child(2) {
+  fill: #a99b82;
+  stroke: #a99b82;
+}
+.parcel-known polygon:nth-child(3) {
+  fill: #f5efe3;
+  stroke: #f5efe3;
+}
+.parcel-known .parcel-tape {
+  fill: #ff3b00;
+}
+.parcel-second polygon:nth-child(1) {
+  fill: #d63100;
+  stroke: #d63100;
+}
+.parcel-second polygon:nth-child(2) {
+  fill: #a82000;
+  stroke: #a82000;
+}
+.parcel-second polygon:nth-child(3) {
+  fill: #ff5a24;
+  stroke: #ff5a24;
+}
+.parcel-second .parcel-tape {
+  fill: #191919;
+}
+.parcel-first,
+.parcel-again,
+.parcel {
+  transition: transform 0.3s var(--out), opacity 0.2s;
+}
+.parcel-again {
+  opacity: 0;
+  transform: translate(104px, -80px);
+}
+.parcel-known {
+  opacity: 0;
+}
+.story-decision:not(:has(details[open])) .parcels p span:nth-child(1),
+.story-decision:has(details:nth-child(1)[open]) .parcels p span:nth-child(2),
+.story-decision:has(details:nth-child(2)[open]) .parcels p span:nth-child(3) {
+  opacity: 1;
+}
+.story-decision:has(details:nth-child(1)[open]) .parcel-first {
+  transform: translate(-104px, 0);
+}
+.story-decision:has(details:nth-child(1)[open]) .parcel-again {
+  opacity: 1;
+  transform: translate(104px, 0);
+}
+.story-decision:has(details:nth-child(2)[open]) .parcel-known {
+  opacity: 1;
+}
+.story-decision:has(details:nth-child(2)[open]) .parcel-unknown {
+  opacity: 0;
+}
+
+/* Questions: the heading waits while you read, and answers unfold */
+.lp .questions > div:first-child {
+  position: sticky;
+  top: calc(var(--bar) + 40px);
+}
+.lp :is(.questions, .story-decision) summary::after {
+  transition: transform 0.2s var(--out);
+}
+.lp :is(.questions, .story-decision) details[open] summary::after {
+  content: "+";
+  transform: rotate(45deg);
+}
+.lp :is(.questions, .story-decision) summary:hover {
+  color: var(--orange);
+}
+.lp .questions summary:hover {
+  color: #b32a00;
+}
+
+/* The team keeps an eye on you */
+.lp .story-team li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lp-eyeball {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border: 2px solid var(--black);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #fff 0 45%, #e3dccf 78%, #b9b0a1);
+  box-shadow: 0 5px 0 var(--black);
+}
+.lp-eyeball i {
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff 0 11%, transparent 13%), radial-gradient(circle, #070707 0 44%, #4a2c14 48%, #1e120a);
+  transform: translate(calc(var(--gx, 0) * 42%), calc(var(--gy, 0) * 42%));
+  transition: transform 0.1s ease-out;
+}
+.lp-eyeball::after {
+  position: absolute;
+  inset: -2px;
+  background: #e7dfd1;
+  content: "";
+  transform: translateY(-104%);
+}
+
+/* Closing: the mark watches the cursor */
+.lp .closing-mark {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(32px, 6vw, 96px);
+}
+.closing-mark > :is(h2, div) {
+  grid-column: 1;
+}
+.closing-mark > h2 {
+  align-self: end;
+}
+.closing-mark > div {
+  align-self: start;
+}
+.lp-mark {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  overflow: visible;
+}
+.lp-mark-pupil {
+  transform: translate(calc(var(--gx, 0) * 44px), calc(var(--gy, 0) * 20px));
+  transition: transform 0.1s ease-out;
+}
+.lp-mark-lid {
+  transform: translateY(-205px);
+}
+
+@media (max-width: 850px) {
+  .lp .story-decision,
+  .lp .closing-mark {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px 0;
+  }
+  .decision-paths {
+    margin-top: 0;
+  }
+  .parcels svg {
+    max-width: 300px;
+  }
+  .lp-mark {
+    grid-row: 1;
+    grid-column: 1;
+    width: 210px;
+    margin-inline: 0;
+  }
+  .lp .questions > div:first-child {
+    position: static;
+  }
+  .lp .stack-band {
+    gap: 22px 16px;
+  }
+}
+@media (max-width: 600px) {
+  .lp-approve {
+    width: 100%;
+  }
+  .port-targets {
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-digits i,
+  .lp-digits mark i {
+    animation: digit-roll 0.6s 0.45s var(--out) both;
+  }
+  .tour-verdict b {
+    animation: stamp 0.2s var(--out);
+  }
+  .lp-map .lp-node[data-mood="hurt"] {
+    animation: jolt 0.3s ease-out;
+  }
+  .lp-map .lp-node[data-mood="cause"] {
+    animation: none;
+  }
+  .lp-break:not([hidden]) {
+    animation: stamp 0.3s var(--out);
+  }
+  .lp .lp-evidence:not([hidden]) {
+    animation: deal 0.3s var(--out);
+  }
+  .lp .lp-evidence .lp-chart-line {
+    animation: reveal-line 0.8s ease-out;
+  }
+  .lp .story-team li:hover .lp-eyeball::after,
+  .closing-mark:active .lp-mark-lid {
+    animation: wink 0.3s ease-in-out;
+  }
+  @supports (animation-timeline: view()) {
+    .lp-progress {
+      animation: fill-bar linear both;
+      animation-timeline: scroll(root);
+    }
+    .lp-lid:nth-last-child(2) {
+      animation: shut-top linear both;
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 55%;
+    }
+    .lp-map-canvas {
+      animation: stand-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+    .lp-mark {
+      animation: drop-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .port-packet {
+    display: none;
+  }
+  .lp *,
+  .lp *::before,
+  .lp *::after {
+    transition: none !important;
+  }
+  .lp-eye-body,
+  .lp-tilt {
+    transform: none;
+  }
+}
+
+@keyframes digit-roll {
+  from {
+    transform: none;
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
+@keyframes jolt {
+  25% {
+    transform: translateX(-6px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateX(36px) rotateY(-16deg);
+  }
+}
+@keyframes reveal-line {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px 0 -10px 0);
+  }
+}
+@keyframes wink {
+  45% {
+    transform: none;
+  }
+}
+@keyframes fill-bar {
+  to {
+    transform: none;
+  }
+}
+@keyframes shut-top {
+  to {
+    transform: translateY(125%);
+  }
+}
+@keyframes stand-up {
+  from {
+    transform: perspective(1200px) rotateX(24deg) translateY(50px);
+  }
+  to {
+    transform: perspective(1200px);
+  }
+}
+@keyframes drop-in {
+  from {
+    transform: translateY(-60px) rotate(-14deg);
+  }
+}
+
+/* Things that swing in must not widen the page. */
+.lp .lp-how,
+.lp .lp-answer,
+.lp .closing-mark {
+  overflow-x: clip;
+}
+
+/* The names are longer than the big type was drawn for. */
+.lp .port-targets strong {
+  display: block;
+  font-size: clamp(24px, 2.9vw, 46px);
+  letter-spacing: -0.06em;
+}
+.lp .port-choice button {
+  font-family: var(--font-plex-mono), monospace;
+}
+.tour-digits {
+  font-size: clamp(44px, 5.6vw, 88px);
+  line-height: 1.25;
+  height: 1.25em;
+}
+.tour-digits > span,
+.tour-digits i,
+.lp-digits mark,
+.lp-digits mark i {
+  height: 1.25em;
+  line-height: 1.25;
+}
+.lp .lp-digits dd {
+  line-height: 1.25;
+}

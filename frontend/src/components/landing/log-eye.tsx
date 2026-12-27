@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LOG_COLUMNS, LOG_LINES, LOG_ROWS, noteFor, REST_LINE } from "./hero-logs";
+import {
+  LOG_COLUMNS,
+  LOG_LINES,
+  LOG_ROWS,
+  noteFor,
+  REST_LINE,
+} from "./hero-logs";
+import { WRONG_NAME } from "./typo";
 import { introSeen, subscribeToIntro } from "./intro-state";
 
 type Point = { x: number; y: number }; // both 0 to 1, across the eye's box
@@ -26,18 +33,25 @@ const REST: Point = { x: 0.645, y: ((REST_LINE % LOG_ROWS) + 0.5) / LOG_ROWS };
 const GLIDE_FROM: Point = { x: 0.2, y: 0.65 };
 const GLIDE_MS = 2200;
 
-const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+const between = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value));
 
 /** The nearest place the pupil can sit without leaving the eye. */
 function insideEye({ x, y }: Point): Point {
   const cx = between(x, EDGES[0].x, EDGES[EDGES.length - 1].x);
-  const next = Math.max(1, EDGES.findIndex((edge) => edge.x >= cx));
+  const next = Math.max(
+    1,
+    EDGES.findIndex((edge) => edge.x >= cx),
+  );
   const a = EDGES[next - 1];
   const b = EDGES[next];
   const t = (cx - a.x) / (b.x - a.x);
   const top = a.top + (b.top - a.top) * t + PUPIL_REACH;
   const bottom = a.bottom + (b.bottom - a.bottom) * t - PUPIL_REACH;
-  return { x: cx, y: top > bottom ? (top + bottom) / 2 : between(y, top, bottom) };
+  return {
+    x: cx,
+    y: top > bottom ? (top + bottom) / 2 : between(y, top, bottom),
+  };
 }
 
 function lineAt({ x, y }: Point) {
@@ -46,7 +60,9 @@ function lineAt({ x, y }: Point) {
 }
 
 const COLUMNS = Array.from({ length: LOG_COLUMNS }, (_, i) =>
-  LOG_LINES.slice(i * LOG_ROWS, (i + 1) * LOG_ROWS).map((line) => line.join(" ")).join("\n"),
+  LOG_LINES.slice(i * LOG_ROWS, (i + 1) * LOG_ROWS)
+    .map((line) => line.join(" "))
+    .join("\n"),
 );
 
 /** The mark's eye, filled with raw logs. The pupil makes the line beneath it readable. */
@@ -106,7 +122,30 @@ export function LogEye() {
     const follow = (event: PointerEvent) => {
       window.clearTimeout(returnTimer);
       const box = node.getBoundingClientRect();
-      lookAt(insideEye({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }));
+      lookAt(
+        insideEye({
+          x: (event.clientX - box.left) / box.width,
+          y: (event.clientY - box.top) / box.height,
+        }),
+      );
+    };
+    // A click makes it blink.
+    const blink = () => {
+      if (still.matches) return;
+      node.querySelectorAll<HTMLElement>(".lp-lid i").forEach((lid, i) => {
+        const open = `translateY(${i ? 108 : -108}%)`;
+        lid.animate(
+          [
+            { transform: open },
+            { transform: "none", offset: 0.42 },
+            { transform: open },
+          ],
+          {
+            duration: 300,
+            easing: "ease-in-out",
+          },
+        );
+      });
     };
     const leave = () => {
       window.clearTimeout(returnTimer);
@@ -125,6 +164,7 @@ export function LogEye() {
 
     node.addEventListener("pointermove", follow);
     node.addEventListener("pointerdown", follow);
+    node.addEventListener("click", blink);
     node.addEventListener("pointerleave", leave);
     node.addEventListener("pointercancel", leave);
     return () => {
@@ -133,6 +173,7 @@ export function LogEye() {
       window.clearTimeout(returnTimer);
       node.removeEventListener("pointermove", follow);
       node.removeEventListener("pointerdown", follow);
+      node.removeEventListener("click", blink);
       node.removeEventListener("pointerleave", leave);
       node.removeEventListener("pointercancel", leave);
     };
@@ -145,7 +186,10 @@ export function LogEye() {
     <>
       <svg width="0" height="0" className="lp-defs" aria-hidden="true">
         <clipPath id="lp-eye-shape" clipPathUnits="objectBoundingBox">
-          <path d={EYE_PATH} transform="scale(0.0018797 0.0038760) translate(-355 -502)" />
+          <path
+            d={EYE_PATH}
+            transform="scale(0.0018797 0.0038760) translate(-355 -502)"
+          />
         </clipPath>
       </svg>
       <div
@@ -154,18 +198,43 @@ export function LogEye() {
         style={{ "--x": REST.x, "--y": REST.y } as React.CSSProperties}
         aria-hidden="true"
       >
-        <div className="lp-wall">
-          {COLUMNS.map((text, i) => (
-            <pre key={i}>{text}</pre>
-          ))}
-        </div>
-        <div className="lp-pupil" data-found={line === REST_LINE || message.includes(":50052")} data-noted={note !== null}>
-          <div className="lp-lens">
-            <span className="lp-lens-from">
-              {time} {service}
+        <div className="lp-eye-body">
+          <svg className="lp-eye-rim" viewBox="355 502 532 258">
+            {[7, 6, 5, 4, 3, 2, 1].map((level) => (
+              <path
+                key={level}
+                d={EYE_PATH}
+                transform={`translate(0 ${level * 1.5})`}
+              />
+            ))}
+          </svg>
+          <div className="lp-eye-ball">
+            <div className="lp-wall">
+              {COLUMNS.map((text, i) => (
+                <pre key={i}>{text}</pre>
+              ))}
+            </div>
+            <div
+              className="lp-pupil"
+              data-found={
+                line === REST_LINE || message.includes(WRONG_NAME)
+              }
+              data-noted={note !== null}
+            >
+              <div className="lp-lens">
+                <span className="lp-lens-from">
+                  {time} {service}
+                </span>
+                <span className="lp-lens-line">{message}</span>
+                {note && <span className="lp-lens-note">{note}</span>}
+              </div>
+            </div>
+            <span className="lp-lid">
+              <i />
             </span>
-            <span className="lp-lens-line">{message}</span>
-            {note && <span className="lp-lens-note">{note}</span>}
+            <span className="lp-lid">
+              <i />
+            </span>
           </div>
         </div>
       </div>

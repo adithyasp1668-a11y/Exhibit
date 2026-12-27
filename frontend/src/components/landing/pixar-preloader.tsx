@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RIGHT_NAME, WRONG_NAME } from "./typo";
 
 const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
 const phase = (t: number, start: number, end: number) =>
@@ -46,14 +47,53 @@ function squishyBounce(p: number) {
 // The beats below are written in story seconds. SPEED plays them back faster than written.
 // 0.00-1.55  The letters of Exibit bounce in, and an eyeball pops onto each i
 // 1.55-2.55  The eyes glance around and blink
-// 2.55-3.35  The X logo lands. It knocks the letters into a ring, and the eyes stare at it
-// 3.35-5.95  The X spins up a tornado. The letters orbit it and are pulled in one by one
-// 5.95-6.45  Dead stop
-// 6.40-7.00  It leans in and blinks, and eyelids close over the whole screen
-// 7.10-8.10  The eyelids open onto the landing page
+// 2.45-3.35  The X logo slams down. It knocks the letters into a ring, and the eyes stare at it
+// 3.35-5.95  The X spins up a tornado. The letters and the clues orbit it and are pulled in one by one
+// 5.95-7.10  Dead stop. One clue is left, and the eye looks at it
+// 7.10-7.70  It leans in and blinks, and eyelids close over the whole screen
+// 7.80-8.80  The eyelids open onto the landing page
 const SPEED = 1.3;
-const BLINK_SWAP_AT = 7.0;
-const TOTAL_END = 8.1;
+const IMPACT_AT = 2.66;
+const LEAN_AT = 7.1;
+const BLINK_SWAP_AT = 7.7;
+const TOTAL_END = 8.8;
+
+// What the tornado picks up, all from the recorded checkout outage used on the landing page
+// (with the mistake from typo.ts).
+// The last one is the cause, so it is the only one left when the storm stops.
+const CLUES = [
+  "Checkout errors: 100%",
+  "Payment service: healthy",
+  "Service not found",
+  "20 of 20 traces failed",
+  "22 errors in the logs",
+  `Name changed: ${RIGHT_NAME} → ${WRONG_NAME}`,
+];
+const CAUSE = CLUES.length - 1;
+const PHONE_CLUES = [0, 2, 4, CAUSE]; // a narrow screen has room for four
+
+const CAPTIONS = [
+  { text: "A shop’s checkout just broke.", from: 2.95, to: 4.35 },
+  { text: "Exibit pulls in every clue.", from: 4.4, to: 5.8 },
+  { text: "One typo caused it.", from: 5.95, to: 7.25 },
+];
+
+const INKS = ["#ff3b00", "#ff7a45", "#2a2521", "#8d8273"];
+// Fixed pseudo-random debris, so every play looks the same.
+const DEBRIS = Array.from({ length: 150 }, (_, i) => {
+  const n = (k: number) => {
+    const v = Math.sin((i + 1) * k) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  return {
+    angle: n(12.9898) * Math.PI * 2,
+    offset: n(78.233),
+    rate: 0.34 + n(37.719) * 0.4,
+    reach: 0.55 + n(93.989) * 0.6,
+    width: 1 + n(53.117) * 2.8,
+    ink: INKS[Math.floor(n(21.137) * INKS.length)],
+  };
+});
 
 type CartoonChar = "E" | "x" | "i" | "b" | "t";
 
@@ -455,6 +495,10 @@ function RealEye({
   );
 }
 
+export const X_PATH =
+  "M120 154 C130 150 210 158 230 160 C270 166 284 224 338 227 C390 228 414 169 450 160 L566 151 Q581 148 574 167 C550 214 487 276 486 311 C485 349 534 386 567 402 Q572 405 566 414 L540 458 Q537 465 527 464 L440 462 C395 461 383 392 318 390 C256 388 240 458 192 461 L77 463 Q65 464 73 448 C104 389 171 346 170 312 C170 278 111 249 81 236 Q77 234 82 225 L114 161 Z";
+const DEPTH = [5, 4, 3, 2, 1]; // layers under the face of the X, deepest first
+
 interface PixarPreloaderProps {
   playKey?: number;
   onDone?: () => void;
@@ -503,6 +547,19 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
   const lidCurtainTopRef = useRef<SVGPathElement>(null);
   const lidCurtainBottomRef = useRef<SVGPathElement>(null);
   const stageBackdropRef = useRef<HTMLDivElement>(null);
+  const debrisRef = useRef<HTMLCanvasElement>(null);
+  const shockRef = useRef<HTMLDivElement>(null);
+  const clueRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const captionRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const xLayerRefs = useRef<(SVGGElement | null)[]>([]);
+  const ghostRefs = useRef<(SVGGElement | null)[]>([]);
+  const pokedAtRef = useRef<number[]>([]);
+
+  const poke = useCallback((index: number) => {
+    const now = performance.now();
+    // Let one hop finish before the next, so a resting cursor doesn't jam the letter.
+    if (now - (pokedAtRef.current[index] ?? -1e4) > 420) pokedAtRef.current[index] = now;
+  }, []);
 
   const rafRef = useRef<number>(0);
   const finishTimerRef = useRef<number>(0);
@@ -547,6 +604,23 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
     motion.addEventListener("change", onMotionChange);
 
     const start = performance.now();
+    pokedAtRef.current = [];
+
+    // The eyes follow the cursor once it has moved.
+    const pointer = { x: 0, y: 0, active: 0, target: 0 };
+    const onPointerMove = (e: PointerEvent) => {
+      pointer.x = e.clientX - window.innerWidth / 2;
+      pointer.y = e.clientY - window.innerHeight / 2;
+      pointer.target = 1;
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerdown", onPointerMove);
+
+    const canvas = debrisRef.current;
+    const ink = canvas?.getContext("2d") ?? null;
+    let view = { w: 0, h: 0 };
+    let emblemSize = { w: 0, h: 0 };
+    let clueWidths: number[] = [];
 
     // Where each letter sits in the word, measured from the middle of the screen, and how wide the ring is.
     let rest: { x: number; y: number }[] = [];
@@ -563,13 +637,78 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
           : { x: 0, y: 0 },
       );
       ringRadius = (emblemRef.current?.offsetWidth ?? 260) * 0.74;
+      view = { w: window.innerWidth, h: window.innerHeight };
+      emblemSize = {
+        w: emblemRef.current?.offsetWidth ?? 260,
+        h: emblemRef.current?.offsetHeight ?? 184,
+      };
+      clueWidths = clueRefs.current.map((el) => el?.offsetWidth ?? 0);
+      if (canvas && ink) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(view.w * dpr);
+        canvas.height = Math.round(view.h * dpr);
+        ink.setTransform(dpr, 0, 0, dpr, canvas.width / 2, canvas.height / 2);
+      }
     };
     measure();
     window.addEventListener("resize", measure);
 
+    // A touched letter squashes, hops and lands again.
+    const hop = (index: number, now: number) => {
+      const p = (now - (pokedAtRef.current[index] ?? -1e4)) / 620;
+      if (p >= 1) return { y: 0, squash: 0, p: 1 };
+      return {
+        y: -30 * arc(phase(p, 0.12, 0.6)),
+        squash: 0.2 * Math.exp(-3 * p) * Math.cos(p * Math.PI * 5),
+        p,
+      };
+    };
+
+    const drawDebris = (t: number, turn: number) => {
+      if (!ink) return;
+      ink.clearRect(-view.w / 2, -view.h / 2, view.w, view.h);
+      ink.lineCap = "round";
+
+      // The landing kicks up a ring of dust.
+      const puff = phase(t, IMPACT_AT, IMPACT_AT + 0.75);
+      if (puff > 0 && puff < 1) {
+        DEBRIS.slice(0, 44).forEach((d) => {
+          const radius = emblemSize.w * (0.3 + 0.75 * d.reach * easeOutCubic(puff));
+          ink.globalAlpha = (1 - puff) * 0.7;
+          ink.fillStyle = d.ink;
+          ink.beginPath();
+          ink.arc(Math.cos(d.angle) * radius, Math.sin(d.angle) * radius * 0.82, d.width * 1.7 * (1 - puff * 0.6), 0, Math.PI * 2);
+          ink.fill();
+        });
+      }
+
+      // Then the storm drags streaks inward along a spiral.
+      const storm = phase(t, 3.3, 4.7) * (1 - phase(t, 5.5, 5.95));
+      if (storm > 0) {
+        const reach = Math.hypot(view.w, view.h) / 2;
+        DEBRIS.forEach((d) => {
+          const life = (t * d.rate + d.offset) % 1;
+          const radius = emblemSize.w * 0.3 + reach * d.reach * Math.pow(1 - life, 1.5);
+          const angle = d.angle + (turn * Math.PI) / 180 + life * 3.4;
+          const length = (0.05 + 0.26 * storm) * (1 - life * 0.35);
+          ink.globalAlpha = storm * arc(life) * 0.62;
+          ink.strokeStyle = d.ink;
+          ink.lineWidth = d.width;
+          ink.beginPath();
+          ink.arc(0, 0, radius, angle - length, angle);
+          ink.stroke();
+        });
+      }
+      ink.globalAlpha = 1;
+    };
+
+    let last = start;
     const draw = (now: number) => {
       if (doneRef.current) return;
       const t = ((now - start) / 1000) * SPEED;
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      pointer.active += (pointer.target - pointer.active) * (1 - Math.exp(-9 * dt));
 
       // Shared by the letters and their eyes: how far the ring has turned.
       const ringTurn = 760 * easeInQuad(phase(t, 3.2, 5.85));
@@ -580,12 +719,13 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
         if (!el) return;
         const p = phase(t, 0.08 + idx * 0.095, 0.88 + idx * 0.095);
         const { sx, sy, ty, o } = squishyBounce(p);
+        const h = hop(idx, now);
         el.style.opacity = o.toFixed(3);
-        el.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+        el.style.transform = `translate3d(0, ${(ty + h.y).toFixed(2)}px, 0) scale(${(sx + h.squash * 0.8).toFixed(3)}, ${(sy - h.squash).toFixed(3)})`;
 
         const sh = shadowRefs.current[idx];
         if (sh) {
-          const lift = clamp(ty / 48);
+          const lift = clamp(ty / 48 - h.y / 40);
           const tornadoShadowFade = 1 - phase(t, 3.25, 3.9);
           sh.style.opacity = (o * (1 - 0.55 * lift) * 0.24 * tornadoShadowFade).toFixed(3);
           sh.style.transform = `scaleX(${(sx * (1 - 0.28 * lift)).toFixed(3)})`;
@@ -618,13 +758,13 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       const surpriseScale = 1 + clamp(widen, 0, 0.18);
 
       [
-        { ref: eyeWrapLeftRef.current, p: eyeDropL },
-        { ref: eyeWrapRightRef.current, p: eyeDropR },
-      ].forEach(({ ref, p }) => {
+        { ref: eyeWrapLeftRef.current, p: eyeDropL, idx: 2 },
+        { ref: eyeWrapRightRef.current, p: eyeDropR, idx: 4 },
+      ].forEach(({ ref, p, idx }) => {
         if (!ref) return;
         const b = squishyBounce(p);
         ref.style.opacity = b.o.toFixed(3);
-        ref.style.transform = `translate3d(-50%, ${(-b.ty * 0.72).toFixed(2)}px, 0) scale(${(b.sx * surpriseScale).toFixed(3)}, ${(b.sy * surpriseScale).toFixed(3)})`;
+        ref.style.transform = `translate3d(-50%, ${(-b.ty * 0.72 + hop(idx, now).y * 1.5).toFixed(2)}px, 0) scale(${(b.sx * surpriseScale).toFixed(3)}, ${(b.sy * surpriseScale).toFixed(3)})`;
       });
 
       // 3) Expressive eye choreography before getting swept into the tornado
@@ -639,7 +779,9 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
         gx = 10 - 20 * smooth(phase(t, 2.02, 2.34));
         gy = -2 * (1 - smooth(phase(t, 2.02, 2.34)));
       } else if (t < 2.66) {
-        gx = -10 + 10 * smooth(phase(t, 2.34, 2.66));
+        // Something is coming down, so both look up at it.
+        gx = -10 + 10 * smooth(phase(t, 2.34, 2.5));
+        gy = -12 * smooth(phase(t, 2.34, 2.5));
       }
       // Once the X lands, both eyes lock on to it and stay locked while they circle it.
       const stare = smooth(phase(t, 2.62, 2.9));
@@ -649,8 +791,17 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       ].forEach(({ pupil, core, idx }) => {
         // From a letter on the ring, the X is straight back along its own angle. The letter turns with the ring.
         const inward = ((LETTERS[idx].ring + 180) * Math.PI) / 180;
-        const px = gx * (1 - stare) + Math.cos(inward) * 13 * stare;
-        const py = gy * (1 - stare) + Math.sin(inward) * 13 * stare;
+        // Until something starts falling, the cursor is the most interesting thing on screen.
+        const home = rest[idx] ?? { x: 0, y: 0 };
+        const dx = pointer.x - home.x;
+        const dy = pointer.y - (home.y - ringRadius * 0.25);
+        const far = Math.hypot(dx, dy) || 1;
+        const pullTo = Math.min(13, far / 14);
+        const follow = pointer.active * phase(t, 1.5, 1.7) * (1 - phase(t, 2.32, 2.45));
+        const lookX = gx + ((dx / far) * pullTo - gx) * follow;
+        const lookY = gy + ((dy / far) * pullTo - gy) * follow;
+        const px = lookX * (1 - stare) + Math.cos(inward) * 13 * stare;
+        const py = lookY * (1 - stare) + Math.sin(inward) * 13 * stare;
         pupil?.setAttribute("transform", `translate(${px.toFixed(2)}, ${py.toFixed(2)})`);
         core?.setAttribute("r", (10.5 + 4 * stare).toFixed(2));
       });
@@ -658,10 +809,12 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       const blinkL = Math.max(
         arc(phase(t, 1.96, 2.16)),
         arc(phase(t, 2.68, 2.83)),
+        arc(phase(hop(2, now).p, 0, 0.4)),
       );
       const blinkR = Math.max(
         arc(phase(t, 2.0, 2.2)),
         arc(phase(t, 2.72, 2.87)),
+        arc(phase(hop(4, now).p, 0, 0.4)),
       );
       [
         { top: lidTopLeftRef.current, bot: lidBottomLeftRef.current, b: blinkL },
@@ -692,37 +845,52 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
         outerDeg = 1440;
       }
 
-      if (outerXRef.current) {
-        outerXRef.current.setAttribute(
-          "transform",
-          `rotate(${outerDeg.toFixed(2)} 323 307)`,
-        );
-      }
+      const spun = `rotate(${outerDeg.toFixed(2)} 323 307)`;
+      outerXRef.current?.setAttribute("transform", spun);
+      xLayerRefs.current.forEach((el) => el?.setAttribute("transform", spun));
+
+      // At full speed the arms smear behind themselves.
+      const whirl = Math.pow(Math.sin(tornadoSpin * Math.PI), 2);
+      ghostRefs.current.forEach((el, i) => {
+        el?.setAttribute("transform", `rotate(${(outerDeg - (i + 1) * 13 * whirl).toFixed(2)} 323 307)`);
+        el?.setAttribute("opacity", (whirl * (0.34 - i * 0.09)).toFixed(3));
+      });
+
+      // Each letter that goes in gives the X a small gulp.
+      const gulp = LETTERS.reduce((sum, { delayOrder }) => {
+        const gone = 5.26 + delayOrder * 0.2;
+        return sum + 0.05 * arc(phase(t, gone, gone + 0.2));
+      }, 0);
 
       // Emblem stays grounded dead-center with STATIC upright central eye!
       if (emblemRef.current) {
-        if (t < 2.55) {
-          emblemRef.current.style.opacity = "0";
-          emblemRef.current.style.transform =
-            "translate3d(-50%, -50%, 0) scale(0.3)";
+        if (t < IMPACT_AT) {
+          // Falls towards the page from in front of it.
+          const fall = easeInQuad(phase(t, 2.44, IMPACT_AT));
+          emblemRef.current.style.opacity = phase(t, 2.44, 2.54).toFixed(3);
+          emblemRef.current.style.transform = `translate3d(-50%, ${(-50 - 70 * (1 - fall)).toFixed(1)}%, 0) scale(${(2.3 - 1.28 * fall).toFixed(3)})`;
         } else if (t < 3.35) {
-          const p = easeOutBack(emblemIn);
-          emblemRef.current.style.opacity = clamp(emblemIn * 6).toFixed(3);
-          emblemRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(0.3 + 0.72 * p).toFixed(3)})`;
+          const p = phase(t, IMPACT_AT, 3.35);
+          const squash = 0.26 * Math.exp(-4.6 * p) * Math.cos(p * Math.PI * 4);
+          emblemRef.current.style.opacity = "1";
+          emblemRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(1.02 + squash).toFixed(3)}, ${(1.02 - squash).toFixed(3)})`;
         } else if (t < 5.95) {
-          const sc = 1.02 + 0.14 * Math.sin(tornadoSpin * Math.PI);
+          const sc = 1.02 + 0.14 * Math.sin(tornadoSpin * Math.PI) + gulp;
           emblemRef.current.style.opacity = "1";
           emblemRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${sc.toFixed(3)})`;
         } else {
           const lockBounce = 1 + 0.035 * Math.sin(stopBrake * Math.PI);
           emblemRef.current.style.opacity = "1";
-          const lean = 0.55 * easeInCubic(phase(t, 6.4, BLINK_SWAP_AT));
+          const lean = 0.55 * easeInCubic(phase(t, LEAN_AT, BLINK_SWAP_AT));
           emblemRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(1.06 * lockBounce + lean).toFixed(3)})`;
         }
       }
 
       if (tornadoRef.current) {
         tornadoRef.current.style.opacity = t < 5.95 ? "1" : "0";
+        // The landing shakes the word.
+        const jolt = t < IMPACT_AT ? 0 : 11 * Math.exp(-7 * (t - IMPACT_AT));
+        tornadoRef.current.style.transform = `translate3d(${(Math.sin(t * 71) * jolt).toFixed(1)}px, ${(Math.cos(t * 83) * jolt).toFixed(1)}px, 0)`;
       }
 
       // Progressive 5-band tornado swirls: each ring joins IN ORDER as rotation builds up!
@@ -750,18 +918,76 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
         );
       });
 
-      // Central Eye pupil locks dead-center
+      drawDebris(t, ringTurn);
+
+      if (shockRef.current) {
+        const p = phase(t, IMPACT_AT, IMPACT_AT + 0.6);
+        shockRef.current.style.opacity = (p > 0 ? (1 - p) * 0.75 : 0).toFixed(3);
+        shockRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(0.45 + 2.3 * easeOutCubic(p)).toFixed(3)})`;
+      }
+
+      // The clues blow in, circle the X and are pulled in. The cause drops out of the storm and stays.
+      let causeX = 0;
+      let causeY = 0;
+      clueRefs.current.forEach((el, i) => {
+        if (!el) return;
+        const isCause = i === CAUSE;
+        const narrow = view.w < 700;
+        const place = narrow ? PHONE_CLUES.indexOf(i) * 90 + 35 : 60 * i;
+        if (narrow && !PHONE_CLUES.includes(i)) {
+          el.style.opacity = "0";
+          return;
+        }
+        const arrive = easeOutCubic(phase(t, 3.0 + i * 0.09, 3.6 + i * 0.09));
+        const pull = isCause ? 0 : easeInQuad(phase(t, 4.55 + i * 0.14, 5.3 + i * 0.14));
+        const swing = (place - 150 + 26 * (t - 3) + 210 * easeInQuad(phase(t, 4.3, 6))) * (Math.PI / 180);
+        const roomX = view.w / 2 - (clueWidths[i] ?? 0) / 2 - 12;
+        const rx = Math.max(40, Math.min(roomX, emblemSize.w * 1.45));
+        const ry = Math.min(view.h * 0.3, emblemSize.w * 1.02);
+        const spread = (1 + 1.3 * (1 - arrive)) * (1 - pull);
+        let x = Math.cos(swing) * rx * spread;
+        let y = Math.sin(swing) * ry * spread;
+        let size = (0.94 + 0.1 * Math.sin(swing)) * (1 - 0.85 * pull);
+        let leaving = 1;
+        let tilt = Math.sin(swing * 2 + i) * 5 + pull * 120;
+        if (isCause) {
+          const settle = easeInOutCubic(phase(t, 5.55, 6.1));
+          const lean = easeInCubic(phase(t, LEAN_AT, BLINK_SWAP_AT));
+          const restY = Math.min(emblemSize.h * 0.53 + 54, view.h * 0.5 - 130) * (1 + 0.5 * lean);
+          x *= 1 - settle;
+          y += (restY - y) * settle;
+          size += ((narrow ? 1.12 : 1.4) + 0.08 * arc(phase(t, 6.1, 6.4)) - size) * settle;
+          tilt *= 1 - settle;
+          leaving = 1 - phase(t, LEAN_AT, LEAN_AT + 0.25);
+          causeX = x;
+          causeY = y;
+          el.dataset.found = t >= 5.95 ? "true" : "false";
+        }
+        el.style.opacity = t >= BLINK_SWAP_AT ? "0" : (arrive * leaving * (1 - easeInCubic(phase(pull, 0.55, 1)))).toFixed(3);
+        el.style.transform = `translate3d(calc(${x.toFixed(1)}px - 50%), calc(${y.toFixed(1)}px - 50%), 0) rotate(${tilt.toFixed(1)}deg) scale(${size.toFixed(3)})`;
+      });
+
+      captionRefs.current.forEach((el, i) => {
+        if (!el) return;
+        const { from, to } = CAPTIONS[i];
+        const shown = smooth(phase(t, from, from + 0.22)) * (1 - smooth(phase(t, to - 0.18, to)));
+        el.style.opacity = shown.toFixed(3);
+        el.style.transform = `translate3d(0, ${(12 * (1 - phase(t, from, from + 0.3))).toFixed(1)}px, 0)`;
+      });
+
+      // The big eye never loses sight of the cause, then looks straight out before it blinks.
       if (centerPupilRef.current) {
-        const focus = t >= 5.95 ? Math.sin(stopBrake * Math.PI) * 2.5 : 0;
+        const watch = phase(t, 3.5, 3.9) * (1 - smooth(phase(t, 6.85, LEAN_AT)));
+        const far = Math.hypot(causeX, causeY) || 1;
         centerPupilRef.current.setAttribute(
           "transform",
-          `translate(${focus.toFixed(1)}, 0)`,
+          `translate(${((causeX / far) * 46 * watch).toFixed(1)}, ${((causeY / far) * 20 * watch).toFixed(1)})`,
         );
       }
 
       // The blink: eyes shut, a beat of black while the stage is swapped out, then open on the landing page.
       const lidShut =
-        t < 7.05 ? easeInOutCubic(phase(t, 6.5, 6.95)) : 1 - easeInOutCubic(phase(t, 7.1, TOTAL_END));
+        t < 7.75 ? easeInOutCubic(phase(t, 7.2, 7.65)) : 1 - easeInOutCubic(phase(t, 7.8, TOTAL_END));
 
       // Central eye blinks shut right alongside the viewport eyelids
       if (centerLidTopRef.current && centerLidBottomRef.current) {
@@ -792,15 +1018,15 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       }
 
       if (hudBarRef.current) {
-        hudBarRef.current.style.transform = `scaleX(${clamp(t / 6.5).toFixed(3)})`;
+        hudBarRef.current.style.transform = `scaleX(${clamp(t / 7.2).toFixed(3)})`;
         hudBarRef.current.style.opacity = swapped ? "0" : "1";
       }
 
       // Subtle warm aura behind the static eye during the dead-still hold before blinking
       if (eyeHaloRef.current && !swapped) {
         const holdGlow =
-          t >= 5.95 && t <= 6.8
-            ? Math.sin(phase(t, 5.95, 6.8) * Math.PI) * 0.55
+          t >= 5.95 && t <= 7.5
+            ? Math.sin(phase(t, 5.95, 7.5) * Math.PI) * 0.8
             : 0;
         eyeHaloRef.current.style.opacity = holdGlow.toFixed(3);
         eyeHaloRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(0.85 + holdGlow * 0.45).toFixed(3)})`;
@@ -820,6 +1046,8 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       cancelAnimationFrame(rafRef.current);
       window.clearTimeout(finishTimerRef.current);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerMove);
       window.removeEventListener("resize", measure);
       motion.removeEventListener("change", onMotionChange);
     };
@@ -856,6 +1084,8 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
       >
         <TornadoSpiralLayer setBandRef={setBandRef} />
       </div>
+      <canvas className="squeezy-debris" ref={debrisRef} aria-hidden="true" />
+      <div className="squeezy-shock" ref={shockRef} aria-hidden="true" />
 
       {/* Squishy cartoon Exibit wordmark pulled letter-by-letter into the vortex */}
       <div className="squeezy-tornado-wrap" ref={tornadoRef}>
@@ -872,6 +1102,8 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
                 ref={(el) => {
                   slotRefs.current[idx] = el;
                 }}
+                onPointerEnter={() => poke(idx)}
+                onPointerDown={() => poke(idx)}
                 aria-hidden="true"
               >
                 <span
@@ -924,6 +1156,12 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
               <stop offset="100%" stopColor="#c92500" />
             </linearGradient>
 
+            <linearGradient id="xRim" x1="20%" y1="0%" x2="70%" y2="100%">
+              <stop offset="0%" stopColor="#ffc2a6" stopOpacity="0.95" />
+              <stop offset="50%" stopColor="#ff8a5c" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#ff8a5c" stopOpacity="0" />
+            </linearGradient>
+
             <radialGradient id="centerSclera" cx="44%" cy="38%" r="62%">
               <stop offset="0%" stopColor="#fffaf2" />
               <stop offset="72%" stopColor="#f5efe3" />
@@ -935,12 +1173,36 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
             </clipPath>
           </defs>
 
+          {[0, 1, 2].map((i) => (
+            <g key={`ghost-${i}`} ref={(el) => { ghostRefs.current[i] = el; }} opacity="0">
+              <path d={X_PATH} fill="#ff5a24" />
+            </g>
+          ))}
+
+          {/* The thickness always hangs straight down, however far the X has turned. */}
+          {DEPTH.map((level, i) => (
+            <g key={`depth-${level}`} transform={`translate(0 ${level * 5})`}>
+              <g ref={(el) => { xLayerRefs.current[i] = el; }}>
+                <path d={X_PATH} fill={level === 5 ? "#7d1700" : "#a82000"} />
+              </g>
+            </g>
+          ))}
+
           <g ref={outerXRef} transform="rotate(0 323 307)">
             <path
-              d="M120 154 C130 150 210 158 230 160 C270 166 284 224 338 227 C390 228 414 169 450 160 L566 151 Q581 148 574 167 C550 214 487 276 486 311 C485 349 534 386 567 402 Q572 405 566 414 L540 458 Q537 465 527 464 L440 462 C395 461 383 392 318 390 C256 388 240 458 192 461 L77 463 Q65 464 73 448 C104 389 171 346 170 312 C170 278 111 249 81 236 Q77 234 82 225 L114 161 Z"
+              d={X_PATH}
               fill="url(#xOrangeBody)"
             />
+            <path d={X_PATH} fill="none" stroke="url(#xRim)" strokeWidth="5" strokeLinejoin="round" />
           </g>
+          {/* Rim of the socket, so the eye sits in the X */}
+          <path
+            d="M210 337 C248 264 395 214 460 276 C422 346 294 400 212 345 Q206 343 210 337 Z"
+            fill="none"
+            stroke="#8f1b00"
+            strokeWidth="9"
+            strokeLinejoin="round"
+          />
 
           <g clipPath="url(#centerEyeClip)">
             <path
@@ -981,6 +1243,32 @@ export function PixarPreloader({ playKey = 0, onDone }: PixarPreloaderProps) {
           </g>
         </svg>
       </div>
+
+      {CLUES.map((clue, i) => (
+        <span
+          key={clue}
+          className="squeezy-clue"
+          data-cause={i === CAUSE}
+          ref={(el) => {
+            clueRefs.current[i] = el;
+          }}
+          aria-hidden="true"
+        >
+          {clue}
+        </span>
+      ))}
+      <p className="squeezy-caption" aria-hidden="true">
+        {CAPTIONS.map(({ text }, i) => (
+          <span
+            key={text}
+            ref={(el) => {
+              captionRefs.current[i] = el;
+            }}
+          >
+            {text}
+          </span>
+        ))}
+      </p>
 
       {/* Eyelids over the whole screen. The gap between them is eye-shaped. */}
       <svg className="squeezy-lids" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

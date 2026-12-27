@@ -3,31 +3,46 @@
 import { type ReactNode, useState } from "react";
 import { CHECKOUT_FAILURES, PAYMENT_FAILURES } from "./case-data";
 import { ErrorChart } from "./error-chart";
+import { NAME_END, NAME_START, RIGHT_LETTERS, RIGHT_NAME, WRONG_LETTERS } from "./typo";
 
-type Finding = { id: string; proven: boolean; text: string; title: string; evidence: ReactNode };
+type Finding = {
+  id: string;
+  proven: boolean;
+  text: string;
+  title: string;
+  evidence: ReactNode;
+};
 
-// What the recorded run found, put in everyday words. See case-data.ts for the source.
+// What the recorded run found, put in everyday words, with the mistake from typo.ts.
+// See case-data.ts for the source.
 const FINDINGS: Finding[] = [
   {
     id: "change",
     proven: true,
     text: "At 16:44, an update changed where checkout sends payments.",
-    title: "One digit was wrong",
+    title: "Two letters were swapped",
     evidence: (
       <>
         <dl className="lp-digits">
           <div>
             <dt>Before</dt>
-            <dd>50051</dd>
+            <dd>{RIGHT_NAME}</dd>
           </div>
           <div>
             <dt>After</dt>
             <dd>
-              5005<mark>2</mark>
+              {NAME_START}
+              <mark>
+                <i aria-hidden="true">{RIGHT_LETTERS}</i>
+                <i>{WRONG_LETTERS}</i>
+              </mark>
+              {NAME_END}
             </dd>
           </div>
         </dl>
-        <p>Nothing was listening at the new address, so payments were refused.</p>
+        <p>
+          No service has that name, so checkout couldn’t reach payments.
+        </p>
       </>
     ),
   },
@@ -64,8 +79,8 @@ const FINDINGS: Finding[] = [
     title: "No evidence to show",
     evidence: (
       <p>
-        Exibit looked for error messages and found none. An empty search isn’t something it can show you, so it calls this
-        a guess.
+        Exibit looked for error messages and found none. An empty search isn’t
+        something it can show you, so it calls this a guess.
       </p>
     ),
   },
@@ -86,10 +101,16 @@ export function Example() {
               aria-controls={`evidence-${finding.id}`}
               onClick={() => setActive(finding.id)}
             >
-              <span className={finding.proven ? undefined : "lp-guess"}>{finding.text}</span>
+              <span className={finding.proven ? undefined : "lp-guess"}>
+                {finding.text}
+              </span>
               {!finding.proven && <span className="lp-sr"> (a guess)</span>}
             </button>
-            <div id={`evidence-${finding.id}`} className="lp-evidence" hidden={!open}>
+            <div
+              id={`evidence-${finding.id}`}
+              className="lp-evidence"
+              hidden={!open}
+            >
               <h4>{finding.title}</h4>
               {finding.evidence}
             </div>

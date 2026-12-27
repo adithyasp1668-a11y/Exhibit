@@ -1,9 +1,11 @@
+import { FooterWord } from "./footer-word";
 import "./footer.css";
 
 const LINKS = [
   { href: "#how", label: "How it works" },
-  { href: "#features", label: "What it does" },
-  { href: "#different", label: "What’s different" },
+  { href: "#features", label: "Features" },
+  { href: "#different", label: "Recovery" },
+  { href: "#faq", label: "FAQ" },
   { href: "#team", label: "Team" },
 ];
 
@@ -33,7 +35,7 @@ export function Footer() {
             <p>Built for CODERED’26</p>
           </div>
         </div>
-        <div className="lf-word" data-word="Exibit" aria-hidden="true" />
+        <FooterWord />
       </div>
     </footer>
   );
