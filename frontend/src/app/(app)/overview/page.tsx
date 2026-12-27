@@ -11,6 +11,7 @@ import {
 import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
 import { useLive } from "@/components/live/provider";
 import { NewAlert } from "@/components/live/new-alert";
+import { MoneyAtRisk, SourceFreshness } from "@/components/live/overview-extra";
 import { Metrics, Panel } from "@/components/workspace/common";
 import {
   alertTitle,
@@ -134,6 +135,8 @@ export default function OverviewPage() {
             </p>
           )}
         </section>
+        <SourceFreshness />
+        <MoneyAtRisk />
       </div>
     </>
   );

@@ -10,7 +10,14 @@ import { Problem } from "./bits";
 import { MetricChart } from "./metric-chart";
 import { useLoad } from "./provider";
 
-function TraceBars({ record }: { record: TraceRecord }) {
+/** `service` marks the steps one service handled. */
+export function TraceBars({
+  record,
+  service,
+}: {
+  record: TraceRecord;
+  service?: string;
+}) {
   const total = record.total_duration_ms || 1;
   return (
     <>
@@ -23,6 +30,7 @@ function TraceBars({ record }: { record: TraceRecord }) {
           <li
             key={span.span_id}
             data-bad={span.status !== "ok" || undefined}
+            data-picked={span.service === service || undefined}
           >
             <div>
               <strong>{span.service}</strong>

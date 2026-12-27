@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Expand, Minimize, Network, RotateCw } from "lucide-react";
-import { LinkBadge, Problem, StateTag, Waiting } from "@/components/live/bits";
+import { LinkBadge, Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
 import { useLive, useLoad } from "@/components/live/provider";
+import { ServiceInspector } from "@/components/live/service-inspector";
 import { Blank, Heading } from "@/components/workspace/common";
 import { alertTitle, caseState, serviceEdges, when } from "@/lib/live/cases";
 import { api, request } from "@/lib/live/client";
@@ -131,6 +132,7 @@ export default function ServicesPage() {
             {recent.data ? `Jaeger · ${recent.data.trace_count} recent checkout traces` :
               recent.error ? "Jaeger unavailable · saved case connections only" : "Checking recent traces…"}
           </span>
+          {recent.error && <Tag tone="act">Partial map</Tag>}
           <LinkBadge />
           <button className="control" onClick={toggle}>
             {full ? <Minimize size={15} /> : <Expand size={15} />}{" "}
@@ -177,7 +179,16 @@ export default function ServicesPage() {
           </div>
           <div className="case-body">
             <ServiceReadings service={picked} />
+            <ServiceInspector
+              key={picked}
+              service={picked}
+              edges={edges}
+              cases={cases ?? []}
+              onSelect={setPicked}
+            />
             {related.length > 0 && (
+              <section>
+              <h2>Incidents</h2>
               <ul className="plain-list">
                 {related.map((item) => (
                   <li key={item.id}>
@@ -188,6 +199,7 @@ export default function ServicesPage() {
                   </li>
                 ))}
               </ul>
+              </section>
             )}
           </div>
         </section>

@@ -7,6 +7,7 @@ import {
   canCheckRecovery,
   canCompare,
   canRunFix,
+  causeEvidence,
   caseState,
   edgesNear,
   evidenceIds,
@@ -20,8 +21,13 @@ import {
   optionResult,
   plainCauses,
   recovered,
+  requestsThrough,
   serviceEdges,
+  silentSources,
+  sourceStatus,
+  spansOf,
   when,
+  withoutSource,
 } from "../src/lib/live/cases.ts";
 
 const cause = {
@@ -221,4 +227,49 @@ test("a person checks recovery when Exibit cannot measure it", () => {
   assert.equal(canCheckRecovery(make({ ...practice, metric: "error_rate_pct" })), true);
   assert.equal(canCheckRecovery(make({ ...practice, metric: "kube_pod_container_status_restarts_total" })), false);
   assert.equal(canCheckRecovery(make({ data_source: "cluster", metric: "error_rate_pct" })), false);
+});
+
+const look = (tool, extra = {}) => ({
+  step: 1, kind: "tool", tool, args: {}, status: "ok", summary: "", exhibits: [], edges: [], ...extra,
+});
+const slow = { ...cause, service: "cart", cause_type: "latency", claims: [{ text: "x", exhibits: ["TRACE-1", "MET-1"], status: "supported" }] };
+
+test("a cause is doubted only when every telltale reading stayed normal", () => {
+  const read = (id, summary, service = "cart") =>
+    look("get_metrics", { args: { service, metric: "http_request_duration_p95_ms" }, exhibits: [id], summary });
+  const against = (...tool_log) => causeEvidence(make({ tool_log }), slow).against.map(({ id }) => id);
+  assert.deepEqual(against(read("MET-1", "baseline 5ms, no anomaly")), ["MET-1"]);
+  assert.deepEqual(against(read("MET-1", "no anomaly"), read("MET-2", "ANOMALY from 10:00")), []);
+  const other = causeEvidence(make({ tool_log: [read("MET-1", "no anomaly", "frontend")] }), slow);
+  assert.deepEqual([other.against, other.missing], [[], ["The response time of cart was never read."]]);
+  assert.deepEqual(causeEvidence(make({ tool_log: [] }), { ...slow, cause_type: "bad_config" }).missing, []);
+});
+
+test("removing a source counts the evidence that is left", () => {
+  assert.deepEqual(withoutSource(slow), [
+    { name: "Prometheus", lost: 1, left: 1 },
+    { name: "Jaeger", lost: 1, left: 1 },
+  ]);
+  assert.deepEqual(withoutSource({ ...slow, claims: [] }), []);
+});
+
+test("a source's last answer is kept apart from its latest result", () => {
+  const old = make({ id: "old", firing_time: "2026-12-26T10:00:00Z", tool_log: [look("get_logs")] });
+  const fresh = make({ id: "new", firing_time: "2026-12-27T10:00:00Z", tool_log: [look("get_logs", { status: "unavailable" })] });
+  const loki = sourceStatus([old, fresh], "Loki");
+  assert.deepEqual([loki.state, loki.answered.id], ["silent", "old"]);
+  assert.deepEqual(sourceStatus([old], "Jaeger"), { state: "unused", answered: null });
+  assert.deepEqual(silentSources(fresh), ["Loki"]);
+});
+
+test("a service only reports the parts of a request it handled", () => {
+  const span = (service, duration_ms, status = "ok") => ({ service, duration_ms, status });
+  const record = { spans: [span("cart", 4), span("cart", 9, "error"), span("web", 20, "slow")] };
+  assert.deepEqual(spansOf(record, "cart"), { count: 2, longest: 9, failed: 1 });
+  assert.equal(spansOf(record, "web").failed, 0);
+  assert.equal(spansOf(record, "mail"), null);
+  const trace = look("get_traces", { args: { service: "web" }, exhibits: ["TRACE-1"], edges: [{ caller: "web", callee: "cart" }] });
+  const item = make({ tool_log: [trace] });
+  assert.deepEqual(requestsThrough([item], "cart").map(({ id }) => id), ["TRACE-1"]);
+  assert.deepEqual(requestsThrough([item], "mail"), []);
 });

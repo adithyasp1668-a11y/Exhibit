@@ -15,21 +15,37 @@ type Order = {
   shipment_count: number; action_id: string | null; operation_state: string | null;
   steps: {event_type: string; observed_at: string; service: string; operation: string; trace_id: string}[];
 };
-type Ledger = {items: Order[]; affected: number; exposure_minor: number; recovered_minor: number};
+export type Ledger = {items: Order[]; affected: number; currency: string; exposure_minor: number; recovered_minor: number};
 type Plan = {
   action_id: string; preview_ref: string; target_revision: string; expires_at: string;
   checks: string[]; estimated_effect: {max_shipments: number; new_payments: number};
 };
 type Investigation = {
   finding: {outcome: string; model_status: string; summary: string; critical_ids: string[];
-    hypotheses: {service: string; fault_type: string; supporting_ids: string[]; contradicting_ids: string[]}[]};
+    hypotheses: {service: string; fault_type: string; supporting_ids: string[]; contradicting_ids: string[]}[];
+    missing_checks: string[]; next_check: string | null;
+    sensitivity: {omitted_source: string | null; omitted_evidence_id: string | null; outcome: string}[]};
   edges: Edge[];
   evidence: {evidence_id: string; source: string; query: string; service: string; value: number|null; status: string}[];
 };
 const base = "/api/v1/orders";
 const usd = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
-const money = (minor: number | null) => minor == null ? "Unknown" : usd.format(minor/100);
+export const money = (minor: number | null) => minor == null ? "Unknown" : usd.format(minor/100);
 const label = (value: string) => value.replaceAll("_"," ");
+const SENSITIVITY: Record<string,string> = {stable:"same cause",changed:"a different cause leads",inconclusive:"no clear cause"};
+
+/** The order ledger, refreshed while a reviewer is signed in. */
+export function useLedger() {
+  const {reviewer} = useSignIn();
+  const ledger = useLoad(reviewer?.name ?? null,()=>request<Ledger>(base));
+  const {reload} = ledger;
+  useEffect(()=>{
+    if (!reviewer) return;
+    const timer=setInterval(reload,30000);
+    return ()=>clearInterval(timer);
+  },[reviewer,reload]);
+  return {...ledger,reviewer};
+}
 
 function Details({order,refresh}:{order: Order; refresh: () => void}) {
   const [plan,setPlan] = useState<Plan>();
@@ -85,6 +101,10 @@ function Details({order,refresh}:{order: Order; refresh: () => void}) {
       <p>{dna.finding.summary}</p>
       {dna.finding.hypotheses.map(h=><p key={h.service+h.fault_type}>{h.service} · {label(h.fault_type)} · {h.supporting_ids.length} supporting · {h.contradicting_ids.length} contradicting</p>)}
       {dna.evidence.map(e=><p key={e.evidence_id}>{dna.finding.critical_ids.includes(e.evidence_id) ? "Critical · " : ""}{e.source} · {e.service} · {label(e.query)} = {e.value ?? e.status}</p>)}
+      {dna.finding.sensitivity.filter(s=>s.omitted_source).map(s=><p key={s.omitted_source}>Without {s.omitted_source} · {SENSITIVITY[s.outcome] ?? label(s.outcome)}</p>)}
+      {dna.finding.missing_checks.length>0 && <><h3>Not checked</h3>
+        <ul className="plain-list">{dna.finding.missing_checks.map(c=><li key={c}>{label(c)}</li>)}</ul></>}
+      {dna.finding.next_check && <p>Check next: {label(dna.finding.next_check)}</p>}
       {dna.edges.length>0 && <CaseMap edges={dna.edges}/>}
     </section>}
     {order.state==="rejected" && !plan && <>

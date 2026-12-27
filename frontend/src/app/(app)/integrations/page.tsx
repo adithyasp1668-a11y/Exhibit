@@ -12,50 +12,60 @@ import {
 } from "lucide-react";
 import { LinkBadge, Problem, Tag } from "@/components/live/bits";
 import { useAction, useLive } from "@/components/live/provider";
+import { useLedger } from "@/components/live/purchases";
 import { Heading } from "@/components/workspace/common";
-import { when, type Tone } from "@/lib/live/cases";
+import {
+  SOURCES,
+  sourceStatus,
+  when,
+  type SourceName,
+  type Tone,
+} from "@/lib/live/cases";
 
-/** Each source is judged by the last investigation step that asked it something. */
-const SOURCES: {
-  name: string;
-  type: string;
-  icon: LucideIcon;
-  tools: string[];
-  description: string;
-}[] = [
-  {
-    name: "Prometheus",
-    type: "Numbers",
+const ABOUT: Record<SourceName, { icon: LucideIcon; description: string }> = {
+  Prometheus: {
     icon: Activity,
-    tools: ["get_metrics"],
     description: "How fast, how busy and how healthy each service is.",
   },
-  {
-    name: "Jaeger",
-    type: "Requests",
+  Jaeger: {
     icon: ListTree,
-    tools: ["get_traces", "get_service_graph"],
     description: "The path of a request through every service it touched.",
   },
-  {
-    name: "Loki",
-    type: "Logs",
+  Loki: {
     icon: FileClock,
-    tools: ["get_logs"],
     description: "What each service wrote down while it was failing.",
   },
-  {
-    name: "Kubernetes",
-    type: "Cluster",
+  Kubernetes: {
     icon: Boxes,
-    tools: ["get_k8s_events", "get_recent_changes"],
     description: "Restarts, new versions and changed settings.",
   },
-];
+};
+
+/** The ledger only opens for a signed-in reviewer, so say when we can't tell. */
+function ordersState({ data, error, reviewer }: ReturnType<typeof useLedger>): {
+  tone: Tone;
+  state: string;
+  seen: string;
+} {
+  if (!reviewer) return { tone: "quiet", state: "Sign in to check", seen: "" };
+  if (error) return { tone: "bad", state: "No answer", seen: "" };
+  if (!data) return { tone: "quiet", state: "Checking", seen: "" };
+  const times = data.items.flatMap((order) =>
+    order.steps.map((step) => Date.parse(step.observed_at)),
+  );
+  return times.length
+    ? {
+        tone: "good",
+        state: "Receiving orders",
+        seen: `Newest order event ${when(new Date(Math.max(...times)).toISOString())} UTC`,
+      }
+    : { tone: "quiet", state: "Connected, no orders yet", seen: "" };
+}
 
 export default function IntegrationsPage() {
   const { cases, config, link, refresh } = useLive();
   const { busy, run } = useAction();
+  const ledger = useLedger();
   const cards: {
     name: string;
     type: string;
@@ -64,20 +74,20 @@ export default function IntegrationsPage() {
     tone: Tone;
     state: string;
     seen: string;
-  }[] = SOURCES.map(({ tools, ...source }) => {
-    const item = cases?.find((other) =>
-      other.tool_log.some((step) => tools.includes(step.tool)),
-    );
-    const step = item?.tool_log.findLast((s) => tools.includes(s.tool));
+  }[] = SOURCES.map(({ name, type }) => {
+    const { state, answered } = sourceStatus(cases ?? [], name);
     return {
-      ...source,
-      tone: !step ? "quiet" : step.status === "ok" ? "good" : "bad",
-      state: !step
-        ? "Not used yet"
-        : step.status === "ok"
-          ? "Answered"
-          : "No answer",
-      seen: item ? when(item.firing_time) : "—",
+      name,
+      type,
+      ...ABOUT[name],
+      ...{
+        answered: { tone: "good" as const, state: "Answered" },
+        silent: { tone: "bad" as const, state: "No answer" },
+        unused: { tone: "quiet" as const, state: "Not used yet" },
+      }[state],
+      seen: answered
+        ? `Last answered for the ${when(answered.firing_time)} UTC incident`
+        : "",
     };
   });
   const online = link === "online" && config;
@@ -90,7 +100,7 @@ export default function IntegrationsPage() {
       description: "Sends an alert here, which opens an incident by itself.",
       tone: byAlert ? "good" : "quiet",
       state: byAlert ? "Has sent alerts" : "No alerts yet",
-      seen: byAlert ? when(byAlert.firing_time) : "—",
+      seen: byAlert ? `Last alert ${when(byAlert.firing_time)} UTC` : "",
     },
     {
       name: "AI model",
@@ -101,7 +111,7 @@ export default function IntegrationsPage() {
         : "Reads the evidence and suggests a cause.",
       tone: online && config.models.length ? "good" : "quiet",
       state: online && config.models.length ? "Set up" : "Not known",
-      seen: "—",
+      seen: "",
     },
     {
       name: "Reviewers",
@@ -114,16 +124,14 @@ export default function IntegrationsPage() {
           ? "Set up"
           : "Nobody set up"
         : "Not known",
-      seen: "—",
+      seen: "",
     },
     {
       name: "Order records",
       type: "Orders and payments",
       icon: Binary,
-      description: "Matching orders to payments is planned, but not built yet.",
-      tone: "quiet",
-      state: "Not built yet",
-      seen: "—",
+      description: "Each order’s payment and shipping steps, matched together.",
+      ...ordersState(ledger),
     },
   );
   return (
@@ -135,7 +143,10 @@ export default function IntegrationsPage() {
         <button
           className="control"
           disabled={Boolean(busy)}
-          onClick={() => void run("check", refresh)}
+          onClick={() => {
+            ledger.reload();
+            void run("check", refresh);
+          }}
         >
           {busy ? "Checking…" : "Check again"}
         </button>
@@ -159,7 +170,7 @@ export default function IntegrationsPage() {
               </header>
               <p>{description}</p>
               <Tag tone={tone}>{state}</Tag>
-              {seen !== "—" && <small>Last used {seen} UTC</small>}
+              {seen && <small>{seen}</small>}
             </article>
           ),
         )}

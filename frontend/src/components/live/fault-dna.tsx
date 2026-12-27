@@ -5,24 +5,31 @@ import { ArrowLeft, Check, Fingerprint } from "lucide-react";
 import { Blank, Heading, Panel } from "@/components/workspace/common";
 import {
   alertTitle,
+  causeEvidence,
   causeLabel,
   evidenceIds,
   plainCauses,
+  sentence,
+  silentSources,
   stepLabel,
+  withoutSource,
 } from "@/lib/live/cases";
-import type { Case } from "@/lib/live/types";
+import type { Case, Cause } from "@/lib/live/types";
 import { LinkBadge, Tag, Waiting } from "./bits";
 import { useLive } from "./provider";
 
-/** Which piece of evidence speaks for which possible cause. */
+/** Which piece of evidence speaks for or against which possible cause. */
 function Matrix({ item }: { item: Case }) {
-  const cites = (rank: number, id: string) =>
-    item.causes
-      .find((cause) => cause.rank === rank)!
-      .claims.some((claim) => claim.exhibits.includes(id));
+  const columns = item.causes.map((cause) => ({
+    cause,
+    ...causeEvidence(item, cause),
+  }));
   const ids = evidenceIds(item);
   const used = ids.filter((id) =>
-    item.causes.some((cause) => cites(cause.rank, id)),
+    columns.some(
+      ({ backing, against }) =>
+        backing.includes(id) || against.some((doubt) => doubt.id === id),
+    ),
   );
   return (
     <>
@@ -31,7 +38,7 @@ function Matrix({ item }: { item: Case }) {
           <thead>
             <tr>
               <th>Evidence</th>
-              {item.causes.map((cause) => (
+              {columns.map(({ cause }) => (
                 <th key={cause.rank}>
                   {cause.service}: {causeLabel(cause.cause_type).toLowerCase()}{" "}
                   ({Math.round(cause.confidence * 100)}%)
@@ -50,15 +57,22 @@ function Matrix({ item }: { item: Case }) {
                       {id}: {step?.summary ?? "Cited as evidence"}
                     </small>
                   </td>
-                  {item.causes.map((cause) => (
-                    <td key={cause.rank}>
-                      {cites(cause.rank, id) ? (
-                        <Tag tone="good">Points here</Tag>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  ))}
+                  {columns.map(({ cause, backing, against }) => {
+                    const cited = backing.includes(id);
+                    const doubt = against.find((other) => other.id === id);
+                    return (
+                      <td key={cause.rank}>
+                        {cited && <Tag tone="good">Points here</Tag>}
+                        {doubt && (
+                          <>
+                            <Tag tone="bad">Points away</Tag>
+                            <small className="doubt">{doubt.text}</small>
+                          </>
+                        )}
+                        {!cited && !doubt && "—"}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
@@ -67,8 +81,54 @@ function Matrix({ item }: { item: Case }) {
       </div>
       <p className="quiet-note">
         {ids.length - used.length} of {ids.length} pieces of evidence were
-        collected but don’t back any cause.
+        collected but don’t point either way.
       </p>
+    </>
+  );
+}
+
+/** What was never looked at, so nobody reads silence as proof. */
+function NotChecked({ item }: { item: Case }) {
+  const gaps = [
+    ...silentSources(item).map(
+      (name) => `${name} didn’t answer, so a cause it would show can’t be ruled out.`,
+    ),
+    ...item.causes.flatMap((cause) => causeEvidence(item, cause).missing),
+    // The backend repeats silent sources here in its own words.
+    ...item.unknowns
+      .filter((text) => !text.startsWith("Telemetry source unavailable"))
+      .map(sentence),
+  ];
+  return gaps.length ? (
+    <ul className="plain-list">
+      {[...new Set(gaps)].map((text) => (
+        <li key={text}>{text}</li>
+      ))}
+    </ul>
+  ) : (
+    <p>Every source that was asked gave an answer.</p>
+  );
+}
+
+/** How much the likely cause leans on each source. */
+function Reliance({ cause }: { cause: Cause }) {
+  const rows = withoutSource(cause);
+  if (!rows.length) return <p>This cause cites no evidence to take away.</p>;
+  return (
+    <>
+      <ul className="plain-list">
+        {rows.map(({ name, left }) => (
+          <li key={name}>
+            <strong>Without {name}</strong>
+            <Tag tone={left ? "good" : "bad"}>
+              {left
+                ? `${left} ${left === 1 ? "piece" : "pieces"} of evidence left`
+                : "Nothing left to back it"}
+            </Tag>
+          </li>
+        ))}
+      </ul>
+      <p>This counts the evidence cited. It doesn’t run the investigation again.</p>
     </>
   );
 }
@@ -84,7 +144,7 @@ export function FaultDna({ id }: { id?: string }) {
     <>
       <Heading
         title="Possible causes"
-        description="The evidence behind a cause, side by side."
+        description="The evidence for and against each cause, and what nobody has checked."
       >
         {known.length > 0 && (
           <select
@@ -158,6 +218,14 @@ export function FaultDna({ id }: { id?: string }) {
                 "No second check was made for this cause."
               )}
             </p>
+          </details>
+          <details open>
+            <summary>Not checked</summary>
+            <NotChecked item={item} />
+          </details>
+          <details open>
+            <summary>What the likely cause depends on</summary>
+            <Reliance cause={lead} />
           </details>
           <details open={item.similar_incidents.length > 0}>
             <summary>Seen before ({item.similar_incidents.length})</summary>

@@ -1104,3 +1104,40 @@ html[data-motion="reduced"] .workspace * {
 .workspace .metric-strip {
   row-gap: 16px;
 }
+
+/* Fault DNA */
+.workspace .doubt {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+.details-list summary + .plain-list {
+  margin-top: 10px;
+}
+.case-body > .control {
+  justify-self: start;
+}
+.details-list .plain-list + p {
+  margin-top: 10px;
+}
+
+/* Service inspector and overview sources */
+.call-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.filter-row.flush {
+  padding: 0;
+  margin-bottom: 12px;
+}
+.trace-bars li[data-picked] {
+  padding-left: 9px;
+  border-left: 3px solid var(--foreground);
+}
+.source-lines {
+  padding: 20px;
+}
+.source-lines li {
+  align-items: center;
+}

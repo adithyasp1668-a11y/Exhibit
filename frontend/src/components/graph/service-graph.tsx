@@ -41,7 +41,18 @@ export function ServiceGraph({
   }
 
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-lg border border-border bg-background">
+    <div
+      className="relative h-[420px] w-full overflow-hidden rounded-lg border border-border bg-background"
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const id = (event.target as HTMLElement)
+          .closest(".react-flow__node")
+          ?.getAttribute("data-id");
+        if (!id || !onSelectService) return;
+        event.preventDefault();
+        onSelectService(id);
+      }}
+    >
       {partial ? (
         <div className="pointer-events-none absolute top-3 left-3 z-10">
           <Badge variant="warning">Partial trace</Badge>

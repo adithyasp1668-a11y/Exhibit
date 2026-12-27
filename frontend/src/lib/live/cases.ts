@@ -1,4 +1,12 @@
-import type { Case, Edge, Fix, FixOption, Step } from "./types";
+import type {
+  Case,
+  Cause,
+  Edge,
+  Fix,
+  FixOption,
+  Step,
+  TraceRecord,
+} from "./types";
 
 export type Tone = "wait" | "busy" | "act" | "good" | "bad" | "quiet";
 export interface CaseState {
@@ -425,4 +433,129 @@ export function duration(minutes: number | null): string {
   if (minutes < 60) return `${Math.round(minutes)} min`;
   const hours = minutes / 60;
   return hours < 48 ? `${hours.toFixed(1)} h` : `${Math.round(hours / 24)} days`;
+}
+
+/** Where evidence comes from, and which investigation steps ask each source. */
+export const SOURCES = [
+  { name: "Prometheus", type: "Numbers", tools: ["get_metrics"], kinds: ["metric"] },
+  { name: "Jaeger", type: "Requests", tools: ["get_traces", "get_service_graph"], kinds: ["trace"] },
+  { name: "Loki", type: "Logs", tools: ["get_logs"], kinds: ["log"] },
+  {
+    name: "Kubernetes",
+    type: "Cluster",
+    tools: ["get_k8s_events", "get_recent_changes"],
+    kinds: ["event", "change"],
+  },
+] as const;
+export type SourceName = (typeof SOURCES)[number]["name"];
+const asked = (step: Step, tools: readonly string[]) =>
+  step.kind === "tool" && tools.includes(step.tool);
+
+/**
+ * How a source answered the newest incident that asked it, and which incident
+ * last got an answer. Steps carry no clock time, so the incident dates them.
+ */
+export function sourceStatus(cases: Case[], name: SourceName) {
+  const { tools } = SOURCES.find((source) => source.name === name)!;
+  const newest = [...cases].sort(
+    (a, b) => (Date.parse(b.firing_time) || 0) - (Date.parse(a.firing_time) || 0),
+  );
+  const last = newest.find((item) => item.tool_log.some((s) => asked(s, tools)));
+  const step = last?.tool_log.findLast((s) => asked(s, tools));
+  const answered = newest.find((item) =>
+    item.tool_log.some((s) => asked(s, tools) && s.status === "ok"),
+  );
+  return {
+    state: !step
+      ? ("unused" as const)
+      : step.status === "ok"
+        ? ("answered" as const)
+        : ("silent" as const),
+    answered: answered ?? null,
+  };
+}
+
+/** The reading that should look wrong if a service really has this fault. */
+const SIGNATURE: Record<string, { match: RegExp; label: string }> = {
+  latency: { match: /latenc|p95|duration/i, label: "response time" },
+  oom: { match: /mem/i, label: "memory use" },
+  cpu_saturation: { match: /cpu/i, label: "processor use" },
+  pod_crash: { match: /restart/i, label: "restart count" },
+};
+
+/**
+ * What backs one cause, what speaks against it and what nobody checked.
+ * Uses the backend's own rule (proof_linker.py) for every cause, not just the first:
+ * a fault whose telltale reading stayed normal is in doubt.
+ */
+export function causeEvidence(item: Case, cause: Cause) {
+  const backing = [...new Set(cause.claims.flatMap((claim) => claim.exhibits))];
+  const against: { id: string; text: string }[] = [];
+  const missing: string[] = [];
+  const sign = SIGNATURE[cause.cause_type];
+  if (sign) {
+    const readings = item.tool_log.filter(
+      (step) =>
+        step.tool === "get_metrics" &&
+        step.exhibits.length > 0 &&
+        step.args.service === cause.service &&
+        sign.match.test(String(step.args.metric)),
+    );
+    if (!readings.length)
+      missing.push(`The ${sign.label} of ${cause.service} was never read.`);
+    else if (readings.every((step) => step.summary.includes("no anomaly")))
+      for (const id of new Set(readings.flatMap((step) => step.exhibits)))
+        against.push({
+          id,
+          text: `The ${sign.label} of ${cause.service} stayed normal.`,
+        });
+  }
+  if (!backing.length)
+    missing.push(
+      `Nothing collected backs ${cause.service}: ${causeLabel(cause.cause_type).toLowerCase()}.`,
+    );
+  return { backing, against, missing };
+}
+
+/** Sources that were asked but gave no answer, so a cause there can't be ruled out. */
+export const silentSources = (item: Case) =>
+  SOURCES.filter(({ tools }) =>
+    item.tool_log.some((step) => asked(step, tools) && step.status !== "ok"),
+  ).map(({ name }) => name);
+
+/** How much of a cause's evidence would be left without each source it cites. */
+export function withoutSource(cause: Cause) {
+  const ids = [...new Set(cause.claims.flatMap((claim) => claim.exhibits))];
+  return SOURCES.flatMap(({ name, kinds }) => {
+    const lost = ids.filter((id) =>
+      (kinds as readonly string[]).includes(evidenceKind(id) ?? ""),
+    ).length;
+    return lost ? [{ name, lost, left: ids.length - lost }] : [];
+  });
+}
+
+/** Saved requests that passed through a service, newest incident first. */
+export function requestsThrough(cases: Case[], service: string) {
+  return cases.flatMap((item) =>
+    item.tool_log
+      .filter(
+        (step) =>
+          step.tool === "get_traces" &&
+          (step.args.service === service ||
+            step.edges?.some((e) => e.caller === service || e.callee === service)),
+      )
+      .flatMap((step) => step.exhibits.map((id) => ({ id, item }))),
+  );
+}
+
+/** One service's part in a request. Null when it does not appear in it. */
+export function spansOf(record: TraceRecord, service: string) {
+  const spans = record.spans.filter((span) => span.service === service);
+  return spans.length
+    ? {
+        count: spans.length,
+        longest: Math.max(...spans.map((span) => span.duration_ms)),
+        failed: spans.filter((span) => span.status === "error").length,
+      }
+    : null;
 }
