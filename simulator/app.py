@@ -150,6 +150,7 @@ class Trial(BaseModel):
     queries: List[str] = Field(..., min_length=1, max_length=10)  # PromQL, as for /api/v1/query_range
     seconds: int = Field(300, ge=60, le=3600)
     step: int = Field(10, ge=5, le=60)
+    alert: Optional[str] = None  # fingerprint of the incident's alert; refused while another alert's fault runs
 
 
 def observed(service: str, metric: str, at: float) -> str:
@@ -204,6 +205,7 @@ def _inject(body: Inject) -> Dict[str, Any]:
     fault = cluster.inject(scenario["simulate"], FAULT_AGE_S)
     cluster.scenario = scenario
     alert = alert_for(scenario, fault.start)
+    cluster.alert_id = alert["fingerprint"]
     created: List[str] = []
     if body.notify:
         try:
@@ -242,6 +244,8 @@ def kubectl(body: Kubectl) -> Dict[str, Any]:
 def try_kubectl(body: Trial) -> Dict[str, Any]:
     """Run each command on its own copy of the cluster and read the metrics that would follow."""
     with lab_lock:  # nothing may change the cluster between the copies
+        if body.alert and body.alert != cluster.alert_id and any(f.end is None for f in cluster.faults):
+            raise HTTPException(409, "The fault of another alert is running")
         return trial.run(cluster, body.commands, body.queries, body.seconds, body.step)
 
 
@@ -275,7 +279,7 @@ def lab_start(choice: str):
             cluster.down_sources = ["jaeger"]
         alert = alert_for(case, fault.start)
         lab_run = secrets.token_hex(16)
-        alert["fingerprint"] = lab_run
+        alert["fingerprint"] = cluster.alert_id = lab_run
         # Only the starting backend receives the key. No answer lookup via public state.
         return {"run": lab_run, "alert": alert, "truth": {"name": case["name"], **case["ground_truth"]}}
 

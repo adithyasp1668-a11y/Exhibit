@@ -74,6 +74,7 @@ A trial run predicts what a proposed command would do, before anyone approves it
 - After does_not_recover or makes_worse, approval returns 400 unless `reason` is sent, as in `{"reason": "The simulator lacks this fault"}`. Ask for it when you show one of these verdicts. The reason goes into the audit trail before the command starts, and into `approval_reason`, the action log and the timeline. It may be sent with any other approval too. A new trial run replaces the old verdict.
 - The result stays after approval, so it can be compared with the recovery check. Small differences are normal, because the two read different moments. It is removed when the outcome of a command is unknown. A new trial run then shows what running the command again would do.
 - It returns 409 on a real cluster, for alerts other than error rate, p95 latency or restarts in 5m, for `scale` (the simulator does not model replicas), and once the action has run or is blocked. It returns 400 when the command fails on the copy and 503 when the simulator does not answer.
+- It also returns 409 while the simulator runs the fault of another incident, because the numbers would be that incident's. The simulator runs one fault at a time. An older result stays on the action. An incident reported by hand is not tied to a fault, so it is tried on whatever runs.
 - The prediction is only as good as the simulator. It says nothing about a real cluster.
 
 ## Comparing fixes
@@ -90,7 +91,7 @@ A comparison gives several fixes a trial run from the same moment and ranks them
 - The comparison counts as the newest trial run of the proposed action. If that failed, approving the action needs a reason.
 - Choosing another fix replaces the action. It gets a new ID, status pending, `chosen_by` and the trial run it already had. It still needs a dry run and an approval by the usual rules. A request that uses the old ID returns 404, so nobody can approve a command they are not looking at. Choosing the fix that is already on the case changes nothing.
 - Only a fix from the newest comparison can be chosen, and only if its command works on the copy.
-- A comparison returns 409 without a diagnosis, while the diagnosis stands rejected or corrected, on a real cluster, for alerts that a trial run cannot measure, and once the action has run or is blocked. It returns 503 when the simulator does not answer.
+- A comparison returns 409 without a diagnosis, while the diagnosis stands rejected or corrected, on a real cluster, for alerts that a trial run cannot measure, while another incident's fault runs, and once the action has run or is blocked. It returns 503 when the simulator does not answer.
 - A rerun of the investigation and a command with an unknown outcome remove the comparison.
 
 ## Transactions

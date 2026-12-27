@@ -455,6 +455,8 @@ class CaseService:
                 unit.finish_transaction(tx.id, "succeeded", found.summary)
         if isinstance(failure, simulation.SimulatorDown):
             raise Unavailable(str(failure)) from failure
+        if isinstance(failure, simulation.OtherFaultRunning):
+            raise Conflict(str(failure)) from failure
         if failure:
             raise CaseError(f"Trial run failed:\n{failure}") from failure
         return inc.proposed_action
@@ -508,6 +510,8 @@ class CaseService:
                 unit.finish_transaction(tx.id, "succeeded", found.summary)
         if isinstance(failure, simulation.SimulatorDown):
             raise Unavailable(str(failure)) from failure
+        if isinstance(failure, simulation.OtherFaultRunning):
+            raise Conflict(str(failure)) from failure
         if failure:
             raise CaseError(f"The fixes could not be tried:\n{failure}") from failure
         return found

@@ -37,6 +37,10 @@ class SimulatorDown(TrialFailed):
     """The simulator gave no usable answer."""
 
 
+class OtherFaultRunning(TrialFailed):
+    """The simulator runs one fault at a time, and the current one belongs to another incident."""
+
+
 class _Watched(NamedTuple):
     service: str
     limit: AlertLimit
@@ -84,13 +88,17 @@ def _points(answer: Any, count: int) -> List[List[Tuple[float, float]]]:
 
 
 def _run(
-    base: str, commands: List[RemediationCommand], watched: Dict[Tuple[str, str], AlertLimit]
+    base: str, incident: Incident, commands: List[RemediationCommand], watched: Dict[Tuple[str, str], AlertLimit]
 ) -> List[Union[List[_Watched], TrialFailed]]:
     """What each command did on its own copy, or why it did not work there. Raises TrialFailed if no command can be tried."""
     queries = [METRICS[metric].query.format(s=service) for service, metric in watched]
-    request = {"commands": [c.argv() for c in commands], "queries": queries, "seconds": DURATION_S, "step": STEP_S}
+    # The part before "@" is the simulator's own fingerprint. An incident reported by hand has none.
+    alert = (incident.alert_fingerprint or "").partition("@")[0] or None
+    request = {"commands": [c.argv() for c in commands], "queries": queries, "seconds": DURATION_S, "step": STEP_S, "alert": alert}
     try:
         response = httpx.post(f"{base}/sim/trial", json=request, timeout=TIMEOUT_S)
+        if response.status_code == 409:
+            raise OtherFaultRunning("The simulator now runs another incident's fault, so a trial run would show that incident's numbers")
         response.raise_for_status()
         body = response.json()
         without = _points(body["without_command"], len(queries))
@@ -184,7 +192,7 @@ def predict_all(
             duration_s=DURATION_S, recovers_after_s=after, readings=readings,
         )
 
-    return [found if isinstance(found, TrialFailed) else prediction(found) for found in _run(base, commands, watched)]
+    return [found if isinstance(found, TrialFailed) else prediction(found) for found in _run(base, incident, commands, watched)]
 
 
 def predict(base: str, incident: Incident, command: RemediationCommand, actor: str, now: datetime) -> ActionSimulation:

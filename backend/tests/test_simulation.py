@@ -12,7 +12,7 @@ from app import simulation
 from app.action_gate import OutcomeUnknown
 from app.cases import CaseError, CaseService, Conflict, NotFound, Unavailable, build_proposed_action
 from app.factory import create_app
-from app.schemas import AlertmanagerAlert, Cause, GeminiActionOut, ReviewIn
+from app.schemas import AlertIn, AlertmanagerAlert, Cause, GeminiActionOut, ReviewIn
 from app.store import CaseStore
 from app.tools.prometheus import METRICS
 from simulator.telemetry import prometheus_range
@@ -155,6 +155,35 @@ def test_cases_without_a_trial_run(desk, changes, message):
     with pytest.raises(Conflict, match=message):
         desk.simulate(case)
     assert desk.svc.transactions(case) == []
+
+
+def test_the_fault_of_another_incident_is_not_this_ones(desk):
+    slow = desk.case("S01", "kubectl rollout restart deployment/productcatalogservice")
+    checkout = desk.case("S10")  # the simulator runs one fault at a time, so this one replaced the first
+    with pytest.raises(Conflict, match="now runs another incident's fault"):
+        desk.simulate(slow)
+    assert [(t.kind, t.status) for t in desk.svc.transactions(slow)] == [("simulation", "failed")]
+    action = desk.svc.get(slow).proposed_action
+    assert action.status == "pending" and action.simulation is None
+    assert desk.simulate(checkout).verdict == "recovers"
+
+    desk.wait(1)
+    desk.case("S10")  # the same scenario, but a new fault
+    with pytest.raises(Conflict, match="now runs another incident's fault"):
+        desk.simulate(checkout)
+
+    desk.sim.cluster.reset()
+    assert desk.simulate(slow).verdict == "not_needed"
+
+
+def test_an_incident_reported_by_hand_is_tried_on_whatever_runs(desk):
+    desk.case()
+    by_hand = desk.svc.create_incident(AlertIn(
+        alert_name="Checkout fails", service="checkoutservice", firing_time=desk.svc.now(), severity="critical",
+        metric="error_rate_pct", threshold="> 5% for 1m", observed_value="100%",
+    ))
+    assert by_hand.alert_fingerprint is None
+    assert desk.simulate(desk.propose(by_hand.id)).verdict == "recovers"
 
 
 def test_actions_without_a_trial_run(desk):
