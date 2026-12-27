@@ -115,6 +115,8 @@ def get_logs(
     try:
         raw = _from_loki(service, start, end, level)
     except Exception:
+        if os.getenv("EXIBIT_LAB") == "1":
+            return {"status":"unavailable", "source":"loki", "detail":"Sanitized lab logs unavailable"}
         source = "kubernetes-pod-logs"
         try:
             raw = _from_pods(service, os.getenv("K8S_NAMESPACE", "default"), start, end, level)

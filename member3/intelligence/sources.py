@@ -110,7 +110,7 @@ class Lab:
             expr = (
                 "sum(increase(exibit_requests_total{"
                 + labels
-                + ',outcome="error"}[5m]))'
+                + ',outcome=~"ERROR|error"}[5m]))'
                 if q == "errors"
                 else "histogram_quantile(0.95,sum by(le)(rate(exibit_request_duration_seconds_bucket{"
                 + labels
@@ -134,11 +134,9 @@ class Lab:
                         )
                     )
         elif src == "loki":
-            expr = (
-                '{environment="exibit-lab",namespace="boutique",service="'
-                + s
-                + '"} | json'
-            )
+            expr = '{namespace="boutique",service="'+s+'"}'
+            if self.traces:
+                expr += ' |~ "' + "|".join(sorted(self.traces)) + '"'
             for stream in (
                 await get(
                     "LOKI_URL",
@@ -152,7 +150,8 @@ class Lab:
                 )
             )["data"]["result"]:
                 for ns, line, *_ in stream["values"]:
-                    d = json.loads(line)
+                    d = (json.loads(line) if line.startswith("{") else
+                         dict(field.split("=",1) for field in line.split() if "=" in field))
                     if d.get("trace_id") not in self.traces:
                         continue
                     if q == "rejection_log" and (
@@ -161,7 +160,7 @@ class Lab:
                         or d.get("outcome") != "rejected_before_dispatch"
                     ):
                         continue
-                    if q == "log_error" and d.get("severity") != "ERROR":
+                    if q == "log_error" and str(d.get("severity")).upper() != "ERROR":
                         continue
                     result.append(
                         item(
@@ -239,6 +238,30 @@ class Lab:
                         )
         else:
             kind = {"ready": "readiness", "endpoint_mismatch": "config_diff"}.get(q, q)
+            if os.getenv("EXIBIT_LAB") == "1":
+                d = await get("OBSERVATION_URL","/lab/v1/observations",
+                              dict(service=s,kind=kind,window_start=j.window_start,window_end=j.window_end),
+                              {"Authorization":"Bearer "+os.environ["OBSERVE_TOKEN"]})
+                if (d["environment_id"],d["service"],d["kind"]) != ("exibit-lab",s,kind):
+                    raise ValueError("scope")
+                points = [(dt(x["observed_at"]),x) for x in d["items"]]
+                points = sorted(((t,x) for t,x in points if start<=t.timestamp()<end),key=lambda p:p[0])
+                if not points:
+                    return []
+                t,last = points[-1]
+                if kind=="readiness":
+                    value = int(last["value"]>0)
+                elif kind=="events":
+                    value = len(points)
+                elif kind=="config_diff":
+                    value = int(any(x["changed"] for _,x in points))
+                else:
+                    previous = {}
+                    value = 0
+                    for _,x in points:
+                        value += max(0,int(x["value"]-previous.get(x["series"],x["value"])))
+                        previous[x["series"]] = x["value"]
+                return [item(stamp(t),value)]
             d = await get(
                 "LAB_ADAPTER_URL",
                 "/observations",

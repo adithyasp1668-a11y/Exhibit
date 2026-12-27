@@ -7,7 +7,7 @@ import { CaseMap, type Mark } from "@/components/live/case-map";
 import { useLive, useLoad } from "@/components/live/provider";
 import { Blank, Heading } from "@/components/workspace/common";
 import { alertTitle, caseState, serviceEdges, when } from "@/lib/live/cases";
-import { api } from "@/lib/live/client";
+import { api, request } from "@/lib/live/client";
 
 const METRICS: [string, string][] = [
   ["error_rate", "Failed requests"],
@@ -63,13 +63,21 @@ function ServiceReadings({ service }: { service: string }) {
 
 export default function ServicesPage() {
   const { cases } = useLive();
+  const recent = useLoad("checkout", () =>
+    request<{ edges: ReturnType<typeof serviceEdges>; trace_count: number }>("/api/v1/services"),
+  );
+  const refresh = recent.reload;
+  useEffect(() => {
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
+  }, [refresh]);
   const map = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState("");
   // Cases refresh often. Only redraw when a connection or a mark changes.
   const signature = JSON.stringify([
-    serviceEdges(cases ?? []),
+    recent.data?.edges ?? serviceEdges(cases ?? []),
     (cases ?? [])
       .filter((item) => caseState(item).open)
       .map((item) => [item.service, item.causes[0]?.service ?? ""]),
@@ -119,6 +127,10 @@ export default function ServicesPage() {
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">
           <h2>Services</h2>
+          <span className="quiet-note">
+            {recent.data ? `Jaeger · ${recent.data.trace_count} recent checkout traces` :
+              recent.error ? "Jaeger unavailable · saved case connections only" : "Checking recent traces…"}
+          </span>
           <LinkBadge />
           <button className="control" onClick={toggle}>
             {full ? <Minimize size={15} /> : <Expand size={15} />}{" "}

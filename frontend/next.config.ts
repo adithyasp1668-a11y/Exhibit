@@ -21,8 +21,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/v1/:path*",
-        destination: `${apiInternalUrl}/api/v1/:path*`,
+        source: "/api/v1/:section(orders|services)/:path*",
+        destination: `${apiInternalUrl}/api/v1/:section/:path*`,
       },
       // The API that runs today. Only what the screens use is passed on, so
       // the Alertmanager webhook is not reachable through the website.

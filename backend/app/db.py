@@ -18,6 +18,36 @@ class Base(DeclarativeBase):
     pass
 
 
+class PurchaseEvent(Base):
+    __tablename__ = "purchase_events"
+    __table_args__ = (Index("purchase_sequence", "purchase", "seq", unique=True),)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    purchase: Mapped[str] = mapped_column(Text)
+    seq: Mapped[int] = mapped_column(Integer)
+    data: Mapped[str] = mapped_column(Text)
+
+
+class PurchaseConflict(Base):
+    __tablename__ = "purchase_conflicts"
+    digest: Mapped[str] = mapped_column(Text, primary_key=True)
+    purchase: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+
+
+class ShippingPlan(Base):
+    __tablename__ = "shipping_plans"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    purchase: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+
+
+class Diagnosis(Base):
+    __tablename__ = "purchase_findings"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+
+
 class IncidentRow(Base):
     __tablename__ = "incidents"
 

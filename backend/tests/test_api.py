@@ -18,6 +18,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # What the frontend, the demo and the docs call. Removing or renaming one of these breaks them.
 CONTRACT = {
+    "POST /api/v1/transactions/events",
+    "GET /api/v1/services",
+    "GET /api/v1/orders",
+    "GET /api/v1/orders/health",
+    "POST /api/v1/orders/{order}/preview",
+    "POST /api/v1/orders/{order}/investigate",
+    "POST /api/v1/orders/{order}/actions/{action}/approve",
+    "POST /api/v1/orders/{order}/actions/{action}/execute",
+    "POST /api/v1/orders/{order}/actions/{action}/verify",
     "GET /health",
     "GET /ready",
     "GET /api/config",
