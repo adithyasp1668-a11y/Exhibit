@@ -1,0 +1,180 @@
+/* The landing page. Designed for desktop. The bright orange is kept for the logo, the button and the active layer. */
+html.layers-hold { overflow: hidden; }
+html:has(.lx) { scroll-behavior: smooth; }
+
+.lx {
+  --white: #f6f2ed;
+  --graphite: #1f1b19;
+  --soft: #665c55;
+  --copper: #a5583a;
+  --orange: #ff3b00;
+  --side: clamp(40px, 5.6vw, 104px);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  min-width: 1024px;
+  background: var(--white);
+  color: var(--graphite);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+.lx :is(h1, h2) {
+  font-family: inherit;
+  font-weight: 400;
+  letter-spacing: -0.052em;
+  line-height: 0.96;
+  text-wrap: balance;
+}
+.lx :is(a, button):focus-visible { outline: 2px solid var(--graphite); outline-offset: 4px; }
+
+.lx-canvas { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+.lx main { position: relative; z-index: 1; }
+
+/* Preloader: the name shows under the layers as the last one lands. */
+.lx-mark {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: 7vh;
+  width: 210px;
+  height: auto;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+  animation: lx-mark 2s 1.25s var(--out) both;
+}
+.lx[data-open="true"] .lx-mark { animation: none; opacity: 0; }
+@keyframes lx-mark {
+  0% { opacity: 0; transform: translateY(14px); }
+  35%, 72% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+
+.lx-top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  margin-top: 16px;
+  padding: 0 var(--side);
+  opacity: 0;
+  transition: opacity 0.9s var(--out), margin 0.4s var(--out), background 0.4s;
+}
+.lx-top img { width: 132px; height: auto; }
+.lx[data-scrolled="true"] .lx-top { margin-top: 0; background: var(--white); }
+.lx-top nav { position: absolute; right: var(--side); display: flex; gap: 38px; font-size: 15px; transition: transform 0.6s var(--out); }
+.lx[data-scrolled="true"] .lx-top nav { transform: translateX(-196px); }
+.lx-top-button { display: grid; place-items: center; width: 164px; height: 42px; border-radius: 3px; background: var(--graphite); color: var(--white); font-size: 15px; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s, background 0.3s; }
+.lx[data-scrolled="true"] .lx-top-button { opacity: 1; visibility: visible; }
+.lx-top-button:hover { background: #3a322e; }
+.lx-top nav a { padding: 6px 0; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 0.4s var(--out); }
+.lx-top nav a:hover { background-size: 100% 1px; }
+
+.lx-hero, .lx-close { display: flex; align-items: center; height: 100vh; min-height: 640px; padding: 0 var(--side); }
+.lx-hero-text { max-width: 47vw; opacity: 0; transform: translateY(22px); transition: opacity 1.1s 0.08s var(--out), transform 1.1s 0.08s var(--out); }
+.lx[data-open="true"] :is(.lx-top, .lx-hero-text) { opacity: 1; transform: none; }
+.lx h1 { font-size: clamp(76px, 8.3vw, 156px); }
+.lx-hero p { max-width: 31ch; margin: 34px 0 42px; color: var(--soft); font-size: clamp(18px, 1.45vw, 24px); line-height: 1.45; }
+
+.lx-button {
+  display: inline-flex;
+  align-items: center;
+  height: 58px;
+  padding: 0 30px;
+  border-radius: 3px;
+  background: var(--orange);
+  color: #1b0800;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  transition: background 0.3s, transform 0.3s var(--out);
+}
+.lx-button:hover { background: #ff5320; transform: translateY(-2px); }
+.lx-button:active { transform: none; }
+
+/* One sentence, inked in word by word. Without the script every word is simply dark. */
+.lx-say { height: 210vh; padding: 0 var(--side); }
+.lx-say > div { position: sticky; top: 0; display: flex; align-items: center; height: 100vh; }
+.lx-say p { max-width: 41vw; font-size: clamp(34px, 3.35vw, 64px); line-height: 1.12; letter-spacing: -0.045em; }
+.lx-say span { opacity: clamp(0.16, calc(var(--lit, 99) - var(--i)), 1); }
+
+/* Features: the picture and the open row belong to the layer in focus on the right. */
+.lx-features { height: 560vh; }
+.lx-pin { position: sticky; top: 0; height: 100vh; min-height: 640px; overflow: clip; }
+.lx-panel { position: absolute; left: var(--side); top: calc(50% + 28px); width: min(40vw, 66vh); translate: 0 -50%; }
+.lx-panel figure { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #e9e1d8; }
+.lx-panel img { object-fit: cover; opacity: 0; scale: 1.08; transition: opacity 0.6s var(--out), scale 1.6s var(--out); }
+.lx-panel img[data-on="true"] { opacity: 1; scale: 1; }
+.lx-panel ol { margin-top: 3.4vh; }
+.lx-panel li { padding-left: 24px; box-shadow: inset 2px 0 0 rgb(31 27 25 / 0.12); transition: box-shadow 0.4s; }
+.lx-panel li[data-on="true"] { box-shadow: inset 2px 0 0 var(--orange); }
+.lx-panel h2 { letter-spacing: -0.035em; line-height: 1; }
+.lx-panel button { width: 100%; padding: 1vh 0; font-size: clamp(20px, 2.95vh, 34px); letter-spacing: inherit; line-height: 1.1; text-align: left; color: #857a72; cursor: pointer; transition: color 0.3s; }
+.lx-panel button:hover, .lx-panel [data-on="true"] button { color: var(--graphite); }
+.lx-panel li > div { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.55s var(--out), opacity 0.4s; }
+.lx-panel li[data-on="true"] > div { grid-template-rows: 1fr; opacity: 1; }
+.lx-panel p { min-height: 0; max-width: 46ch; overflow: hidden; color: var(--soft); font-size: clamp(15px, 1.95vh, 21px); line-height: 1.45; }
+.lx-panel p::after { content: ""; display: block; height: 1.3vh; }
+
+/* A dark panel set into the page. The page colour round it hides the object while it turns over. */
+.lx-tech { position: relative; padding: 88px 20px 20px; background: var(--white); }
+.lx-tech-panel { overflow: clip; border-radius: 10px; background: var(--graphite); color: #f3e9e0; }
+.lx-tech-image { position: relative; height: 74vh; overflow: clip; }
+.lx-tech-image::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, var(--graphite)); }
+.lx-tech-image img { object-fit: cover; }
+.lx-tech-body { padding: 0 calc(var(--side) - 20px) 11vh; }
+.lx-tech h2 { position: relative; z-index: 1; margin: -7vh 0 7vh; font-size: clamp(60px, 6.4vw, 120px); }
+.lx-tech ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.lx-tech li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: clamp(170px, 15vw, 250px);
+  padding: 26px 28px;
+  border-radius: 4px;
+  background: #171412;
+  box-shadow: inset 0 3px 10px rgb(0 0 0 / 0.65), inset 0 -1px 0 rgb(255 214 186 / 0.13);
+}
+.lx-tech strong {
+  width: fit-content;
+  padding-bottom: 0.12em;
+  background: linear-gradient(100deg, #c67d58 0 38%, #ffe3d0 50%, #c67d58 62% 100%) 100% 0 / 320% 100%;
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(32px, 2.9vw, 52px);
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  transition: background-position 1.1s var(--out);
+}
+.lx-tech li:hover strong { background-position: 0 0; }
+.lx-tech span { color: #b5a59a; font-size: 16px; }
+
+/* The names are engraved into the back of the object, which is drawn behind them. */
+.lx-team { height: 190vh; }
+.lx-back {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  min-height: 640px;
+  opacity: var(--fade, 1);
+  color: #4a200e;
+  text-align: center;
+  text-shadow: 0 1px 0 rgb(255 232 214 / 0.6), 0 -1px 1px rgb(60 20 5 / 0.35);
+}
+.lx-back h2 { font-size: min(8.4vh, 7vw); }
+.lx-back ul { margin: 5vh 0 0; font-size: min(3.2vh, 2.6vw); letter-spacing: -0.025em; line-height: 1.62; }
+
+.lx-close h2 { margin-bottom: 44px; font-size: clamp(66px, 7.2vw, 138px); }
+
+.lx[data-flat="true"] :is(.lx-features, .lx-team) { background: linear-gradient(90deg, transparent, #ead2c0); }
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.lx) { scroll-behavior: auto; }
+  .lx *, .lx *::before { transition: none !important; animation: none !important; }
+}

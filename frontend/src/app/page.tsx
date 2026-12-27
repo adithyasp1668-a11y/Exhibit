@@ -1,7 +1,6 @@
-import { LandingPage } from "@/components/landing/landing-page";
-import "./landing.css";
-import "./landing-depth.css";
+import { LayersHome } from "@/components/layers/home";
+import "@/components/layers/layers.css";
 
 export default function HomePage() {
-  return <LandingPage />;
+  return <LayersHome />;
 }
