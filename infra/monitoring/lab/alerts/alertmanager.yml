@@ -1,0 +1,23 @@
+route:
+  receiver: ignore-unrelated
+  group_by: [environment_id, namespace, alertname, service]
+  group_wait: 3s
+  group_interval: 10s
+  repeat_interval: 30m
+  routes:
+    - receiver: exhibit
+      matchers:
+        - 'environment_id="exibit-lab"'
+        - 'source="exhibit"'
+        - 'namespace=~"boutique|observability"'
+        - 'service=~".+"'
+receivers:
+  - name: ignore-unrelated
+  - name: exhibit
+    webhook_configs:
+      - url: http://127.0.0.1:8000/api/v1/alerts/webhook
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alert-secret/token

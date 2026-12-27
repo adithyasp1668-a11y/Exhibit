@@ -1,0 +1,71 @@
+groups:
+  - name: exhibit-lab
+    interval: 10s
+    rules:
+      - alert: BoutiqueServiceUnavailable
+        expr: |
+          label_replace(max by (deployment, namespace)
+            (kube_deployment_status_replicas_available{namespace="boutique"}) == 0,
+            "service", "$1", "deployment", "(.+)")
+        for: 20s
+        labels: {source: exhibit, severity: critical, metric: available_replicas}
+        annotations:
+          summary: '{{ $labels.service }} has no available replicas'
+          threshold: '0 available for 20s'
+          observed_value: '{{ $value }} replicas'
+      - alert: BoutiquePodRestarts
+        expr: |
+          sum by (service, namespace) (label_replace(
+            increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m]),
+            "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]+")) >= 1
+        labels: {source: exhibit, severity: warning, metric: kube_pod_container_status_restarts_total}
+        annotations:
+          summary: '{{ $labels.service }} containers restarted'
+          threshold: 'At least one restart in 5m'
+          observed_value: '{{ printf "%.0f" $value }} restarts'
+      - alert: CheckoutHighLatency
+        expr: |
+          1000 * histogram_quantile(0.95, sum by (le) (rate(exibit_request_duration_seconds_bucket{
+            namespace="boutique",service="checkoutservice",span_kind="SPAN_KIND_SERVER",operation=~".*/PlaceOrder"
+          }[2m]))) > 2000
+        for: 30s
+        labels: {source: exhibit, namespace: boutique, service: checkoutservice, severity: warning, metric: http_request_duration_p95_ms}
+        annotations:
+          summary: Checkout p95 exceeds two seconds
+          threshold: '> 2000ms for 30s'
+          observed_value: '{{ printf "%.0f" $value }}ms'
+      - alert: BoutiqueHighErrorRate
+        expr: |
+          100 * sum by (service, namespace) (rate(exibit_requests_total{
+            namespace="boutique",span_kind="SPAN_KIND_SERVER",outcome="ERROR"
+          }[2m])) / sum by (service, namespace) (rate(exibit_requests_total{
+            namespace="boutique",span_kind="SPAN_KIND_SERVER"
+          }[2m])) > 5
+        for: 20s
+        labels: {source: exhibit, severity: critical, metric: error_rate_pct}
+        annotations:
+          summary: '{{ $labels.service }} server errors above 5%'
+          threshold: '> 5% for 20s'
+          observed_value: '{{ printf "%.1f" $value }}%'
+      # Include the first failure when the ERROR counter did not exist before.
+      - alert: CheckoutShippingFailure
+        expr: |
+          sum(increase(exibit_requests_total{namespace="boutique",service="checkoutservice",
+            operation=~".*/ShipOrder",span_kind="SPAN_KIND_CLIENT",outcome="ERROR"}[1m])) > 0
+          or sum(exibit_requests_total{namespace="boutique",service="checkoutservice",
+            operation=~".*/ShipOrder",span_kind="SPAN_KIND_CLIENT",outcome="ERROR"} > 0
+            unless exibit_requests_total{namespace="boutique",service="checkoutservice",
+              operation=~".*/ShipOrder",span_kind="SPAN_KIND_CLIENT",outcome="ERROR"} offset 1m) > 0
+        labels: {source: exhibit, namespace: boutique, service: checkoutservice, severity: critical, metric: ship_order_errors}
+        annotations:
+          summary: Checkout observed a failed ShipOrder call. Verify payment and order state.
+          threshold: 'Any failed ShipOrder in 1m'
+          observed_value: '{{ printf "%.0f" $value }} estimated errors'
+      - alert: LabScrapeFailed
+        expr: max by (job) (up{job=~"cadvisor|kube-state-metrics|otel-span-metrics|alertmanager"}) == 0
+        for: 30s
+        labels: {source: exhibit, namespace: observability, service: '{{ $labels.job }}', severity: warning, metric: up}
+        annotations:
+          summary: 'Prometheus cannot scrape {{ $labels.job }}'
+          threshold: 'up == 0 for 30s'
+          observed_value: '{{ $value }}'

@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [access.yaml, workloads.yaml, logging.yaml, tracing.yaml, alerts/stack.yaml]
+configMapGenerator:
+  - name: lab-alertmanager
+    namespace: observability
+    files: [alerts/alertmanager.yml]
+  - name: lab-jaeger
+    namespace: observability
+    files: [jaeger.yaml]
+  - name: lab-loki
+    namespace: observability
+    files: [loki.yaml]
+  - name: lab-logs
+    namespace: observability
+    files: [logs.alloy]
+  - name: lab-scrapes
+    namespace: observability
+    files: [prometheus.yml, alerts/rules.yml]
+  - name: lab-collector
+    namespace: observability
+    files: [collector.yaml]

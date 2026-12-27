@@ -1,0 +1,76 @@
+# Ephemeral, private project only. No published ports, cluster credentials or host volumes.
+x-base: &base
+  pull_policy: never
+  restart: "no"
+  mem_limit: 224m
+  cpus: 1
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: {driver: none}
+  stop_grace_period: 2s
+
+x-trace: &trace
+  ENABLE_TRACING: "1"
+  DISABLE_PROFILER: "1"
+  COLLECTOR_SERVICE_ADDR: jaeger:4317
+
+services:
+  jaeger:
+    <<: *base
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.20.0
+    command: [--config=/etc/rehearsal.yaml]
+    configs:
+      - {source: tracing, target: /etc/rehearsal.yaml}
+  alerts:
+    <<: *base
+    image: docker.io/prom/alertmanager:v0.35.1
+    command: [--config.file=/etc/rehearsal.yml, --cluster.listen-address=]
+    configs:
+      - {source: alerting, target: /etc/rehearsal.yml}
+  redis-cart:
+    <<: *base
+    image: redis:alpine
+    user: "999:999"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+  cartservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/cartservice:v0.10.8
+    depends_on: [redis-cart]
+    environment: {REDIS_ADDR: "redis-cart:6379", DOTNET_PROCESSOR_COUNT: "2"}
+  paymentservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/paymentservice:v0.10.8
+    environment: {<<: *trace, PORT: "50051", OTEL_SERVICE_NAME: paymentservice, COLLECTOR_SERVICE_ADDR: "http://jaeger:4317"}
+  shippingservice:
+    <<: *base
+    image: ${SHIP_IMAGE:?use run.py}
+    environment: {<<: *trace, PORT: "50051", OTEL_SERVICE_NAME: shippingservice}
+  currencyservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/currencyservice:v0.10.8
+    environment: {<<: *trace, PORT: "7000", OTEL_SERVICE_NAME: currencyservice, COLLECTOR_SERVICE_ADDR: "http://jaeger:4317"}
+  productcatalogservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/productcatalogservice:v0.10.8
+    environment: {<<: *trace, PORT: "3550", OTEL_SERVICE_NAME: productcatalogservice}
+  recommendationservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/recommendationservice:v0.10.8
+    environment: {<<: *trace, PORT: "8080", OTEL_SERVICE_NAME: recommendationservice, PRODUCT_CATALOG_SERVICE_ADDR: "productcatalogservice:3550"}
+  emailservice:
+    <<: *base
+    image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/emailservice:v0.10.8
+    environment: {<<: *trace, PORT: "8080", OTEL_SERVICE_NAME: emailservice}
+  runner:
+    <<: *base
+    image: ${PROBE_IMAGE:?use run.py}
+    command: ["python","probe.py"]
+    profiles: [test]
+    tmpfs: ["/tmp"]
+networks:
+  default: {internal: true}
+configs:
+  tracing:
+    file: ../../infra/monitoring/lab/jaeger.yaml
+  alerting:
+    file: alertmanager.yml

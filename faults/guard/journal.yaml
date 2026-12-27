@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: exibit-journal}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: exibit-journal}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: exibit-journal}
+  template:
+    metadata:
+      labels: {app: exibit-journal}
+      annotations: {kubectl.kubernetes.io/default-container: journal}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: journal
+          image: docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+          command: ["python", "-B", "/app/journal.py", "serve"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 96Mi}
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import socket; [socket.socket(socket.AF_UNIX).connect('/data/'+r+'/guard.sock') for r in ('checkout','shipping')]"]
+            periodSeconds: 10
+            timeoutSeconds: 4
+          volumeMounts:
+            - {name: code, mountPath: /app, readOnly: true}
+            - {name: data, mountPath: /data}
+        - name: sender
+          image: docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+          workingDir: /app
+          command: ["python", "-B", "/app/delivery.py", "work"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 5m, memory: 20Mi}
+            limits: {memory: 96Mi}
+          readinessProbe:
+            exec:
+              command: ["python", "-B", "/app/delivery.py", "status"]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: code, mountPath: /app, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: destination, mountPath: /etc/event-destination, readOnly: true}
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: code
+          configMap: {name: exibit-journal}
+        - name: data
+          persistentVolumeClaim: {claimName: exibit-journal}
+        - name: destination
+          secret: {secretName: exibit-event-destination, optional: true, defaultMode: 0440}
+        - name: scratch
+          emptyDir: {sizeLimit: 16Mi}

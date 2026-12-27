@@ -1,0 +1,5 @@
+route:
+  receiver: local
+  group_wait: 1s
+receivers:
+  - name: local

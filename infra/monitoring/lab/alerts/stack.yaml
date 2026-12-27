@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: Service
+metadata: {name: alertmanager, namespace: observability}
+spec:
+  selector: {app: alertmanager}
+  ports:
+    - {name: http, port: 9093}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: lab-alerts, namespace: observability}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alertmanager, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: alertmanager}
+  template:
+    metadata:
+      labels: {app: alertmanager}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: alertmanager
+          image: docker.io/prom/alertmanager:v0.35.1
+          args:
+            - --config.file=/etc/lab/alertmanager.yml
+            - --storage.path=/data/alertmanager
+            - --cluster.listen-address=
+            - --data.retention=24h
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {port: 9093, path: /-/ready}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/lab, readOnly: true}
+            - {name: token, mountPath: /etc/alert-secret, readOnly: true}
+            - {name: state, mountPath: /data, subPath: am}
+        - name: receiver
+          image: RECEIVER_IMAGE
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/deliveries', timeout=2).close()"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          volumeMounts:
+            - {name: token, mountPath: /etc/alert-secret, readOnly: true}
+            - {name: state, mountPath: /data, subPath: receiver}
+      volumes:
+        - name: config
+          configMap: {name: lab-alertmanager}
+        - name: token
+          secret: {secretName: lab-alert-token, defaultMode: 0440}
+        - name: state
+          persistentVolumeClaim: {claimName: lab-alerts}

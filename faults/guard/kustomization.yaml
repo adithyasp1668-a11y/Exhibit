@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique
+resources: [journal.yaml]
+configMapGenerator:
+  - name: exibit-journal
+    files: [journal.py, delivery.py, retry.py]

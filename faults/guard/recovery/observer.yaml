@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: exibit-observer, namespace: boutique}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: exibit-observer, namespace: boutique}
+rules:
+  - apiGroups: ["apps"]
+    resources: [deployments]
+    resourceNames: [checkoutservice]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: exibit-observer, namespace: boutique}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: exibit-observer}
+subjects:
+  - {kind: ServiceAccount, name: exibit-observer, namespace: boutique}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: exibit-observer, namespace: boutique}
+spec:
+  selector:
+    matchLabels: {app: exibit-observer}
+  template:
+    metadata:
+      labels: {app: exibit-observer}
+    spec:
+      serviceAccountName: exibit-observer
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: observer
+          image: RECOVERY_IMAGE
+          imagePullPolicy: Never
+          command: ["uvicorn","observations:app","--host","127.0.0.1","--port","8766","--no-access-log"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 48Mi}
+            limits: {memory: 160Mi}
+          readinessProbe:
+            exec:
+              command: ["python","-c","import socket; socket.create_connection(('127.0.0.1',8766),2).close()"]
+            periodSeconds: 10
+            timeoutSeconds: 4
+          volumeMounts:
+            - {name: config, mountPath: /etc/observer, readOnly: true}
+      volumes:
+        - name: config
+          secret:
+            secretName: exibit-observer-access
+            defaultMode: 0440
+            items:
+              - {key: OBSERVE_TOKEN, path: OBSERVE_TOKEN}

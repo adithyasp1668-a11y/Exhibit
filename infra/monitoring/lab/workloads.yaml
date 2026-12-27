@@ -1,0 +1,144 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: lab-prometheus, namespace: observability}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lab-state, namespace: observability}
+spec:
+  selector: {app: lab-state}
+  ports:
+    - {name: metrics, port: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lab-state, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lab-state}
+  template:
+    metadata:
+      labels: {app: lab-state}
+    spec:
+      serviceAccountName: lab-state
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: lab-state
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.17.0
+          args: ["--namespaces=boutique", "--resources=pods,deployments", "--metric-labels-allowlist=pods=[app]"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {port: 8080, path: /metrics}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: observability}
+spec:
+  selector: {app: otel-collector}
+  ports:
+    - {name: metrics, port: 8889}
+    - {name: otlp, port: 4317}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otel-collector, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: otel-collector}
+  template:
+    metadata:
+      labels: {app: otel-collector}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: otel-collector
+          image: docker.io/otel/opentelemetry-collector-contrib:0.128.0
+          args: ["--config=/etc/collector/collector.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: 8889}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/collector}
+      volumes:
+        - name: config
+          configMap: {name: lab-collector}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: lab-prometheus, namespace: observability}
+spec:
+  selector: {app: lab-prometheus}
+  ports:
+    - {name: metrics, port: 9090}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lab-prometheus, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lab-prometheus}
+  template:
+    metadata:
+      labels: {app: lab-prometheus}
+    spec:
+      serviceAccountName: lab-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: lab-prometheus
+          image: docker.io/prom/prometheus:v3.5.1
+          args: ["--config.file=/etc/lab/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=6h", "--storage.tsdb.retention.size=512MB"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {port: 9090, path: /-/ready}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/lab}
+            - {name: data, mountPath: /prometheus}
+            - {name: cert, mountPath: /etc/node-cert}
+      volumes:
+        - name: config
+          configMap: {name: lab-scrapes}
+        - name: data
+          persistentVolumeClaim: {claimName: lab-prometheus}
+        - name: cert
+          configMap: {name: lab-node-cert}

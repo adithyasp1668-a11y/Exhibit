@@ -1,0 +1,69 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 175
+    spike_limit_mib: 35
+  filter/health:
+    error_mode: ignore
+    traces:
+      span:
+        - 'IsMatch(name, "grpc.health.v1.Health")'
+        - 'IsMatch(name, "TraceService/Export")'
+      # Do not retain exception text or gRPC message events.
+      spanevent:
+        - 'true'
+  transform/routes:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "service.version"])
+      - context: span
+        statements:
+          - keep_keys(attributes, ["rpc.system", "rpc.method", "rpc.service", "rpc.grpc.status_code", "http.method", "http.request.method", "http.status_code", "http.response.status_code"])
+          - set(status.message, "")
+          - replace_pattern(name, "/product/[^/? ]+", "/product/{id}")
+  batch:
+    timeout: 1s
+    send_batch_size: 256
+connectors:
+  spanmetrics/exibit:
+    namespace: exibit
+    metrics_flush_interval: 5s
+    histogram:
+      unit: s
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 750ms, 1s, 2s, 5s]
+  spanmetrics:
+    namespace: traces.span.metrics
+    metrics_flush_interval: 5s
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 750ms, 1s, 2s, 5s]
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger.observability:4317
+    tls:
+      insecure: true
+    sending_queue:
+      queue_size: 64
+    retry_on_failure:
+      max_elapsed_time: 30s
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/health, transform/routes, batch]
+      exporters: [spanmetrics, spanmetrics/exibit, otlp/jaeger]
+    metrics:
+      receivers: [spanmetrics, spanmetrics/exibit]
+      exporters: [prometheus]

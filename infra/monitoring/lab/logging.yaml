@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: loki-data, namespace: observability}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: loki, namespace: observability}
+spec:
+  selector: {app: loki}
+  ports:
+    - {name: http, port: 3100}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loki, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: loki}
+  template:
+    metadata:
+      labels: {app: loki}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: loki
+          image: docker.io/grafana/loki:3.7.11
+          args: ["-config.file=/etc/exibit/loki.yaml"]
+          env:
+            - {name: GOMEMLIMIT, value: 390MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {port: 3100, path: /ready}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 40m, memory: 96Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: loki-config, mountPath: /etc/exibit, readOnly: true}
+            - {name: data, mountPath: /var/loki}
+      volumes:
+        - name: loki-config
+          configMap: {name: lab-loki}
+        - name: data
+          persistentVolumeClaim: {claimName: loki-data}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: lab-logs, namespace: observability}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: lab-logs, namespace: boutique}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: lab-logs, namespace: boutique}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: lab-logs}
+subjects:
+  - {kind: ServiceAccount, name: lab-logs, namespace: observability}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: lab-logs, namespace: observability}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: lab-logs}
+  template:
+    metadata:
+      labels: {app: lab-logs}
+    spec:
+      serviceAccountName: lab-logs
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: alloy
+          image: docker.io/grafana/alloy:v1.23.0
+          args: ["run", "--disable-reporting", "--storage.path=/tmp/alloy", "--server.http.listen-addr=0.0.0.0:12345", "/etc/exibit/logs.alloy"]
+          env:
+            - {name: GOMEMLIMIT, value: 180MiB}
+            - {name: GOMAXPROCS, value: "2"}
+          readinessProbe:
+            httpGet: {port: 12345, path: /-/ready}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/exibit, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: lab-logs}
