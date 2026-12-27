@@ -28,6 +28,25 @@ from .services.copilot import Copilot
 from .store import CaseStore, StoreUnavailable
 
 
+class _StripApiTrailingSlash:
+    """Normalize `/api/.../` to `/api/...` in-place so proxies never get a 307 cross-origin redirect."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            if path.startswith("/api/") and len(path) > 5 and path.endswith("/"):
+                trimmed = path.rstrip("/")
+                raw = scope.get("raw_path")
+                if raw is not None:
+                    scope = dict(scope, path=trimmed, raw_path=trimmed.encode("latin-1"))
+                else:
+                    scope = dict(scope, path=trimmed)
+        await self.app(scope, receive, send)
+
+
 def create_app(
     store: Optional[CaseStore] = None,
     orchestrator: Optional[InvestigationOrchestrator] = None,
@@ -96,4 +115,5 @@ def create_app(
     app.include_router(order_dna.router, prefix="/api/v1", dependencies=protected)
     if simulator_url():
         app.include_router(lab_router(cases), dependencies=protected)
+    app.add_middleware(_StripApiTrailingSlash)
     return app
