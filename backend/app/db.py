@@ -115,6 +115,7 @@ class TransactionRow(Base):
 
 def _configure(connection: sqlite3.Connection, _: Any) -> None:
     connection.isolation_level = None  # the driver must not open transactions itself; _begin does
+    connection.execute("PRAGMA foreign_keys=ON").close()
     connection.execute("PRAGMA journal_mode=WAL").close()
 
 

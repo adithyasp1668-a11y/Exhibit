@@ -66,8 +66,7 @@ def health(actor=Depends(require_reviewer)):
     return {"checked_at":result["checked_at"],"state":"healthy"}
 
 
-@router.post("/{order}/preview")
-def preview(order:UUID, store=Depends(get_store), actor=Depends(require_reviewer)):
+def prepare(order, store):
     key = str(order)
     with store.engine.connect() as db:
         last = eligible(db,key)
@@ -86,8 +85,16 @@ def preview(order:UUID, store=Depends(get_store), actor=Depends(require_reviewer
           and p.get("estimated_effect")=={"max_shipments":1,"new_payments":0}
           and all(p.get(k) for k in ("target_revision","expires_at","preview_ref","checks","scope")),
           "Preview failed scope checks")
+    return p
+
+
+@router.post("/{order}/preview")
+def preview(order:UUID, store=Depends(get_store), actor=Depends(require_reviewer)):
+    key = str(order)
+    p = prepare(order, store)
+    action = p["action_id"]
     with writer(store) as db:
-        check(eligible(db,key)==last)
+        check(eligible(db,key)["event_id"] == p["parameters"]["rejected_event_id"])
         db.execute(Plan.__table__.insert().values(id=action,purchase=key,state="preview",
                    data=canonical(dict(preview=p,reviewer=actor))))
     return {k:p[k] for k in ("action_id","preview_ref","target_revision","expires_at","scope","checks","estimated_effect")}
@@ -99,6 +106,25 @@ class Approval(BaseModel):
     target_revision: str
     reason: str = Field(min_length=5,max_length=400)
     accept_rejection: bool = Field(strict=True)
+
+
+def require_legacy_order(db, key):
+    from .records import get_case
+    from .purchases import case_id
+    case = get_case(db, case_id(key))
+    check(not case["job_id"] and not case["review"] and case["evidence_version"] == 1,
+          "Use the reviewed case workflow", 403)
+
+
+def sign_plan(plan, actor):
+    now = datetime.now(timezone.utc)
+    check(now < datetime.fromisoformat(plan["expires_at"]) <= now + timedelta(seconds=180))
+    fields = ("action_id", "kind", "environment_id", "target", "parameters",
+              "preview_ref", "target_revision", "plan_version", "expires_at")
+    payload = {key: plan[key] for key in fields}
+    payload.update(actor_id=str(uuid5(NAMESPACE_URL, ENV + "/" + actor)), approved_at=now.isoformat())
+    payload["approval_assertion"] = signature(payload)
+    return payload
 
 
 def record(db, key, aid):
@@ -113,16 +139,15 @@ def approve(order:UUID, action:UUID, approval:Approval, actor=Depends(require_re
     with writer(store) as db:
         last = eligible(db,key)
         state, doc = record(db,key,aid)
+        check("binding" not in doc, "Use the case action route", 403)
+        require_legacy_order(db, key)
         p = doc["preview"]
         now = datetime.now(timezone.utc)
         check(state=="preview" and actor==doc["reviewer"] and approval.accept_rejection and
               str(approval.preview_ref)==p["preview_ref"] and approval.target_revision==p["target_revision"]
               and last["event_id"]==p["parameters"]["rejected_event_id"] and
               now < datetime.fromisoformat(p["expires_at"]) <= now+timedelta(seconds=180))
-        payload = {k:p[k] for k in ("action_id","kind","environment_id","target","parameters",
-                                     "preview_ref","target_revision","plan_version","expires_at")}
-        payload.update(actor_id=str(uuid5(NAMESPACE_URL,ENV+"/"+actor)), approved_at=now.isoformat())
-        payload["approval_assertion"] = signature(payload)
+        payload = sign_plan(p, actor)
         doc.update(signed=payload, reason=approval.reason)
         db.execute(update(Plan).where(Plan.id==aid).values(state="approved",data=canonical(doc)))
     return dict(action_id=aid,state="approved")
@@ -135,6 +160,8 @@ def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
     check(idempotency_key==aid,"Use the action ID as the idempotency key",422)
     with writer(store) as db:
         state, doc = record(db,key,aid)
+        check("binding" not in doc, "Use the case action route", 403)
+        require_legacy_order(db, key)
         check(doc["reviewer"]==actor and state in ("approved","submitted","verified"),"Approval required",403)
         if state!="approved":
             return dict(action_id=aid,state=state)
@@ -158,6 +185,8 @@ def verify(order:UUID,action:UUID,actor=Depends(require_reviewer),store=Depends(
     with store.engine.connect() as db:
         state,doc = record(db,key,aid)
         check(state in ("submitted","verified"))
+        if state == "verified":
+            return dict(action_id=aid, state="verified")
     operation = lab("/operations/"+aid)
     remote = lab("/orders/"+key)
     params = doc["signed"]["parameters"]

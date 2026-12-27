@@ -31,7 +31,13 @@ def identity():
     if not path.exists():
         with open(path,"x",opener=lambda p,f: os.open(p,f,0o600)) as f:
             json.dump(dict(operator=secrets.token_urlsafe(32),sender=secrets.token_urlsafe(32)),f)
-    return json.loads(path.read_text())
+    credentials = json.loads(path.read_text())
+    alert_key = STATE/"alertmanager.token"
+    if not alert_key.exists():
+        with open(alert_key, "x", opener=lambda p, f: os.open(p, f, 0o600)) as handle:
+            handle.write(secrets.token_urlsafe(32))
+    credentials["alerts"] = alert_key.read_text().strip()
+    return credentials
 
 
 def snapshot():
@@ -59,14 +65,14 @@ def sync(tokens,seen):
         accepted += reason=="accepted"
         duplicates += reason=="duplicate"
     print("Journal events",len(events),"new",accepted,"duplicates",duplicates,flush=True)
-    # Mirror actual webhook receipts. Repeated fingerprints are deduplicated by CaseService.
+    # Mirror both firing and resolved receipts through authenticated v1 intake.
     with httpx.Client(trust_env=False,timeout=8) as client:
         receipts=client.get("http://127.0.0.1:18000/deliveries").raise_for_status().json()
-        alerts=[dict(status="firing",labels=r["labels"],annotations=r["annotations"],
-                     startsAt=r["started"],fingerprint=r["fingerprint"]) for r in reversed(receipts)
-                if r["environment"]=="exibit-lab" and r["status"]=="firing"]
+        alerts=[dict(status=r["status"],labels=r["labels"],annotations=r["annotations"],
+                     startsAt=r["started"],endsAt=r.get("ended") or None,fingerprint=r["fingerprint"]) for r in reversed(receipts)
+                if r["environment"]=="exibit-lab"]
         if alerts:
-            result=client.post(API+"/api/alerts/alertmanager",json={"alerts":alerts}).raise_for_status().json()
+            result=client.post(API+"/api/v1/alerts/webhook", headers={"Authorization":"Bearer "+tokens["alerts"]}, json={"alerts":alerts}).raise_for_status().json()
             print("Alerts received",len(alerts),"new incidents",len(result["created"]),flush=True)
 
 
@@ -108,6 +114,7 @@ if __name__=="__main__":
             os.environ.update(json.loads((STATE/"adapter.json").read_text()))
         os.environ.update(EXIBIT_LAB="1",K8S_NAMESPACE="boutique",EXHIBIT_SIMULATOR_URL="",
                           EXHIBIT_DB_PATH=str(STATE/"demo.db"),EVENT_TOKEN=credentials["sender"],
+                          ALERTMANAGER_TOKEN=credentials["alerts"],
                           EXHIBIT_REVIEWERS="operator:"+credentials["operator"])
         for key,port in (("PROMETHEUS",9090),("LOKI",3100),("JAEGER",16686)):
             os.environ[key+"_URL"]=f"http://127.0.0.1:{port}"

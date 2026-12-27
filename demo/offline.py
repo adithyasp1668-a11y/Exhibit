@@ -11,6 +11,7 @@ if (os.environ.get("EXHIBIT_SIMULATOR_URL") != SIM or
 
 from app.cases import NotFound
 from app.factory import create_app
+from app.sessions import authorize
 from app.orchestrator import InvestigationOrchestrator
 from app.schemas import AskOut, GeminiDiagnosisOut
 from app.services.copilot import Copilot
@@ -102,4 +103,5 @@ store = CaseStore()
 orchestrator = OfflineInvestigation(store, local_stats)
 orchestrator.max_attempts = 1
 app = create_app(store=store, orchestrator=orchestrator, copilot=OfflineCopilot(store))
+app.dependency_overrides[authorize] = lambda: None
 app.dependency_overrides[get_config] = offline_config

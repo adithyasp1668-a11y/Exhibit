@@ -292,6 +292,7 @@ def test_simulate_over_http(desk):
     signed_in = {"Authorization": "Bearer alice-token-0123456789"}
     body = http.post(url, headers=signed_in).json()
     assert body["status"] == "pending" and body["simulation"]["verdict"] == "recovers"
+    http.headers.update(signed_in)
     assert http.get(f"/api/incidents/{case}").json()["proposed_action"] == body
     rows = http.get("/api/transactions", params={"kind": "simulation"}).json()
     assert [(r["incident_id"], r["detail"]) for r in rows] == [(case, body["simulation"]["summary"])]

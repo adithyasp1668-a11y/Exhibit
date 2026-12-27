@@ -36,3 +36,26 @@ def errors(*codes: int) -> Dict[Union[int, str], Dict[str, Any]]:
 
 
 REVIEWER_ERRORS = (401, 503)
+
+
+def public_error(status, message, headers=None):
+    from uuid import uuid4
+    codes = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found",
+             409: "conflict", 422: "invalid_request", 429: "rate_limited", 503: "unavailable"}
+    return JSONResponse(status_code=status, headers=headers, content=dict(
+        code=codes.get(status, "request_failed"), message=message, detail=message,
+        request_id=str(uuid4()), retryable=status == 429 or status >= 500))
+
+
+async def http_error(request, exc):
+    from fastapi.exception_handlers import http_exception_handler
+    if request.url.path.startswith("/api/v1/"):
+        return public_error(exc.status_code, exc.detail, exc.headers)
+    return await http_exception_handler(request, exc)
+
+
+async def validation_error(request, exc):
+    from fastapi.exception_handlers import request_validation_exception_handler
+    if request.url.path.startswith("/api/v1/"):
+        return public_error(422, "Invalid request fields")
+    return await request_validation_exception_handler(request, exc)

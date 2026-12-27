@@ -201,8 +201,9 @@ def test_actions_from_before_transactions_are_left_alone(desk):
     assert desk.open() == [UNCONFIRMED]
 
 
-def test_incomplete_over_http(desk):
-    http = TestClient(create_app(store=desk.svc.store))
+def test_incomplete_over_http(desk, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
+    http = TestClient(create_app(store=desk.svc.store), headers={"Authorization": "Bearer alice-token-0123456789"})
     first, second = desk.case(), desk.case()
     assert http.get("/api/transactions/incomplete").json() == []
     desk.fix(first)

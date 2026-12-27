@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 
 from ..auth import optional_reviewer
 from ..cases import CaseService
@@ -23,6 +23,8 @@ def submit_alert(
 
 
 @router.post("/alertmanager")
-def receive_alertmanager(payload: AlertmanagerWebhook, cases: CaseService = Depends(get_cases)) -> Dict[str, List[str]]:
+def receive_alertmanager(payload: AlertmanagerWebhook, authorization: str = Header(""), cases: CaseService = Depends(get_cases)) -> Dict[str, List[str]]:
     """Alertmanager webhook receiver. Alerts need a `service` label (see infra/alerts)."""
+    from ..case_api import authenticate_sender
+    authenticate_sender(authorization)
     return {"created": [inc.id for inc in cases.receive_alertmanager(payload.alerts)]}

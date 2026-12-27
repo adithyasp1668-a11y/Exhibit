@@ -215,7 +215,11 @@ def _inject(body: Inject) -> Dict[str, Any]:
     created: List[str] = []
     if body.notify:
         try:
-            resp = httpx.post(WEBHOOK_URL, json={"version": "4", "alerts": [alert]}, timeout=10.0)
+            headers = {}
+            token = os.getenv("ALERTMANAGER_TOKEN")
+            if token and WEBHOOK_URL == "http://127.0.0.1:8000/api/alerts/alertmanager":
+                headers["Authorization"] = "Bearer " + token
+            resp = httpx.post(WEBHOOK_URL, headers=headers, json={"version": "4", "alerts": [alert]}, timeout=10.0)
             resp.raise_for_status()
             created = resp.json().get("created", [])
         except httpx.HTTPError as exc:

@@ -179,11 +179,11 @@ def web(simulator, monkeypatch, tmp_path):
 
 def test_measured_by_itself_after_an_investigation(web, simulator, monkeypatch):
     inc = inject(simulator, monkeypatch, "S10", web.cases)
-    assert web.http.get(f"/api/incidents/{inc.id}").json()["impact"] is None
-    assert web.http.post(f"/api/incidents/{inc.id}/investigate").status_code == 200
-    case = web.http.get(f"/api/incidents/{inc.id}").json()
+    assert web.http.get(f"/api/incidents/{inc.id}", headers=web.auth).json()["impact"] is None
+    assert web.http.post(f"/api/incidents/{inc.id}/investigate", headers=web.auth).status_code == 200
+    case = web.http.get(f"/api/incidents/{inc.id}", headers=web.auth).json()
     assert case["status"] == "diagnosed" and case["impact"]["services"][0]["failed_requests"] > 1000
-    entry = web.http.get(f"/api/incidents/{inc.id}/audit").json()[-1]
+    entry = web.http.get(f"/api/incidents/{inc.id}/audit", headers=web.auth).json()[-1]
     assert entry["event"] == "impact_measured" and "actor" not in entry["payload"]
 
 
@@ -195,7 +195,7 @@ def test_measured_by_itself_after_a_recovery_check(web, simulator, monkeypatch):
     check = RecoveryCheck(service="checkoutservice", metric="error_rate", unit="%", limit=5, checked_at="2026", values=[1], request_rates=[1], below_limit=True)
     monkeypatch.setattr("app.recovery.observe", lambda *_: check)
     assert web.http.post(f"/api/incidents/{inc.id}/actions/ACT-1/recovery", headers=web.auth).status_code == 200
-    case = web.http.get(f"/api/incidents/{inc.id}").json()
+    case = web.http.get(f"/api/incidents/{inc.id}", headers=web.auth).json()
     assert case["proposed_action"]["recovery"]["below_limit"] and case["impact"]["services"][0]["status"] == "recovered"
 
 
@@ -205,8 +205,8 @@ def test_measuring_on_request(web, simulator, monkeypatch):
     assert web.http.post(url).status_code == 401
     assert web.http.post("/api/incidents/INC-NONE/impact", headers=web.auth).status_code == 404
     found = web.http.post(url, headers=web.auth)
-    assert found.status_code == 200 and found.json() == web.http.get(f"/api/incidents/{inc.id}").json()["impact"]
-    assert web.http.get(f"/api/incidents/{inc.id}/audit").json()[-1]["payload"]["actor"] == "alice"
+    assert found.status_code == 200 and found.json() == web.http.get(f"/api/incidents/{inc.id}", headers=web.auth).json()["impact"]
+    assert web.http.get(f"/api/incidents/{inc.id}/audit", headers=web.auth).json()[-1]["payload"]["actor"] == "alice"
 
     web.cases.start_investigation(inc.id)
     assert web.http.post(url, headers=web.auth).status_code == 409

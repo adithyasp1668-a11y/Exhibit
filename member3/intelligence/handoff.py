@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import model_validator
 
-from . import engine
 from .dna import validate, verdict
 from .models import (
     ID,
@@ -128,6 +127,8 @@ async def investigate(job, rows, progress, *, alerts=(), limits=None):
 
     await report("running")
     try:
+        from . import engine
+
         raw = await engine.investigate(j, items, emit, alerts=alerts, limits=limits)
         result = translate(j, items, raw, limits)
     except Exception:

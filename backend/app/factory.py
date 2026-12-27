@@ -12,13 +12,15 @@ import threading
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Optional
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
 
-from . import watch
+from . import action_api, case_api, investigations, observations, records, sessions, watch
 from .action_gate import simulator_url
 from .api import api_router
-from .api.errors import case_error, store_unavailable
+from .api.errors import case_error, http_error, store_unavailable, validation_error
 from .cases import CaseError, CaseService
 from .lab import lab_router
 from .orchestrator import InvestigationOrchestrator
@@ -35,7 +37,11 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         stopped = threading.Event()
         # A thread, because the readings and the database calls would block the event loop.
-        watcher = threading.Thread(target=watch.run, args=(app.state.cases.watch_recoveries, stopped), name="recovery-watch", daemon=True)
+        def tick():
+            app.state.cases.watch_recoveries()
+            action_api.reconcile_pending(app.state.store)
+
+        watcher = threading.Thread(target=watch.run, args=(tick, stopped), name="recovery-watch", daemon=True)
         watcher.start()
         yield
         stopped.set()
@@ -44,17 +50,19 @@ def create_app(
     app = FastAPI(
         title="Exhibit API",
         description="Evidence-backed AI incident investigation for cloud-native systems.",
-        version="0.1.0",
+        version="1.0",
         lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"), "http://127.0.0.1:3000"],
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-CSRF-Token"],
         expose_headers=["X-Total-Count"],
     )
+    app.add_exception_handler(HTTPException, http_error)
+    app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(CaseError, case_error)
     app.add_exception_handler(StoreUnavailable, store_unavailable)
 
@@ -67,9 +75,21 @@ def create_app(
     app.state.orchestrator = orchestrator or InvestigationOrchestrator(store)
     app.state.copilot = copilot or Copilot(store)
 
-    app.include_router(api_router)
+    app.state.sessions = sessions.Sessions()
+    app.include_router(sessions.router)
+    protected = [Depends(sessions.authorize)]
+    records.backfill(store)
+    investigations.recover(store)
+    app.include_router(observations.router, dependencies=protected)
+    app.include_router(action_api.router, dependencies=protected)
+    app.include_router(case_api.router, dependencies=protected)
+    app.include_router(investigations.router, dependencies=protected)
+    app.include_router(api_router, dependencies=protected)
+    from . import shipping, order_dna
     from .purchases import router as purchases
-    app.include_router(purchases)
+    app.include_router(purchases, dependencies=protected)
+    app.include_router(shipping.router, prefix="/api/v1", dependencies=protected)
+    app.include_router(order_dna.router, prefix="/api/v1", dependencies=protected)
     if simulator_url():
-        app.include_router(lab_router(cases))
+        app.include_router(lab_router(cases), dependencies=protected)
     return app

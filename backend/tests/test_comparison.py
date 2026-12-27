@@ -157,6 +157,7 @@ def test_not_after_a_decision_about_the_action(bench):
 def test_an_old_exercise_is_not_compared_on_the_next_one(bench):
     """The demo leaves a slow storefront to review while a broken checkout runs. Its fixes were judged by the checkout's errors."""
     bench.monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
+    bench.monkeypatch.setenv("EXHIBIT_ROLES", "alice:lab_operator,alice:operator")
     http = TestClient(create_app(store=bench.svc.store), headers={"Authorization": "Bearer alice-token-0123456789"})
 
     def exercise(key):
@@ -323,6 +324,7 @@ def test_over_http(bench):
     assert http.post(f"{url}/compare").status_code == 401
     assert http.post(f"{url}/choose", json={"command": UNDO}).status_code == 401
     body = http.post(f"{url}/compare", headers=signed_in).json()
+    http.headers.update(signed_in)
     assert http.get(f"/api/incidents/{case}").json()["fix_comparison"] == body
     assert http.post(f"{url}/choose", json={}, headers=signed_in).status_code == 422
     assert http.post(f"{url}/choose", json={"command": "kubectl get secrets"}, headers=signed_in).status_code == 409

@@ -56,6 +56,13 @@ def history(db, key):
     return [json.loads(x) for x in db.scalars(select(Event.data).where(Event.purchase == key).order_by(Event.seq))]
 
 
+def contiguous(rows):
+    for index, row in enumerate(rows):
+        if row["sequence"] != index + 1:
+            return rows[:index]
+    return rows
+
+
 def consistent(rows):
     kinds = [r["event_type"] for r in rows]
     if not any(kinds == path[:len(kinds)] for path in PATHS):
@@ -92,6 +99,9 @@ def open_case(db, event):
                         summary="A paid order was rejected before shipping. Verify fulfillment separately.",
                         timeline=[TimelineEntry(time=when,text="Journal recorded a pre-dispatch rejection")])
     db.execute(IncidentRow.__table__.insert().values(id=incident.id,created_at=now,data=incident.model_dump_json()))
+    from .records import create_case, emit
+    case = create_case(db, incident, [event["trace_id"]])
+    emit(db, case, "impact.changed", {"transaction_id": key})
     db.execute(AuditRow.__table__.insert().values(incident_id=incident.id,event_type="purchase_rejected",
                payload=canonical({"event_id":event["event_id"],"trace_id":event["trace_id"]}),created_at=now))
 
@@ -105,6 +115,7 @@ def receive(event: dict, authorization: str = Header(""), idempotency_key: str =
     check(hmac.compare_digest(authorization.encode(), ("Bearer "+token).encode()), "Invalid sender", 401)
     key, eid, seq = event.get("transaction_id"), event.get("event_id"), event.get("sequence")
     check(guard().valid(event, key, seq) and idempotency_key == eid, "Invalid checkout event", 422)
+    check(seq <= max(map(len, PATHS)), "Sequence outside checkout journal", 422)
     body = canonical(event)
     with writer(store) as db:
         match = db.execute(select(Event.data, Event.purchase).where(
@@ -115,15 +126,25 @@ def receive(event: dict, authorization: str = Header(""), idempotency_key: str =
         if event["receipt_ref"]:
             reused = db.scalar(select(Event.purchase).where(
                 Event.purchase != key, func.json_extract(Event.data,"$.receipt_ref")==event["receipt_ref"]))
-        if not match and not reused and consistent(history(db, key) + [event]):
+        previous = history(db, key)
+        ordered = sorted(previous + [event], key=lambda row: row["sequence"])
+        prefix = contiguous(ordered)
+        quarantined = db.scalar(select(Conflict.digest).where(Conflict.purchase == key))
+        blocked_gap = quarantined and len(prefix) < len(ordered)
+        if not match and not reused and not blocked_gap and consistent(prefix):
             db.execute(Event.__table__.insert().values(id=eid, purchase=key, seq=seq, data=body))
-            if event["event_type"] == "SHIPPING_REJECTED":
-                open_case(db,event)
+            for row in prefix[len(contiguous(previous)):]:
+                if row["event_type"] == "SHIPPING_REJECTED":
+                    open_case(db, row)
+            if seq > 5 and any(row["event_type"] == "SHIPPING_REJECTED" for row in prefix):
+                from . import records
+                case = records.get_case(db, case_id(key))
+                records.save(db, case, "impact.changed", {"transaction_id": key, "revision": len(prefix)})
             return {"event_id": eid, "duplicate": False}
         for purchase in {key, match.purchase if match else key, reused or key}:
             db.execute(Conflict.__table__.insert().prefix_with("OR IGNORE").values(
                 digest=sha256((purchase+body).encode()).hexdigest(), purchase=purchase, data=body))
-    raise HTTPException(409, "Event conflict or sequence gap. Order quarantined for review.")
+    raise HTTPException(409, "Event conflict. Order quarantined for review.")
 
 
 def summary(db, rows):
@@ -136,8 +157,11 @@ def summary(db, rows):
              "PAYMENT_FAILED":"declined", "SHIPPING_REJECTED":"rejected",
              "SHIPPING_OUTCOME_UNKNOWN":"manual_review"}.get(latest, "incomplete" if paid else "pending")
     conflict = db.scalar(select(Conflict.digest).where(Conflict.purchase == key))
-    if conflict or not consistent(rows):
+    prefix = contiguous(rows)
+    if conflict or not consistent(prefix):
         state = "manual_review"
+    elif len(prefix) != len(rows):
+        state = "incomplete" if paid else "pending"
     attempt = db.execute(select(ShippingPlan.id, ShippingPlan.state, ShippingPlan.data).where(
         ShippingPlan.purchase == key, ShippingPlan.state.in_(["approved","submitted","verified"]))).first()
     if attempt and attempt.state == "approved" and datetime.fromisoformat(
@@ -149,8 +173,8 @@ def summary(db, rows):
         state = "awaiting_verification"
     if state == "recovered" and (not attempt or attempt.state != "verified"):
         state = "awaiting_verification"
-    return dict(transaction_id=key, trace_id=first["trace_id"], state=state, revision=len(rows),
-                incident_id=case_id(key) if any(r["event_type"]=="SHIPPING_REJECTED" for r in rows) else None,
+    return dict(transaction_id=key, trace_id=first["trace_id"], state=state, revision=len(prefix),
+                incident_id=case_id(key) if any(r["event_type"]=="SHIPPING_REJECTED" for r in prefix) else None,
                 amount_minor=last["amount_minor"], currency="USD", payment_count=paid,
                 shipment_count=sum(r["event_type"] == "SHIPPING_SUCCEEDED" for r in rows),
                 exposure_minor=last["amount_minor"] if paid and state not in ("confirmed","recovered") else 0,
@@ -175,8 +199,3 @@ def orders(store=Depends(get_store), reviewer=Depends(require_reviewer)):
     return dict(items=items, currency="USD", exposure_minor=sum(i["exposure_minor"] for i in items),
                 recovered_minor=sum(i["amount_minor"] for i in items if i["state"] == "recovered"),
                 affected=sum(bool(i["exposure_minor"]) for i in items))
-
-
-from . import shipping, order_dna
-router.include_router(shipping.router)
-router.include_router(order_dna.router)

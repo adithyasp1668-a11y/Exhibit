@@ -18,6 +18,32 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # What the frontend, the demo and the docs call. Removing or renaming one of these breaks them.
 CONTRACT = {
+    "GET /api/v1/actions",
+    "GET /api/v1/actions/{action_id}",
+    "GET /api/v1/actions/{action_id}/audit",
+    "GET /api/v1/evaluation",
+    "GET /api/v1/evidence/{evidence_id}",
+    "GET /api/v1/incidents",
+    "GET /api/v1/incidents/{incident_id}",
+    "GET /api/v1/incidents/{incident_id}/events",
+    "GET /api/v1/integrations",
+    "GET /api/v1/traces/{trace_id}",
+    "GET /api/v1/transactions",
+    "GET /api/v1/transactions/{transaction_id}",
+    "POST /api/v1/actions/dry-run",
+    "POST /api/v1/actions/{action_id}/approve",
+    "POST /api/v1/actions/{action_id}/block",
+    "POST /api/v1/actions/{action_id}/execute",
+    "POST /api/v1/actions/{action_id}/verify",
+    "POST /api/v1/alerts",
+    "POST /api/v1/alerts/webhook",
+    "POST /api/v1/incidents/{incident_id}/challenge",
+    "POST /api/v1/incidents/{incident_id}/investigate",
+    "POST /api/v1/incidents/{incident_id}/review",
+    "POST /api/v1/integrations/test",
+    "POST /api/v1/session",
+    "GET /api/v1/session",
+    "DELETE /api/v1/session",
     "POST /api/v1/transactions/events",
     "GET /api/v1/services",
     "GET /api/v1/orders",
@@ -68,7 +94,7 @@ def app(tmp_path, monkeypatch):
 
 @pytest.fixture
 def http(app):
-    return TestClient(app)
+    return TestClient(app, headers={"Authorization": "Bearer alice-token-0123456789"})
 
 
 def operations(app):
@@ -86,8 +112,8 @@ def test_contract(app, monkeypatch, tmp_path):
 def test_apps_do_not_share_cases(app, tmp_path):
     other = create_app(store=CaseStore(str(tmp_path / "other.db")))
     app.state.cases.create_incident(AlertIn(alert_name="A", service="frontend"))
-    assert len(TestClient(app).get("/api/incidents").json()) == 1
-    assert TestClient(other).get("/api/incidents").json() == []
+    assert len(TestClient(app, headers={"Authorization": "Bearer alice-token-0123456789"}).get("/api/incidents").json()) == 1
+    assert TestClient(other, headers={"Authorization": "Bearer alice-token-0123456789"}).get("/api/incidents").json() == []
 
 
 def test_list_filters_and_pages(app, http):
@@ -145,7 +171,8 @@ def test_copilot_without_a_key_is_unavailable(app, http, monkeypatch):
     assert res.status_code == 503 and res.json()["detail"]
 
 
-def test_services_can_be_replaced(tmp_path):
+def test_services_can_be_replaced(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
     store = CaseStore(str(tmp_path / "fake.db"))
     investigated = []
 
@@ -158,7 +185,7 @@ def test_services_can_be_replaced(tmp_path):
             return AskOut(answer=f"{incident_id}: {question}")
 
     app = create_app(store=store, orchestrator=FakeOrchestrator(), copilot=FakeCopilot())
-    http = TestClient(app)
+    http = TestClient(app, headers={"Authorization": "Bearer alice-token-0123456789"})
     case = app.state.cases.create_incident(AlertIn(alert_name="A", service="frontend")).id
     assert http.post(f"/api/incidents/{case}/investigate").json()["status"] == "investigating"
     assert investigated == [case]

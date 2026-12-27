@@ -195,7 +195,8 @@ CaseService(CaseStore(sys.argv[1]), ActionRunner(dies, kubeconfig=""), namespace
 """
 
 
-def test_a_process_that_dies_mid_command_leaves_a_trace(tmp_path, cluster):
+def test_a_process_that_dies_mid_command_leaves_a_trace(tmp_path, cluster, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
     path = tmp_path / "crash.db"
     svc = service(path, cluster)
     case = diagnosed(svc)
@@ -205,7 +206,7 @@ def test_a_process_that_dies_mid_command_leaves_a_trace(tmp_path, cluster):
     assert died.returncode == 7, died.stderr
     assert steps(svc, case)[-1] == ("execute", "running", "bob")
 
-    http = TestClient(create_app(store=CaseStore(str(path))))  # the restart
+    http = TestClient(create_app(store=CaseStore(str(path))), headers={"Authorization": "Bearer alice-token-0123456789"})  # the restart
     last = http.get(f"/api/incidents/{case}/transactions").json()[-1]
     assert last["status"] == "interrupted" and last["finished_at"] and "backend stopped" in last["detail"]
     assert http.get(f"/api/incidents/{case}").json()["proposed_action"]["status"] == "pending"
@@ -323,9 +324,10 @@ def test_kubectl_timeout_is_not_a_failure():
 # -- HTTP ----------------------------------------------------------------------------
 
 
-def test_transactions_over_http(svc, cluster):
+def test_transactions_over_http(svc, cluster, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
     app = create_app(store=svc.store)
-    http = TestClient(app)
+    http = TestClient(app, headers={"Authorization": "Bearer alice-token-0123456789"})
     first, second = diagnosed(svc), diagnosed(svc)
     for case in (first, second):
         svc.dry_run(case, ACTION, "alice")

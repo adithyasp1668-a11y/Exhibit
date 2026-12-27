@@ -307,7 +307,7 @@ def test_alert_submitter_is_recorded(client):
     http, _ = client
     res = http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}, headers={"Authorization": f"Bearer {ALICE}"})
     assert res.json()["submitted_by"] == "alice"
-    assert http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).json()["submitted_by"] is None
+    assert http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).status_code == 401
 
 
 # -- service names -------------------------------------------------------------
@@ -316,7 +316,7 @@ def test_alert_submitter_is_recorded(client):
 @pytest.mark.parametrize("bad", ['frontend"} or {app=~".+', "Frontend", "a b", "x" * 64, "-lead", "trail-", ""])
 def test_alert_rejects_bad_service_names(client, bad):
     http, _ = client
-    assert http.post("/api/alerts", json={"alert_name": "A", "service": bad}).status_code == 422
+    assert http.post("/api/alerts", json={"alert_name": "A", "service": bad}, headers={"Authorization": f"Bearer {ALICE}"}).status_code == 422
 
 
 def test_tools_refuse_bad_service_names_without_querying():

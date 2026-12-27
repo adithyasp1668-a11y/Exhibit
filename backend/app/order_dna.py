@@ -43,10 +43,29 @@ def edges(data):
 
 
 @router.get("/services")
-def services():
+def services(store=Depends(get_store)):
+    from .records import evidence
     data = traces()
-    check(data,"No recent checkout traces. Check the Jaeger connection and traffic.",503)
-    return dict(edges=edges(data), trace_count=len(data))
+    graph = edges(data)
+    names = {name for edge in graph for name in edge.values()}
+    samples = {}
+    with store.engine.connect() as db:
+        for row in db.scalars(select(evidence.c.data)):
+            name = row["service"]
+            names.add(name)
+            if row["status"] == "ok" and row["query"] == "ready" and (
+                    name not in samples or samples[name]["observed_at"] < row["observed_at"]):
+                samples[name] = row
+    items = []
+    for name in sorted(names):
+        row = samples.get(name)
+        state = "unknown"
+        if row:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(row["observed_at"])
+            state = "stale" if age.total_seconds() > 60 else "healthy" if row["value"] else "degraded"
+        items.append(dict(service=name, state=state, last_sample_at=row["observed_at"] if row else None,
+                          evidence_ids=[row["evidence_id"]] if row else []))
+    return dict(items=items, next_cursor=None, edges=graph, trace_count=len(data))
 
 
 def snapshot(rows, data, model):

@@ -406,6 +406,7 @@ def test_rerun_does_not_replay_old_steps(lab):
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
     def start() -> TestClient:
         monkeypatch.setenv("EXHIBIT_DB_PATH", str(tmp_path / "api.db"))
         import app.main as main_mod
@@ -418,18 +419,21 @@ def api(tmp_path, monkeypatch):
 
 def test_simulator_controls_are_not_mounted(api, simulator, monkeypatch):
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     assert http.get("/api/config").json()["data_source"] == "simulated"
     assert http.get("/api/sim/state").status_code == 404
 
     # An explicit empty value prevents load_dotenv from restoring a local simulator URL.
     monkeypatch.setenv("EXHIBIT_SIMULATOR_URL", "")
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     assert http.get("/api/config").json()["data_source"] == "cluster"
     assert http.post("/api/sim/inject", json={"scenario_id": "S10"}).status_code == 404
 
 
 def test_stream_of_a_failed_investigation_says_why(api):
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     import app.main as main_mod
 
     inc_id = http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).json()["id"]
@@ -530,6 +534,7 @@ def test_lab_flow(api, simulator, monkeypatch):
     token = secrets.token_hex(20)
     monkeypatch.setenv("EXHIBIT_REVIEWERS", "operator:" + token)
     http = api()
+    monkeypatch.setenv("EXHIBIT_ROLES", "operator:lab_operator")
     assert http.post("/api/lab/start/blind").status_code == 401
     http.headers["Authorization"] = "Bearer " + token
     options = http.get("/api/lab").json()["options"]

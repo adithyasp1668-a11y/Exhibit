@@ -1,0 +1,35 @@
+# Member 2 integration handoff
+
+Work started at b6c3817. The shared working tree advanced during the implementation. The API contract version is 1.0. See [OpenAPI](openapi-1.0.json), [browser authentication](session-1.0.md) and [checkout journal examples](checkout-events-1.0.json).
+
+## Running the backend
+
+Use one process. The local environment used Python 3.12.16. The tested dependency versions are in backend/requirements.lock. Run from the repository root.
+
+```sh
+python3.12 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.lock
+backend/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+Set EXHIBIT_REVIEWERS, EXHIBIT_ROLES and FRONTEND_ORIGIN for the operator environment. Set distinct ALERTMANAGER_TOKEN and EVENT_TOKEN values for delivery. Use separate LAB_READ_TOKEN, LAB_EXEC_TOKEN, LAB_ADAPTER_URL and APPROVAL_SIGNING_KEY_FILE for the shipping adapter. The adapter must trust the corresponding public key. Set GOOGLE_API_KEY and GEMINI_MODEL for Member 3. Live sources use EXIBIT_LAB=1, OBSERVATION_URL, OBSERVE_TOKEN, JAEGER_URL, PROMETHEUS_URL and LOKI_URL. ALERTMANAGER_URL enables the readiness probe.
+
+## Browser workflow
+
+Use a new UUID Idempotency-Key for each alert, investigation, review, challenge and action decision. Retain the same key and payload across retries. A changed request with the same actor and key returns 409. Use the session CSRF header on writes.
+
+1. POST /api/v1/alerts or select a retained case from GET /api/v1/incidents.
+2. Open GET /api/v1/incidents/{incident_id}/events. Persist the last applied SSE id. On reconnect supply Last-Event-ID. On reset refetch the case and reconnect from the start. Discard already applied ids.
+3. POST /api/v1/incidents/{incident_id}/investigate with evidence_version. Read evidence using the IDs in evidence.added events. A completed job can have an unavailable model. Check finding.model_status.
+4. POST a challenge with one omitted source or evidence ID. The returned case carries the comparison. POST a review with confirm, correct or reject and a reason. Corrections require an observed evidence ID from that job.
+5. A retry requires a confirmed or corrected case, its review ID and the exact rejected order revision. Request a dry run, then approve or block the returned plan version. Execution uses a separate key. Poll GET /api/v1/actions/{action_id} and /audit. Reconciliation checks the saved operation, order, tracking, journal and receipt. A lost reply never causes automatic redispatch.
+
+## Verification boundary
+
+The backend tests use isolated SQLite databases. The signed shipping test replaces the lab transport with a fixture and checks the payment count, tracking, replay, blocking and exposure. The HTTP loopback check exercised cookie login, CSRF, stream replay from id 1 to 2 and logout. The combined suite runs with the following command.
+
+```sh
+PYTHONPATH=backend:member3:. backend/.venv/bin/pytest backend/tests member3/intelligence/tests eval -q --disable-warnings
+```
+
+Member 1 still needs to rehearse the browser proxy, correction and action flow. Member 3 needs a configured live model, scoped telemetry and scored evaluation output. The evaluation endpoint reads existing scored rows and leaves unavailable legacy incident IDs null. Trace responses are partial. The Member 4 private adapter currently validates retry_shipping only. Injection, restoration and cleanup need corresponding adapter support and backend integration. The shared F08 rehearsal and real shipment verification require the lab host, an approved order, a pinned Boutique checkout and the configured adapter. The local host had no Kubernetes context, Docker daemon, project credentials or evaluation results.

@@ -14,7 +14,7 @@ import hmac
 import os
 from typing import Dict, Optional
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 MIN_TOKEN_LENGTH = 16
 
@@ -45,8 +45,10 @@ def identify(authorization: Optional[str], reviewers: Optional[Dict[str, str]] =
     return None
 
 
-def require_reviewer(authorization: Optional[str] = Header(default=None)) -> str:
+def require_reviewer(request: Request, authorization: Optional[str] = Header(default=None)) -> str:
     """FastAPI dependency: the authenticated reviewer's name, or 401/503."""
+    if hasattr(request.state, "actor"):
+        return request.state.actor
     reviewers = load_reviewers()
     if not reviewers:
         raise HTTPException(
@@ -63,6 +65,6 @@ def require_reviewer(authorization: Optional[str] = Header(default=None)) -> str
     return name
 
 
-def optional_reviewer(authorization: Optional[str] = Header(default=None)) -> Optional[str]:
+def optional_reviewer(request: Request, authorization: Optional[str] = Header(default=None)) -> Optional[str]:
     """FastAPI dependency: the reviewer's name if a valid token was sent, else None."""
-    return identify(authorization)
+    return getattr(request.state, "actor", None) or identify(authorization)
