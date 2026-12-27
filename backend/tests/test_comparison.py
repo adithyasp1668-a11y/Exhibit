@@ -154,6 +154,33 @@ def test_not_after_a_decision_about_the_action(bench):
             bench.choose(case, bench.svc.get(case).fix_comparison.options[1].command)
 
 
+def test_an_old_exercise_is_not_compared_on_the_next_one(bench):
+    """The demo leaves a slow storefront to review while a broken checkout runs. Its fixes were judged by the checkout's errors."""
+    bench.monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
+    http = TestClient(create_app(store=bench.svc.store), headers={"Authorization": "Bearer alice-token-0123456789"})
+
+    def exercise(key):
+        return bench.propose(http.post(f"/api/lab/start/{key}").json()["incident"], command=None)
+
+    def compare(case):
+        return http.post(f"/api/incidents/{case}/fixes/compare")
+
+    slow = exercise("S01")
+    try:
+        assert compare(slow).status_code == 200
+        first = bench.svc.get(slow).fix_comparison
+        assert http.post(f"/api/lab/{slow}/clear").status_code == 200
+        checkout = exercise("S10")
+        refused = compare(slow)
+        assert refused.status_code == 409 and "now runs another incident's fault" in refused.json()["detail"]
+        assert bench.svc.get(slow).fix_comparison == first  # what was really tried for it stays
+        assert compare(checkout).json()["options"][0]["simulation"]["verdict"] == "recovers"
+    finally:
+        running = http.get("/api/lab").json()["incident"]
+        assert http.post(f"/api/lab/{running}/clear").status_code == 200
+    assert {o["simulation"]["verdict"] for o in compare(slow).json()["options"] if o["simulation"]} == {"not_needed"}
+
+
 def test_no_answer_from_the_simulator_saves_nothing(bench):
     case = bench.case()
 

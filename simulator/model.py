@@ -151,6 +151,7 @@ class Cluster:
     replicas: Dict[str, int] = field(default_factory=dict)
     down_sources: List[str] = field(default_factory=list)
     scenario: Optional[Dict[str, Any]] = None
+    alert_id: Optional[str] = None  # fingerprint of the alert that the current fault raised
     booted: float = 0.0
 
     def __post_init__(self) -> None:
@@ -162,6 +163,7 @@ class Cluster:
         self.booted = self.clock() - HISTORY_S
         self.faults = []
         self.scenario = None
+        self.alert_id = None
         self.replicas = {s: 1 for s in SERVICES}
         self.revisions = {
             name: [Revision(1, self.booted, dict(svc.env), f"gcr.io/google-samples/microservices-demo/{name}:v0.10.7", svc.limit_mb)]
