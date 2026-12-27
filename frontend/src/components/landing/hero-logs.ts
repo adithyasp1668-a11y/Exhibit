@@ -1,6 +1,9 @@
 // The log lines inside the hero's eye, from the checkout outage described in case-data.ts.
 // They come from our simulator, regenerated for the same case and timestamps. Long gRPC
-// wrappers in the messages are shortened. Nothing here is live data.
+// wrappers in the messages are shortened, and the failure is rewritten
+// to show the misspelled name in typo.ts. Nothing here is live data.
+
+import { RIGHT_NAME, WRONG_NAME } from "./typo";
 
 export type LogLine = readonly [time: string, service: string, message: string];
 
@@ -8,7 +11,7 @@ export type LogLine = readonly [time: string, service: string, message: string];
 export const LOG_COLUMNS = 3;
 export const LOG_ROWS = 48;
 
-/** The line the eye comes to rest on: the first refused call to the wrong port. */
+/** The line the eye comes to rest on: the first call to the misspelled name. */
 export const REST_LINE = 65;
 
 export const LOG_LINES: readonly LogLine[] = [
@@ -53,7 +56,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:44:33", "checkoutservice", "order placed"],
   ["16:44:33", "adservice", "INFO  hipstershop.AdService - received ad request"],
   ["16:44:33", "productcatalogservice", "[GetProduct] served product"],
-  ["16:44:34", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50051: connect: connection refused"],
+  ["16:44:34", "checkoutservice", "order placed"],
   ["16:44:41", "emailservice", "A request to send order confirmation email has been received"],
   ["16:44:41", "productcatalogservice", "[GetProduct] served product"],
   ["16:44:41", "paymentservice", "Transaction processed"],
@@ -77,7 +80,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:44:52", "shippingservice", "[GetQuote] completed request"],
   ["16:44:53", "emailservice", "A request to send order confirmation email has been received"],
   ["16:44:53", "checkoutservice", "order placed"],
-  ["16:44:54", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:44:54", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:00", "emailservice", "A request to send order confirmation email has been received"],
   ["16:45:00", "recommendationservice", "[Recv ListRecommendations] product_ids returned"],
   ["16:45:00", "redis-cart", "1:M * Background saving terminated with success"],
@@ -90,11 +93,11 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:45:03", "productcatalogservice", "[GetProduct] served product"],
   ["16:45:03", "currencyservice", "conversion request successful"],
   ["16:45:03", "frontend", "PlaceOrder failed: upstream request failed"],
-  ["16:45:03", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:03", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:10", "checkoutservice", "order placed"],
   ["16:45:10", "currencyservice", "conversion request successful"],
   ["16:45:10", "adservice", "INFO  hipstershop.AdService - received ad request"],
-  ["16:45:11", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:11", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:11", "cartservice", "info: cartservice.services.CartService[0] GetCartAsync called"],
   ["16:45:11", "recommendationservice", "[Recv ListRecommendations] product_ids returned"],
   ["16:45:11", "shippingservice", "[GetQuote] completed request"],
@@ -116,7 +119,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:45:23", "paymentservice", "Transaction processed"],
   ["16:45:23", "recommendationservice", "[Recv ListRecommendations] product_ids returned"],
   ["16:45:23", "checkoutservice", "order placed"],
-  ["16:45:24", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:24", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:30", "currencyservice", "conversion request successful"],
   ["16:45:31", "redis-cart", "1:M * Background saving terminated with success"],
   ["16:45:32", "checkoutservice", "order placed"],
@@ -128,7 +131,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:45:33", "emailservice", "A request to send order confirmation email has been received"],
   ["16:45:33", "paymentservice", "Transaction processed"],
   ["16:45:33", "cartservice", "info: cartservice.services.CartService[0] GetCartAsync called"],
-  ["16:45:33", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:33", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:34", "frontend", "PlaceOrder failed: upstream request failed"],
   ["16:45:40", "recommendationservice", "[Recv ListRecommendations] product_ids returned"],
   ["16:45:40", "adservice", "INFO  hipstershop.AdService - received ad request"],
@@ -137,7 +140,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:45:41", "shippingservice", "[GetQuote] completed request"],
   ["16:45:41", "productcatalogservice", "[GetProduct] served product"],
   ["16:45:41", "redis-cart", "1:M * Background saving terminated with success"],
-  ["16:45:42", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:42", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:42", "emailservice", "A request to send order confirmation email has been received"],
   ["16:45:42", "paymentservice", "Transaction processed"],
   ["16:45:43", "cartservice", "info: cartservice.services.CartService[0] GetCartAsync called"],
@@ -148,7 +151,7 @@ export const LOG_LINES: readonly LogLine[] = [
   ["16:45:51", "shippingservice", "[GetQuote] completed request"],
   ["16:45:51", "currencyservice", "conversion request successful"],
   ["16:45:51", "frontend", "PlaceOrder failed: upstream request failed"],
-  ["16:45:51", "checkoutservice", "Charge failed: dial tcp 10.96.243.122:50052: connect: connection refused"],
+  ["16:45:51", "checkoutservice", `Charge failed: dial tcp: lookup ${WRONG_NAME}: no such host`],
   ["16:45:52", "paymentservice", "Transaction processed"],
   ["16:45:52", "redis-cart", "1:M * Background saving terminated with success"],
   ["16:45:52", "emailservice", "A request to send order confirmation email has been received"],
@@ -160,7 +163,7 @@ export const LOG_LINES: readonly LogLine[] = [
 
 /** What a line means, for the few that matter. Routine lines have no note. */
 export function noteFor([, , message]: LogLine): string | null {
-  if (message.includes(":50052")) return "Wrong port. It should be 50051.";
+  if (message.includes(WRONG_NAME)) return `Misspelled. It should be “${RIGHT_NAME}”.`;
   if (message.startsWith("PlaceOrder failed")) return "A symptom. The fault is in checkout.";
   if (message.includes("retrieve ads")) return "Unrelated. This one shows up on good days too.";
   if (message.startsWith("starting gRPC")) return "The new rollout, starting up.";
