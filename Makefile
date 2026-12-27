@@ -23,12 +23,15 @@ ui:              ## Frontend only, against a running backend
 	npm --prefix frontend run dev
 
 up:              ## Create the kind cluster with Online Boutique, telemetry and Chaos Mesh
+	@grep -qsE '^ALERTMANAGER_TOKEN=.{32}' .env || { echo "Set ALERTMANAGER_TOKEN in .env first: at least 32 random characters. The backend refuses alerts without it." >&2; exit 1; }
 	kind create cluster --name exhibit --config infra/kind-config.yaml
 	helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 	helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 	helm repo add grafana https://grafana.github.io/helm-charts
 	helm repo add chaos-mesh https://charts.chaos-mesh.org
 	helm repo update
+	kubectl create namespace monitoring
+	sed -n 's/^ALERTMANAGER_TOKEN=//p' .env | tr -d '\r\n' | kubectl -n monitoring create secret generic exhibit-alerts --from-file=token=/dev/stdin
 	helm install kps prometheus-community/kube-prometheus-stack -n monitoring --create-namespace -f infra/monitoring/prometheus-values.yaml
 	kubectl apply -f infra/monitoring/jaeger.yaml
 	helm install otel open-telemetry/opentelemetry-collector -n monitoring -f infra/monitoring/otel-values.yaml

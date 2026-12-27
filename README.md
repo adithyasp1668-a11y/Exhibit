@@ -193,7 +193,7 @@ Pre-configured demo sign-ins (name and code):
 
 ### Option 3: Local Kubernetes Cluster (`kind` + Online Boutique)
 
-Requires `kind`, `kubectl`, and `helm`:
+Requires `kind`, `kubectl`, and `helm`. Set `ALERTMANAGER_TOKEN` in `.env` first (at least 32 random characters), because the backend refuses alerts without it:
 
 ```bash
 make up        # Create kind cluster, install Prometheus, Jaeger, OTel, Loki, Chaos Mesh, and Online Boutique

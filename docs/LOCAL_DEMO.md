@@ -1,6 +1,6 @@
 # Local demo and verification
 
-The homepage contains labeled static examples. Open /incidents for the workspace. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. In local simulator mode, sign in as a reviewer and open Fault Lab in the inbox. Select Blind or a named exercise, approve the start, open the returned case and run its investigation. Return to the inbox and reveal the result before clearing. Clearing resets the dedicated simulator including history. Use one simulator per operator. Never present these records as a production cluster.
+The homepage contains labeled static examples. Open /incidents for the workspace. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. In local simulator mode, sign in with the lab_operator role, open Recovery and select Practice. Pick a fault, select Break it, open its incident and run the investigation. Return to Practice and show the real cause before repairing the shop. Clearing resets the dedicated simulator including history. Use one simulator per operator. Never present these records as a production cluster.
 
 ## Local rehearsal on Windows
 
@@ -14,14 +14,17 @@ python -m venv .venv
 npm.cmd ci --prefix frontend --ignore-scripts
 ```
 
+The backend refuses alerts without a token. Put ALERTMANAGER_TOKEN, a random value of at least 32 characters, in the ignored root .env. The backend reads it there and the simulator needs it in its own terminal.
+
 For local rehearsal keep the simulator on loopback. This first server generates telemetry without calling Gemini.
 
 ```powershell
+$env:ALERTMANAGER_TOKEN=(Select-String -Path .env -Pattern '^ALERTMANAGER_TOKEN=(.+)$').Matches[0].Groups[1].Value.Trim()
 $env:ALERT_WEBHOOK_URL="http://127.0.0.1:8000/api/alerts/alertmanager"
 .venv/Scripts/python.exe -m uvicorn simulator.app:app --host 127.0.0.1 --port 9900
 ```
 
-In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. For AI and review, put GEMINI_API_KEY and EXHIBIT_REVIEWERS in the ignored root .env before starting the API. Use reviewer names with independent random tokens of at least 16 characters, as described in [auth.py](../backend/app/auth.py). A reviewer who submitted the alert needs a second reviewer to approve the action. Never put these in frontend variables. Leave tokens unset for read-only review and action controls.
+In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. For AI and review, put GEMINI_API_KEY and EXHIBIT_REVIEWERS in the ignored root .env before starting the API. Use reviewer names with independent random tokens of at least 16 characters, as described in [auth.py](../backend/app/auth.py). A reviewer who submitted the alert needs a second reviewer to approve the action. Never put these in frontend variables. Without EXHIBIT_REVIEWERS nobody can sign in, and the workspace stays empty. Practice needs EXHIBIT_ROLES with lab_operator beside your other roles, for example `alice:reviewer,alice:operator,alice:lab_operator`.
 
 ```powershell
 $env:EXHIBIT_SIMULATOR_URL="http://127.0.0.1:9900"
@@ -30,6 +33,7 @@ $env:LOKI_URL=$env:EXHIBIT_SIMULATOR_URL
 $env:JAEGER_URL=$env:EXHIBIT_SIMULATOR_URL
 $env:KUBECONFIG=(Resolve-Path simulator/kubeconfig.yaml).Path
 $env:EXHIBIT_DB_PATH="$PWD/rehearsal.db"
+$env:FRONTEND_ORIGIN="http://127.0.0.1:3000"
 $env:GEMINI_MODEL="gemini-3.5-flash-lite"
 .venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
@@ -48,7 +52,8 @@ Open http://127.0.0.1:3000/incidents and verify simulated mode before injecting 
 ```powershell
 $api="http://127.0.0.1:8000/api"
 $sim="http://127.0.0.1:9900/sim"
-if ((Invoke-RestMethod "$api/config").data_source -ne "simulated") { throw "Expected simulator" }
+$signIn=@{Authorization="Bearer "+(Read-Host "Your reviewer token")}
+if ((Invoke-RestMethod "$api/config" -Headers $signIn).data_source -ne "simulated") { throw "Expected simulator" }
 if ((Invoke-RestMethod "$sim/state").injected.active) { throw "Existing active fault" }
 $result=Invoke-RestMethod "$sim/inject" -Method Post -ContentType "application/json" -Body '{"scenario_id":"S01","notify":true}'
 $result.incidents
