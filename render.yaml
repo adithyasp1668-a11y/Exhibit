@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: exibit-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODELS
+        value: gemini-3.5-flash
+      - key: EXHIBIT_REVIEWERS
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: EXHIBIT_SIMULATOR_URL
+        value: http://127.0.0.1:9900
+      - key: PROMETHEUS_URL
+        value: http://127.0.0.1:9900
+      - key: LOKI_URL
+        value: http://127.0.0.1:9900
+      - key: JAEGER_URL
+        value: http://127.0.0.1:9900
+      - key: KUBECONFIG
+        value: /app/simulator/kubeconfig.yaml
+      - key: K8S_NAMESPACE
+        value: default
+      - key: EXHIBIT_DB_PATH
+        value: /app/backend/exhibit.db
