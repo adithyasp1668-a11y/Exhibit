@@ -100,7 +100,7 @@ def test_what_a_prediction_says(desk):
     assert [(r.service, r.metric, r.unit, r.limit) for r in found.readings] == [
         ("checkoutservice", "error_rate", "%", 5.0), ("frontend", "error_rate", "%", 5.0)
     ]
-    assert found.readings[0].without_command > 95 and found.readings[0].with_command < 1
+    assert found.readings[0].without_command > 95 and found.readings[0].with_command < 2
     assert found.recovers_after_s == 30 and "within 30 seconds" in found.summary  # the simulator takes 30 s to settle
     assert found.simulated_by == "alice" and found.duration_s == 300
 

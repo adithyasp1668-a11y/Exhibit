@@ -39,7 +39,7 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 
 ## Business impact
 
-`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation and each successful recovery check, and a reviewer can ask for a new measurement. Money is not estimated.
+`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation, each successful recovery check and each watch, and a reviewer can ask for a new measurement. Money is not estimated.
 
 `impact.services` holds the alerting service and `frontend`, where customers arrive. Services call each other, so one failed click can count on both. Do not add them up.
 
@@ -94,6 +94,27 @@ A comparison gives several fixes a trial run from the same moment and ranks them
 - A comparison returns 409 without a diagnosis, while the diagnosis stands rejected or corrected, on a real cluster, for alerts that a trial run cannot measure, while another incident's fault runs, and once the action has run or is blocked. It returns 503 when the simulator does not answer.
 - A rerun of the investigation and a command with an unknown outcome remove the comparison.
 
+## Watching recovery
+
+One good reading proves little, because a problem can return a minute later. After an approved command ran, Exhibit checks the service by itself every 15 seconds for 5 minutes. The result is `proposed_action.recovery_watch`. There is no request to start it: approving is enough, and so is settling an unknown outcome with ran.
+
+| status | Meaning |
+|---|---|
+| watching | Not over yet. `ends_at` says when it should be, and `healthy_since` is set once the service looks healthy. |
+| recovered | The service was healthy at the end and had been since `healthy_since`. |
+| came_back | It was healthy for a while, then not any more. Exhibit says so at once and stops checking. Warn about this one. |
+| not_recovered | It was over the limit at the end and was never healthy before. |
+| unknown | The readings do not allow an answer, or the simulator no longer runs this incident's exercise. |
+
+- Show `summary`. It says what happened with its numbers and times, in one or two sentences.
+- `readings` holds every check so far, oldest first, with the highest of its three samples. Two checks in a row must agree before they count, so one odd reading changes nothing. The end can move by a check or two for the same reason.
+- `recovery` always holds the newest reading, so a single good one can show there before the watch is over.
+- The incident stays in the incomplete list until the status is recovered or a reviewer's own check or word confirms it. If the problem comes back after that, it is listed again. `next_step` says what the watch found.
+- When it ends, the summary goes into the timeline, the failed requests are counted again, and the whole watch becomes one recovery_check transaction by Exhibit with a recovery_watched audit entry. It is failed when the status is unknown.
+- The watch is saved on the case, so it carries on after a restart of the backend. A rerun of the investigation ends it, because it replaces the action.
+- It is null where the recovery check does not work: on a real cluster, and for alerts other than error rate and p95 latency, such as restarts. Settle those by hand.
+- recovered means that the service is healthy. It does not prove that the command was the reason.
+
 ## Transactions
 
 A transaction is one step Exhibit takes on an action. Refused requests and human decisions, such as a review, a block or choosing a fix, are only in the audit trail.
@@ -119,7 +140,7 @@ Audit entries for these steps carry the matching transaction_id. Databases from 
 |---|---|---|
 | stuck | Still marked running after 2 minutes. No step may take that long, so its result was never saved. | The next step on the incident, which closes it as interrupted. |
 | outcome_unknown | An approved command was cut off and may have run. | Settling it with ran or did_not_run, a later approved command, or blocking the action. |
-| recovery_not_confirmed | The command ran, but the latest recovery check is missing or still above the limit. | A recovery check below the limit, or settling it with recovered. |
+| recovery_not_confirmed | The command ran, but no watch or recovery check has shown that the service recovered, or the problem came back. | A watch that ends as recovered, a recovery check below the limit, or settling it with recovered. |
 
 An incident is listed once for its latest command. Rerunning the investigation does not remove it. Steps within their time limit are not listed, and neither are interrupted trial runs, comparisons, dry runs and recovery checks, because they change nothing. Actions approved before transactions were recorded are not listed.
 
@@ -157,4 +178,4 @@ Phase 0.4 found 12 scenarios. S01 created a new FrontendHighLatency case. List a
 
 `POST /api/incidents/{incident_id}/actions/{action_id}/recovery` requires a reviewer and an executed simulator action. Wait at least 12 seconds. The API requests three points five seconds apart for the original alert service and checks for traffic at each point. It supports p95 latency in milliseconds and error rate in percent with an upper limit. The check only reads telemetry and records its result in SQLite with an audit event. No command is rerun.
 
-The latest successful observation is stored on `proposed_action.recovery`. Inspect `checked_at` before interpreting old readings. A failed check returns 409 and preserves the previous observation. All values must be strictly below the limit for `below_limit` to be true. The 10-second window does not establish alert clearance, sustained recovery or causation. Exported `recovery_verified` stays null. On a live cluster, and for restart alerts, look at the metrics and record the result as described in Settling a step by hand.
+The latest successful observation is stored on `proposed_action.recovery`. Inspect `checked_at` before interpreting old readings. A failed check returns 409 and preserves the previous observation. All values must be strictly below the limit for `below_limit` to be true. The 10-second window does not establish alert clearance, sustained recovery or causation. See Watching recovery for the checks that Exhibit makes by itself. Exported `recovery_verified` stays null. On a live cluster, and for restart alerts, look at the metrics and record the result as described in Settling a step by hand.

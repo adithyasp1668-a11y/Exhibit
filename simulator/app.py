@@ -190,6 +190,12 @@ def state() -> Dict[str, Any]:
     }
 
 
+@app.get("/sim/current")
+def is_current(alert: str) -> Dict[str, bool]:
+    """Whether the cluster still runs the exercise that raised this alert. A fix does not end it; clearing it does."""
+    return {"current": alert == cluster.alert_id}
+
+
 @app.post("/sim/inject")
 def inject(body: Inject) -> Dict[str, Any]:
     with lab_lock:

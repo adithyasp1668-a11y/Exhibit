@@ -80,7 +80,7 @@ One alert in  ──►  Exhibit collects only the telemetry it needs
 - **Retry when proof is missing:** if confidence is low or evidence is missing, Exhibit fetches more data, up to N attempts. Each attempt is logged.
 - **Human review:** accept / correct / reject the diagnosis, with a reason. Every decision goes in an audit log.
 - **Guarded actions:** a proposed remediation (e.g. `kubectl rollout undo`) is shown as a server-side dry run first, then **Approve** or **Block**. On the simulator, a trial run on a copy of the cluster predicts whether the command helps. Approving against a failed trial run needs a reason. The default access is read-only.
-- **Verified recovery:** a fix counts as finished only when a recovery check passes or a reviewer confirms it by hand, with a note saying how they know.
+- **Verified recovery:** after a fix ran on the simulator, Exhibit keeps checking the service for five minutes. It then marks it as recovered, or warns as soon as the problem comes back. Where it cannot measure, a reviewer confirms by hand, with a note saying how they know.
 - **Case file:** each incident produces a case file with the alert, ranked causes, exhibits, investigation history, timeline, reviewer decisions, and time / token / cost metrics.
 - **Built-in evaluation:** one script reruns every fault scenario and compares Exhibit with the baseline.
  
@@ -235,6 +235,7 @@ exhibit/
 │   │   ├── simulation.py         # tries commands on copies of the simulated cluster
 │   │   ├── comparison.py         # picks the fixes worth trying and ranks them
 │   │   ├── recovery.py           # fresh readings after an approved action
+│   │   ├── watch.py              # keeps checking for a few minutes after a fix
 │   │   ├── impact.py             # failed requests during an incident
 │   │   ├── incomplete.py         # steps that were started but never finished
 │   │   ├── schemas.py            # Pydantic models + Gemini response schema

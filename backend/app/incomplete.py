@@ -9,7 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, NamedTuple, Optional
 
-from .recovery import alert_limit
+from . import watch
+from .recovery import measurable
 from .schemas import Incident, IncompleteReason, IncompleteTransaction, Transaction
 from .store import CaseStore
 
@@ -57,6 +58,10 @@ def last_command(trail: List[Dict[str, Any]]) -> Optional[LastCommand]:
             found = found._replace(on_case=False)
         elif event == "recovery_checked" and found.reason == "recovery_not_confirmed":
             found = found._replace(settled=payload["observation"]["below_limit"])  # a later bad reading opens it again
+        elif event == "recovery_watched" and found.reason == "recovery_not_confirmed":
+            result = payload["watch"]["status"]
+            if result != "unknown":  # an unknown result leaves open what others found meanwhile
+                found = found._replace(settled=result == "recovered")
         elif event == "action_blocked" and found.reason == "outcome_unknown" and found.on_case:
             found = found._replace(settled=True)
         elif event == "step_settled":
@@ -67,14 +72,19 @@ def last_command(trail: List[Dict[str, Any]]) -> Optional[LastCommand]:
     return found
 
 
-def _can_check(inc: Optional[Incident], command: LastCommand) -> bool:
-    """Whether the automatic recovery check works for this command."""
-    if inc is None or inc.data_source != "simulated" or not command.on_case:
-        return False
-    try:
-        return bool(alert_limit(inc))
-    except ValueError:
-        return False
+def _next_step(inc: Optional[Incident], command: LastCommand, now: datetime) -> str:
+    if command.reason != "recovery_not_confirmed":
+        return _NEXT_STEP[command.reason]
+    if inc is None or not command.on_case or not measurable(inc):
+        return _BY_HAND
+    watched = inc.proposed_action.recovery_watch if inc.proposed_action else None
+    if watch.is_running(watched, now):
+        return f"The command ran. {watched.summary} Wait for the result, or run a recovery check now."
+    if watched and watched.status in ("came_back", "not_recovered"):
+        return f"{watched.summary} Rerun the investigation, or look at the service yourself and record what you find."
+    if watched and watched.status == "unknown":
+        return f"{watched.summary} Look at the service yourself and record what you find."
+    return _NEXT_STEP[command.reason]
 
 
 def find(store: CaseStore, now: datetime, incident_id: Optional[str] = None) -> List[IncompleteTransaction]:
@@ -87,7 +97,6 @@ def find(store: CaseStore, now: datetime, incident_id: Optional[str] = None) -> 
         last = last_command(store.list_audit(case))
         if last is None or last.settled:
             continue
-        by_hand = last.reason == "recovery_not_confirmed" and not _can_check(store.get_incident(case), last)
-        next_step = _BY_HAND if by_hand else _NEXT_STEP[last.reason]
+        next_step = _next_step(store.get_incident(case), last, now)
         found.append(IncompleteTransaction(transaction=commands[last.transaction_id], reason=last.reason, next_step=next_step))
     return sorted(found, key=lambda item: item.transaction.id, reverse=True)
