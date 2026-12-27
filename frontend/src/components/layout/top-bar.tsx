@@ -6,6 +6,7 @@ import {
   UserRound,
   Sparkles,
 } from "lucide-react";
+import { SearchHint } from "./search-hint";
 import type { Overlay } from "@/components/live/provider";
 import { currentSection } from "./navigation";
 
@@ -34,7 +35,7 @@ export function TopBar({
         <span>Workspace</span>
         <ChevronRight size={13} />
         <strong>{currentSection(path).label}</strong>
-        {path.startsWith("/incidents/") && <span>/ Case</span>}
+        {path.startsWith("/incidents/") && <span>/ Details</span>}
       </div>
       <div className="bar-tools">
         <button
@@ -43,7 +44,7 @@ export function TopBar({
           onClick={() => open("search")}
         >
           <Search size={16} />
-          <span>Search</span>
+          <SearchHint />
           <kbd>⌘ / Ctrl K</kbd>
         </button>
         <button

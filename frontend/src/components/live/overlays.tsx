@@ -30,8 +30,7 @@ export function Account({ onDone }: { onDone: () => void }) {
   if (config && !config.reviewers_configured)
     return (
       <p>
-        No reviewers are set up. Add them to <code>EXHIBIT_REVIEWERS</code> on
-        the backend, then come back.
+        Ask your administrator to add reviewers to <code>EXHIBIT_REVIEWERS</code> on the server, then try again.
       </p>
     );
   return (
@@ -59,7 +58,7 @@ export function Account({ onDone }: { onDone: () => void }) {
         reviewer.
       </p>
       <label className="field">
-        Reviewer token
+        Reviewer token (ask your team for your sign-in code)
         <input
           type="password"
           autoComplete="off"

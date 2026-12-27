@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/live/client";
 import { Problem } from "./bits";
 import { useAction, useLive } from "./provider";
 
 const KINDS = [
+  { label: "Other or unsure", name: "ManualReport", metric: "", threshold: "" },
   {
     label: "Slow responses",
     name: "HighLatency",
@@ -33,16 +34,16 @@ const KINDS = [
 ];
 
 /** Opens an incident by hand, for a problem no alert has caught. */
-export function NewAlert({ onDone }: { onDone: () => void }) {
-  const { put, cases } = useLive();
+export function NewAlert({ onDone }: { onDone?: () => void }) {
+  const { put, cases, link, refresh } = useLive();
   const router = useRouter();
   const { busy, error, run, setError } = useAction();
-  const [service, setService] = useState("");
   const [kind, setKind] = useState(0);
-  const [threshold, setThreshold] = useState(KINDS[0].threshold);
-  const [observed, setObserved] = useState("");
-  const [severity, setSeverity] = useState("critical");
+  const [time, setTime] = useState("");
+  const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
+  const [saved, setSaved] = useState("");
+  const submitting = useRef(false);
   const known = [
     ...new Set(
       (cases ?? []).flatMap((item) => [
@@ -54,110 +55,198 @@ export function NewAlert({ onDone }: { onDone: () => void }) {
     ),
   ].sort();
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = service.trim();
-    if (!/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(name))
+    if (submitting.current || link !== "online") return;
+    const fields = new FormData(event.currentTarget);
+    const read = (key: string) => String(fields.get(key) ?? "").trim();
+    const service = read("service");
+    if (!/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(service))
       return setError(
-        "Enter the service name in small letters, like checkoutservice.",
+        "Use the exact service name, like checkoutservice. Use lowercase letters and numbers, with hyphens only between them.",
       );
-    if (!threshold.trim()) return setError("Enter the limit it went over.");
-    const chosen = KINDS[kind];
+    if (!summary.trim()) return setError("Describe what failed.");
+    const at = read("time") ? new Date(read("time")) : new Date();
+    if (!Number.isFinite(at.getTime()) || at.getTime() > Date.now())
+      return setError("Choose a valid time in the past.");
+    const investigate =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+      "investigate";
+    submitting.current = true;
     await run("create", async () => {
       const created = await api.createAlert({
         alert_name:
-          name.replace(/(^|-)([a-z0-9])/g, (_, _dash, letter: string) =>
-            letter.toUpperCase(),
-          ) + chosen.name,
-        service: name,
-        metric: chosen.metric,
-        threshold: threshold.trim(),
-        observed_value: observed.trim() || "over the limit",
-        severity,
-        summary: summary.trim() || null,
-        firing_time: new Date().toISOString(),
+          title.trim() || summary.trim().split(/\r?\n/)[0].slice(0, 120),
+        service,
+        metric: read("metric") || "manual_report",
+        threshold: read("threshold") || "Not specified",
+        observed_value: read("observed") || "Not measured",
+        severity: read("severity"),
+        summary: summary.trim(),
+        firing_time: at.toISOString(),
       });
       put(created);
-      onDone();
-      router.push(`/incidents/${created.id}`);
+      setSaved(created.id);
+      if (investigate) put(await api.investigate(created.id));
+      onDone?.();
+      router.push("/incidents/" + encodeURIComponent(created.id));
     });
+    submitting.current = false;
   }
+  if (saved)
+    return (
+      <div className="stack" role="status">
+        <strong>Incident saved</strong>
+        <Problem>{error}</Problem>
+        {error && (
+          <p>Check the case status before starting another investigation.</p>
+        )}
+        <button
+          className="solid-link"
+          onClick={() => {
+            onDone?.();
+            router.push("/incidents/" + encodeURIComponent(saved));
+          }}
+        >
+          Open incident
+        </button>
+      </div>
+    );
 
   return (
-    <form className="stack" onSubmit={submit} noValidate>
-      <label className="field">
-        Which service?
-        <input
-          list="known-services"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="checkoutservice"
-          value={service}
-          onChange={(event) => setService(event.target.value)}
+    <form className="report-compose" onSubmit={submit}>
+      <label className="report-help">
+        What happened and who was affected?
+        <textarea
+          aria-label="Failure report"
+          required
+          maxLength={2000}
+          rows={3}
+          placeholder="Example: Since 2 pm, shoppers see an error when they tap Pay."
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
         />
+      </label>
+      <div className="report-fields">
+        <label>
+          Affected service
+          <input
+            name="service"
+            list="known-services"
+            required
+            maxLength={63}
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="checkoutservice"
+          />
+        </label>
         <datalist id="known-services">
           {known.map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>
-      </label>
-      <label className="field">
-        What is wrong?
-        <select
-          value={kind}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            setKind(next);
-            setThreshold(KINDS[next].threshold);
-          }}
-        >
-          {KINDS.map((option, index) => (
-            <option key={option.name} value={index}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="field-pair">
-        <label className="field">
-          Limit
-          <input
-            value={threshold}
-            onChange={(event) => setThreshold(event.target.value)}
-          />
+        <label>
+          How urgent is it?
+          <select name="severity" defaultValue="high">
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="warning">Warning</option>
+          </select>
         </label>
-        <label className="field">
-          Measured (optional)
-          <input
-            value={observed}
-            onChange={(event) => setObserved(event.target.value)}
-          />
+        <label>
+          What did you notice?
+          <select
+            value={kind}
+            onChange={(e) => setKind(Number(e.target.value))}
+          >
+            {KINDS.map((option, i) => (
+              <option value={i} key={option.name}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
-      <label className="field">
-        How serious?
-        <select
-          value={severity}
-          onChange={(event) => setSeverity(event.target.value)}
-        >
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="warning">Warning</option>
-        </select>
-      </label>
-      <label className="field">
-        What did people notice? (optional)
-        <textarea
-          rows={2}
-          maxLength={500}
-          value={summary}
-          onChange={(event) => setSummary(event.target.value)}
-        />
-      </label>
+      <div className="report-help">
+        <p>
+          Use the service name from the alert or service map. Start typing to
+          see known names.
+        </p>
+        <p>
+          Choose Critical if a key task is blocked for most users, High if some
+          users are affected, or Warning if you only see early signs.
+        </p>
+      </div>
+      <details key={kind} open={kind !== 0}>
+        <summary>Optional details and measurements</summary>
+        <div className="report-fields">
+          <label>
+            Title
+            <input
+              maxLength={200}
+              placeholder="From description"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label>
+            When you saw it (local time)
+            <input
+              type="datetime-local"
+              name="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+          </label>
+          <label>
+            What you measured
+            <input
+              name="metric"
+              defaultValue={KINDS[kind].metric}
+              placeholder="Metric or event"
+            />
+          </label>
+          <label>
+            Alert triggers at
+            <input name="threshold" defaultValue={KINDS[kind].threshold} />
+          </label>
+          <label>
+            Actual reading
+            <input name="observed" placeholder="e.g. 8%" />
+          </label>
+        </div>
+      </details>
       <Problem>{error}</Problem>
-      <button className="solid-link" disabled={Boolean(busy)}>
-        {busy ? "Opening…" : "Open incident"}
-      </button>
+      {link !== "online" && (
+        <div className="connection-note" role="status">
+          {link === "offline"
+            ? "Offline · You can draft a report here. Connect to submit."
+            : "Connecting to the incident service…"}{" "}
+          <button type="button" className="text-link" onClick={refresh}>
+            Reconnect
+          </button>
+        </div>
+      )}
+      <p className="report-help">
+        Both choices save an incident. Investigating looks for a cause. It won’t
+        run a fix.
+      </p>
+      <div className="report-actions">
+        <button
+          className="text-link"
+          value="save"
+          disabled={!!busy || link !== "online"}
+        >
+          Save only
+        </button>
+        <button
+          className="solid-link"
+          value="investigate"
+          disabled={!!busy || link !== "online"}
+        >
+          {busy ? "Submitting…" : "Report & investigate ↗"}
+        </button>
+      </div>
     </form>
   );
 }

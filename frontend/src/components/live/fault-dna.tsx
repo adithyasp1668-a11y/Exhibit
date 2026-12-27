@@ -33,8 +33,8 @@ function Matrix({ item }: { item: Case }) {
               <th>Evidence</th>
               {item.causes.map((cause) => (
                 <th key={cause.rank}>
-                  {cause.service}: {causeLabel(cause.cause_type).toLowerCase()} (
-                  {Math.round(cause.confidence * 100)}%)
+                  {cause.service}: {causeLabel(cause.cause_type).toLowerCase()}{" "}
+                  ({Math.round(cause.confidence * 100)}%)
                 </th>
               ))}
             </tr>
@@ -83,7 +83,7 @@ export function FaultDna({ id }: { id?: string }) {
   return (
     <>
       <Heading
-        title="Fault DNA"
+        title="Possible causes"
         description="The evidence behind a cause, side by side."
       >
         {known.length > 0 && (
@@ -124,11 +124,12 @@ export function FaultDna({ id }: { id?: string }) {
             className="text-link"
             href={item ? `/incidents/${item.id}` : "/incidents"}
           >
-            <ArrowLeft size={15} /> {item ? "Back to the incident" : "Open incidents"}
+            <ArrowLeft size={15} />{" "}
+            {item ? "Back to the incident" : "Open incidents"}
           </Link>
         </div>
       </section>
-      <Panel title="What points where" action={<LinkBadge />}>
+      <Panel title="Evidence for each cause" action={<LinkBadge />}>
         {item && lead ? (
           <Matrix item={item} />
         ) : cases && id ? (
@@ -165,7 +166,8 @@ export function FaultDna({ id }: { id?: string }) {
                 {item.similar_incidents.map((other) => (
                   <li key={other.id}>
                     <Link className="text-link" href={`/incidents/${other.id}`}>
-                      {other.service}: {causeLabel(other.cause_type).toLowerCase()}
+                      {other.service}:{" "}
+                      {causeLabel(other.cause_type).toLowerCase()}
                     </Link>
                     <span>{other.summary}</span>
                   </li>

@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpRight, Search, X } from "lucide-react";
+import { SearchHint } from "./search-hint";
 import { SidebarNav } from "./sidebar-nav";
 import { TopBar } from "./top-bar";
 import { destinations } from "./navigation";
@@ -26,6 +27,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [overlay, setOverlay] = useState<Overlay>("search");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(false);
+  const focusSearch = useCallback((node: HTMLInputElement | null) => {
+    node?.focus();
+  }, []);
   const dialog = useRef<HTMLDialogElement>(null);
   const { cases, openSteps, link } = useLive();
   const reviewer = useReviewer();
@@ -33,6 +37,10 @@ function Shell({ children }: { children: React.ReactNode }) {
     setQuery("");
     setOverlay(name);
     if (!dialog.current?.open) dialog.current?.showModal();
+    if (name === "search")
+      dialog.current
+        ?.querySelector<HTMLInputElement>(".search-box input")
+        ?.focus();
     setShown(true);
   }, []);
   useEffect(() => {
@@ -51,9 +59,20 @@ function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, [open]);
-  const matches = destinations.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const term = query.trim().toLowerCase();
+  const matches = destinations
+    .filter(({ label, keywords, hint }) =>
+      term
+        .split(/\s+/)
+        .every((word) =>
+          [label, keywords, hint].join(" ").toLowerCase().includes(word),
+        ),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.label.toLowerCase().startsWith(term)) -
+        Number(a.label.toLowerCase().startsWith(term)),
+    );
   const found = query.trim()
     ? filterCases(cases ?? [], {
         query,
@@ -63,6 +82,10 @@ function Shell({ children }: { children: React.ReactNode }) {
       }).slice(0, 6)
     : [];
   const waiting = (cases ?? []).filter(needsPerson).length;
+  const exactIncident = found.find(item =>
+    [item.id, item.service, item.alert_name, alertTitle(item.alert_name)]
+      .some(value => value.toLowerCase() === term),
+  );
   const close = () => dialog.current?.close();
   return (
     <OverlayProvider value={open}>
@@ -87,8 +110,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <main id="main-content" className="work-main">
             {link === "offline" && cases && (
               <Problem>
-                The backend stopped answering. You are looking at the last data it
-                sent.
+                Connection lost. You’re seeing the last saved information.
               </Problem>
             )}
             {children}
@@ -118,7 +140,11 @@ function Shell({ children }: { children: React.ReactNode }) {
                   }[overlay]
                 }
               </h2>
-              <button onClick={close} className="icon-button" aria-label="Close">
+              <button
+                onClick={close}
+                className="icon-button"
+                aria-label="Close"
+              >
                 <X />
               </button>
             </div>
@@ -130,29 +156,54 @@ function Shell({ children }: { children: React.ReactNode }) {
                 <label className="search-box">
                   <Search size={16} />
                   <input
-                    ref={(node) => {
-                      node?.focus();
-                    }}
+                    ref={focusSearch}
                     value={query}
-                    placeholder="Find an incident or a page"
-                    aria-label="Find an incident or a page"
+                    placeholder="Search pages, services or incidents"
+                    aria-label="Search pages, services or incidents"
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => {
                       const target =
-                        matches[0]?.href ??
+                        (exactIncident && `/incidents/${exactIncident.id}`) ?? matches[0]?.href ??
                         (found[0] && `/incidents/${found[0].id}`);
-                      if (e.key === "Enter" && target) {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        dialog.current
+                          ?.querySelector<HTMLAnchorElement>(".command-list a")
+                          ?.focus();
+                      }
+                      if (e.key === "Enter" && target && term) {
+                        e.preventDefault();
                         close();
                         router.push(target);
                       }
                     }}
                   />
+                  {!query && <SearchHint />}
                 </label>
-                <div className="command-list">
-                  {matches.map(({ label, href, icon: Icon }) => (
+                <div
+                  className="command-list"
+                  onKeyDown={(event) => {
+                    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+                    event.preventDefault();
+                    const links = Array.from(
+                      event.currentTarget.querySelectorAll("a"),
+                    );
+                    const next =
+                      links.indexOf(event.target as HTMLAnchorElement) +
+                      (event.key === "ArrowDown" ? 1 : -1);
+                    (
+                      links[next] ?? dialog.current?.querySelector("input")
+                    )?.focus();
+                  }}
+                >
+                  {matches.map(({ label, href, icon: Icon, hint }) => (
                     <Link key={href} href={href} onClick={close}>
                       <Icon size={16} />
-                      {label}
+                      <span>
+                        {label}
+                        <small>{hint}</small>
+                      </span>
                       <ArrowUpRight size={14} />
                     </Link>
                   ))}
@@ -162,11 +213,21 @@ function Shell({ children }: { children: React.ReactNode }) {
                       href={`/incidents/${item.id}`}
                       onClick={close}
                     >
-                      {alertTitle(item.alert_name)}
+                      <span>
+                        {alertTitle(item.alert_name)}
+                        <small>
+                          {item.service} · {item.id}
+                        </small>
+                      </span>
                       <StateTag item={item} />
                     </Link>
                   ))}
-                  {!matches.length && !found.length && <p>Nothing matches.</p>}
+                  {!matches.length && !found.length && (
+                    <p>
+                      No matches. Try “fixes”, a service name or an incident
+                      number.
+                    </p>
+                  )}
                 </div>
               </>
             )}

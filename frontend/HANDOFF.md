@@ -73,3 +73,21 @@ This checkout's FastAPI uses legacy /api routes and bearer reviewer identity. In
 
 Each image was captured from the disconnected production frontend with no private case data.
 
+| Workflow | Production screenshots |
+| --- | --- |
+| Entry and dashboard | [Landing](docs/screenshots/landing.webp) · [Overview](docs/screenshots/overview.webp) |
+| Intake and case investigation | [Inbox](docs/screenshots/incidents.webp) · [Investigation](docs/screenshots/investigations.webp) · [Evidence](docs/screenshots/evidence.webp) · [Timeline](docs/screenshots/timeline.webp) |
+| Dependencies and findings | [Service map](docs/screenshots/service-map.webp) · [Fault DNA](docs/screenshots/fault-dna.webp) |
+| Human decisions and verification | [Plan, approval, execution and separate outcomes](docs/screenshots/recovery.webp) · [Transactions](docs/screenshots/transactions.webp) · [Decision history](docs/screenshots/history.webp) |
+| Measurement | [Reports](docs/screenshots/reports.webp) · [Evaluation](docs/screenshots/evaluation.webp) |
+| Workspace administration | [Integrations](docs/screenshots/integrations.webp) · [Settings](docs/screenshots/settings.webp) |
+
+## Checks performed
+
+Cloned the current local frontend branch into a fresh directory and overlaid only Git-eligible frontend source changes, including the safe environment example. No node_modules, private .env.local, build output or database was copied. This verifies the proposed working tree. A remote clone of the recorded commit alone will not contain these uncommitted changes.
+
+- Clean install with npm ci installed 643 packages. Lint, standalone typecheck and the Next.js production build all passed. The build generated 17 static pages and reported partial prerendering for dynamic case and Fault DNA routes.
+- Six regression tests passed. Coverage includes service restored with an unresolved order, manual intervention, stale diagnosis reviews, preview/approval/execution separation, partial traces, event gaps and duplicates, and currency precision.
+- Chrome captured 15 views of the clean production build. The tested navigation generated zero browser API requests or page errors. The disabled execute button, independent verification readouts and mobile navigation were checked.
+- Node 24 issued a module-type detection warning while running TypeScript unit tests. Test execution completed successfully.
+- No live incident was ingested or repaired. Authenticated SSE over the actual proxy and all live authorization and recovery gates await the integration rehearsal.

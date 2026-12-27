@@ -33,13 +33,13 @@ export function SidebarNav({
         </Link>
       </div>
       <nav aria-label="Workspace navigation">
-        {destinations.map(({ href, icon: Icon, label }, index) => (
+        {destinations.map(({ href, icon: Icon, label, hint }, index) => (
           <div key={href} className={index === 7 ? "rail-divider" : undefined}>
             <Link
               href={href}
               onClick={onNavigate}
               aria-label={label}
-              title={label}
+              title={hint}
               aria-current={
                 currentSection(path).href === href ? "page" : undefined
               }

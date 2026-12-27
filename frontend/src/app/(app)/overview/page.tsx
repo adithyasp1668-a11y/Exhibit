@@ -3,16 +3,15 @@ import Link from "next/link";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   CircuitBoard,
   Hand,
   RadioTower,
-  ScanLine,
   Sparkles,
 } from "lucide-react";
 import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
 import { useLive } from "@/components/live/provider";
-import { Heading, Metrics, Panel } from "@/components/workspace/common";
+import { NewAlert } from "@/components/live/new-alert";
+import { Metrics, Panel } from "@/components/workspace/common";
 import {
   alertTitle,
   caseState,
@@ -22,7 +21,7 @@ import {
 } from "@/lib/live/cases";
 
 export default function OverviewPage() {
-  const { cases, link } = useLive();
+  const { cases } = useLive();
   const open = cases?.filter((item) => caseState(item).open) ?? [];
   const mine = open.filter(needsPerson);
   const services = new Set(
@@ -37,65 +36,37 @@ export default function OverviewPage() {
   const failed = counted.reduce((sum, count) => sum + count, 0);
   const next =
     mine.find((item) => item.causes.length) ?? mine[0] ?? open[0] ?? null;
-  const headline = !cases
-    ? link === "offline"
-      ? "No signal"
-      : "Connecting"
-    : open.length === 0
-      ? "All quiet"
-      : `${open.length} ${open.length === 1 ? "incident" : "incidents"} open`;
   return (
     <>
-      <Heading
-        title="Overview"
-        description="What is broken, what is waiting for you and what to do next."
-      >
-        <Link className="solid-link" href="/incidents">
-          <ScanLine size={16} /> See incidents
-        </Link>
-      </Heading>
-      <section className="signal-panel">
-        <div className="signal-copy">
-          <div className="signal-caption">
-            <Activity size={17} /> Right now
-          </div>
-          <h2>
-            {headline}
-            <span>.</span>
-          </h2>
+      <section className="report-studio">
+        <div className="report-intro">
+          <LinkBadge />
+          <h1>
+            What went <br />
+            wrong<span>?</span>
+          </h1>
           <p>
-            {!cases
-              ? link === "offline"
-                ? "The backend is not answering. This page keeps trying."
-                : "Asking the backend for the latest incidents."
-              : open.length === 0
-                ? "Nothing needs attention. New alerts appear here by themselves."
-                : mine.length
-                  ? `${mine.length} ${mine.length === 1 ? "is" : "are"} waiting for a person to decide.`
-                  : "None of them is waiting for a decision yet."}
+            Describe what people saw and where it happened. Gemini checks
+            available records for clues. You decide whether the cause fits and
+            whether to run a fix.
           </p>
-          <Link href={next ? `/incidents/${next.id}` : "/services"}>
-            {next ? "Open the next one" : "See the services"}{" "}
-            <ArrowUpRight size={15} />
+          <Link className="text-link" href="/integrations">
+            See what data Exibit can check <ArrowRight size={15} />
           </Link>
         </div>
-        <div aria-hidden="true" className="signal-art">
-          <div className="signal-orbits" />
-          <span className="crosshair cross-a">+</span>
-          <span className="crosshair cross-b">+</span>
-        </div>
+        <NewAlert />
       </section>
       <Metrics
         items={[
           {
             label: "Open incidents",
-            note: "Not fixed or closed yet",
+            note: "Problems still being tracked",
             icon: RadioTower,
             value: cases && open.length,
           },
           {
             label: "Waiting for you",
-            note: "A cause or a fix to decide on",
+            note: "Check a cause or a fix",
             icon: Hand,
             value: cases && mine.length,
           },
@@ -107,7 +78,7 @@ export default function OverviewPage() {
           },
           {
             label: "Failed requests",
-            note: "In open incidents, as last counted",
+            note: "Last measured across open cases",
             icon: Activity,
             value:
               cases && (counted.length || !open.length)
@@ -140,7 +111,7 @@ export default function OverviewPage() {
           <div className="insight-icon">
             <Sparkles size={20} />
           </div>
-          <h2>Next up</h2>
+          <h2>What to review next</h2>
           {next ? (
             <>
               <p>
@@ -162,7 +133,6 @@ export default function OverviewPage() {
                 : "The most urgent incident appears here."}
             </p>
           )}
-          <LinkBadge />
         </section>
       </div>
     </>

@@ -62,7 +62,7 @@ export function CaseSummary({
     <div className="case-body">
       <dl className="facts">
         <div>
-          <dt>Alert on</dt>
+          <dt>Reported service</dt>
           <dd>{item.service}</dd>
         </div>
         <div>
@@ -70,7 +70,7 @@ export function CaseSummary({
           <dd>{item.observed_value}</dd>
         </div>
         <div>
-          <dt>Limit</dt>
+          <dt>Alert threshold</dt>
           <dd>{item.threshold}</dd>
         </div>
         <div>
@@ -94,16 +94,20 @@ export function CaseSummary({
       )}
       {lead && (
         <section>
-          <h2>{item.inconclusive ? "Best guess so far" : "Most likely cause"}</h2>
+          <h2>
+            {item.inconclusive ? "Best guess so far" : "Most likely cause"}
+          </h2>
           <CauseBlock cause={lead} onOpen={onOpen} />
           {item.adversarial_check && (
             <p className="second-check">
               <Tag
-                tone={item.adversarial_check.status === "passed" ? "good" : "act"}
+                tone={
+                  item.adversarial_check.status === "passed" ? "good" : "act"
+                }
               >
                 {item.adversarial_check.status === "passed"
-                  ? "Held up on a second check"
-                  : "Second check has doubts"}
+                  ? "A second check supports this cause"
+                  : "A second check found uncertainty"}
               </Tag>
               {plainCauses(item.adversarial_check.note)}
             </p>

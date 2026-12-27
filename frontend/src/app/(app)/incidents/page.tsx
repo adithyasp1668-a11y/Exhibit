@@ -26,14 +26,13 @@ export default function IncidentsPage() {
     <>
       <Heading
         title="Incidents"
-        description="Every alert, what state it is in and who it affects."
+        description="An incident is a reported problem. Open one to see who was affected, what Exibit found and what to do next."
       >
         <button
           className="solid-link"
-          disabled={!cases}
           onClick={() => open("alert")}
         >
-          <Plus size={16} /> Report a problem
+          <Plus size={16} /> Report a failure
         </button>
       </Heading>
       <Panel title="All incidents" action={<LinkBadge />}>
@@ -62,11 +61,11 @@ export default function IncidentsPage() {
                 <option value="done">Finished</option>
               </select>
               <select
-                aria-label="Severity"
+                aria-label="Urgency"
                 value={filters.severity}
                 onChange={(event) => set({ severity: event.target.value })}
               >
-                <option value="all">Any severity</option>
+                <option value="all">Any urgency</option>
                 {levels.map((level) => (
                   <option key={level} value={level}>
                     {level[0]?.toUpperCase() + level.slice(1)}

@@ -129,8 +129,8 @@ export default function IntegrationsPage() {
   return (
     <>
       <Heading
-        title="Integrations"
-        description="Where Exibit gets its evidence, and whether each source answered."
+        title="Data sources"
+        description="Logs record events, metrics track numbers and traces show how a request moved through the app. Check which sources responded."
       >
         <button
           className="control"
@@ -141,7 +141,7 @@ export default function IntegrationsPage() {
         </button>
       </Heading>
       {link === "offline" && (
-        <Problem>The backend is not answering. This page keeps trying.</Problem>
+        <Problem>Can’t connect to Exibit. We’ll retry automatically.</Problem>
       )}
       <LinkBadge />
       <div className="source-grid">

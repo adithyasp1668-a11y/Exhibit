@@ -113,8 +113,8 @@ export default function ServicesPage() {
   return (
     <>
       <Heading
-        title="Service Map"
-        description="How your services depend on each other, and where it hurts."
+        title="Service map"
+        description="Each service handles part of the app. Follow the arrows to see which services call each other."
       />
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">

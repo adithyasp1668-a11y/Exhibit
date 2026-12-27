@@ -107,10 +107,7 @@ function Activity({
   return (
     <ol className="steps" aria-live="polite">
       {steps.map((step) => (
-        <li
-          key={step.step}
-          data-bad={step.status !== "ok" || undefined}
-        >
+        <li key={step.step} data-bad={step.status !== "ok" || undefined}>
           <strong>{stepLabel(step)}</strong>
           {typeof step.args?.service === "string" && (
             <small>{step.args.service}</small>
@@ -150,7 +147,8 @@ function Evidence({
       </Blank>
     );
   const kinds = KINDS.filter(
-    ([value]) => value === "all" || ids.some((id) => evidenceKind(id) === value),
+    ([value]) =>
+      value === "all" || ids.some((id) => evidenceKind(id) === value),
   );
   // The record someone asked for is always listed, whatever the filter says.
   const shown = ids.filter(
@@ -264,7 +262,7 @@ export function Investigation({ id }: { id: string }) {
         <Panel title="Case">
           {missing || (cases && link === "online") ? (
             <Blank title="No incident with this number">
-              It may have been opened on another backend.{" "}
+              Check the incident number or search by service name.{" "}
               <Link href="/incidents">See all incidents</Link>
             </Blank>
           ) : (
@@ -299,7 +297,7 @@ export function Investigation({ id }: { id: string }) {
           className="text-link"
           href={`/fault-dna?incident=${encodeURIComponent(id)}`}
         >
-          Fault DNA <ArrowUpRight size={14} />
+          Possible causes <ArrowUpRight size={14} />
         </Link>
       </div>
       <div className="mobile-panes view-tabs" aria-label="Case panels">

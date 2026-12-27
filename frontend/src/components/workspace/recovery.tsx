@@ -46,7 +46,7 @@ function Fixes() {
   if (!item)
     return (
       <Waiting title="No fixes yet">
-        When an investigation suggests a safe fix, it waits here for a person.
+        When an investigation suggests a fix, it waits here for a person.
       </Waiting>
     );
   return (
@@ -75,10 +75,7 @@ function Fixes() {
             {alertTitle(item.alert_name)}
           </Link>
         </h3>
-        <FixPanel
-          key={`${item.id}${item.proposed_action?.id}`}
-          item={item}
-        />
+        <FixPanel key={`${item.id}${item.proposed_action?.id}`} item={item} />
       </div>
     </>
   );
@@ -104,7 +101,9 @@ function CheckItem({ open }: { open: OpenStep }) {
       {reviewer ? (
         <SettleForm open={open} />
       ) : (
-        <SignInFirst>Sign in as a reviewer to record what you find.</SignInFirst>
+        <SignInFirst>
+          Sign in as a reviewer to record what you find.
+        </SignInFirst>
       )}
     </article>
   );
@@ -114,7 +113,10 @@ function Steps() {
   // Listed again whenever a case changes, since every step belongs to one.
   const { cases } = useLive();
   const key = (cases ?? [])
-    .map((item) => `${item.id}${item.proposed_action?.status}${item.action_log.length}${item.proposed_action?.recovery?.checked_at}${item.proposed_action?.simulation?.simulated_at}${item.fix_comparison?.compared_at}`)
+    .map(
+      (item) =>
+        `${item.id}${item.proposed_action?.status}${item.action_log.length}${item.proposed_action?.recovery?.checked_at}${item.proposed_action?.simulation?.simulated_at}${item.fix_comparison?.compared_at}`,
+    )
     .join();
   const { data, error } = useLoad(cases ? key : null, api.steps);
   if (error) return <Problem>{error}</Problem>;
@@ -154,7 +156,10 @@ function Steps() {
                 </Tag>
               </td>
               <td>
-                <Link className="text-link" href={`/incidents/${step.incident_id}`}>
+                <Link
+                  className="text-link"
+                  href={`/incidents/${step.incident_id}`}
+                >
                   {step.incident_id}
                 </Link>
               </td>
@@ -174,8 +179,8 @@ export function Recovery({ initial = "Fixes" }: { initial?: Tab }) {
   return (
     <>
       <Heading
-        title="Recovery"
-        description="Try a fix, approve it, and make sure it really worked."
+        title="Fixes"
+        description="Test a proposed change on a copy first. Approval runs the command immediately. Check the result afterward."
       />
       <Panel title="Fixes and checks" action={<LinkBadge />}>
         <div className="view-tabs">

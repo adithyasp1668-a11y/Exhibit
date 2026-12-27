@@ -53,7 +53,7 @@ export function LinkBadge() {
         ? "Not connected"
         : config?.data_source === "simulated"
           ? "Practice data"
-          : "Live cluster";
+          : "Live system";
   return (
     <span className="offline" data-link={link}>
       <i aria-hidden="true" />
@@ -89,10 +89,10 @@ export function Waiting({
     );
   return (
     <div className="blank" role="alert">
-      <strong>Can’t reach the backend</strong>
+      <strong>Can’t connect to Exibit</strong>
       <p>
-        Start it, or check the address in <code>API_INTERNAL_URL</code>. This
-        page keeps trying on its own.
+        We’ll retry automatically. If this continues, ask your team to check the
+        incident server and its address (<code>API_INTERNAL_URL</code>).
       </p>
       <button className="control" onClick={() => void refresh()}>
         Try now
@@ -114,7 +114,7 @@ export type Column = "case" | "state" | "severity" | "service" | "opened";
 const HEADS: Record<Column, string> = {
   case: "Incident",
   state: "Status",
-  severity: "Severity",
+  severity: "Urgency",
   service: "Service",
   opened: "Opened (UTC)",
 };
@@ -142,7 +142,9 @@ export function CaseTable({
       case "service":
         return item.service;
       case "opened":
-        return <time dateTime={item.firing_time}>{when(item.firing_time)}</time>;
+        return (
+          <time dateTime={item.firing_time}>{when(item.firing_time)}</time>
+        );
     }
   };
   return (
@@ -183,7 +185,7 @@ export function SignInFirst({ children }: { children: ReactNode }) {
     <div className="sign-in-first">
       <p>
         {config?.reviewers_configured === false
-          ? "No reviewers are set up on the backend, so nobody can decide yet."
+          ? "Ask your administrator to set up a reviewer before anyone can approve changes."
           : children}
       </p>
       {config?.reviewers_configured !== false && (

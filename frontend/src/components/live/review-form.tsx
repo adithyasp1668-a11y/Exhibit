@@ -12,9 +12,24 @@ const CHOICES: {
   save: string;
   past: string;
 }[] = [
-  { id: "accept", label: "Accept", save: "Accept this cause", past: "Accepted" },
-  { id: "correct", label: "Correct", save: "Save the real cause", past: "Corrected" },
-  { id: "reject", label: "Reject", save: "Reject this cause", past: "Rejected" },
+  {
+    id: "accept",
+    label: "Accept",
+    save: "Accept this cause",
+    past: "Accepted",
+  },
+  {
+    id: "correct",
+    label: "Correct",
+    save: "Save the real cause",
+    past: "Corrected",
+  },
+  {
+    id: "reject",
+    label: "Reject",
+    save: "Reject this cause",
+    past: "Rejected",
+  },
 ];
 
 /** The cause is only a suggestion until a person accepts, corrects or rejects it. */
@@ -52,7 +67,8 @@ export function ReviewForm({ item }: { item: Case }) {
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!reason.trim()) return setError("Say why. It is saved with your decision.");
+    if (!reason.trim())
+      return setError("Say why. It is saved with your decision.");
     if (decision === "correct" && !summary.trim())
       return setError("Describe what really happened.");
     const saved = await run("save", async () =>
@@ -105,6 +121,12 @@ export function ReviewForm({ item }: { item: Case }) {
         </button>
       ) : (
         <form className="stack" onSubmit={save} noValidate>
+          <p className="quiet-note">
+            Compare the timing and service in Evidence with the suggested cause.
+            Accept if they support it, correct it if you know the cause, or
+            reject it if the evidence contradicts it. If unsure, leave it for
+            another reviewer. Saving this decision won’t run a fix.
+          </p>
           <div className="choice" role="group" aria-label="Your decision">
             {CHOICES.map((option) => (
               <button
@@ -158,7 +180,7 @@ export function ReviewForm({ item }: { item: Case }) {
             </>
           )}
           <label className="field">
-            Why
+            What evidence supports your decision?
             <textarea
               rows={2}
               maxLength={2000}

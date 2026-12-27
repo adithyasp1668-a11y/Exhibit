@@ -969,3 +969,138 @@ article.source-card p {
 html[data-motion="reduced"] .workspace * {
   animation: none !important;
 }
+
+/* Open editorial layout with one focused report surface. */
+.workspace .work-main{gap:32px;padding:clamp(20px,3.4vw,56px)}
+.workspace .workspace-bar{border:0}
+.workspace .page-heading h1{font-size:clamp(34px,4vw,58px);letter-spacing:-.065em}
+.workspace .rail-content nav a{border-radius:24px;margin:5px 0}
+.workspace .rail-content nav a[aria-current]{background:#332b25;color:#ff784f}
+.workspace .rail-content nav a[aria-current] svg{color:#ff5421}
+.workspace .work-panel,.workspace .metric-strip,.workspace .insight-panel,.workspace .source-card,.workspace .details-list details{background:transparent;border:0;border-radius:0}
+.workspace .work-panel,.workspace .insight-panel,.workspace .source-card,.workspace .details-list details,.workspace .metric-strip{border-top:1px solid #cfc5b5}
+.workspace .panel-head,.workspace .panel-copy,.workspace .insight-panel,.workspace .filter-row,.workspace .source-card{padding-inline:0}
+.workspace .panel-head{border:0}
+.workspace .metric-strip section{border:0;padding:22px 12px 8px 0}
+.workspace .metric-strip output{font-size:36px;margin:9px 0}
+.workspace .solid-link,.workspace .control,.workspace .view-tabs button,.workspace .search-trigger{border-radius:30px}
+.workspace .view-tabs{padding-inline:0;border-bottom:0}
+.workspace .overview-lower{gap:40px}
+.workspace .table-scroll th{background:transparent}
+.workspace .text-link{text-underline-offset:5px}
+.workspace button:enabled{cursor:pointer}
+.report-studio{display:grid;grid-template-columns:minmax(0, .82fr) minmax(0,1.45fr);align-items:center;gap:clamp(24px,4vw,72px);padding:12px 0 24px}
+.report-intro h1{font-size:clamp(54px,5.8vw,94px);letter-spacing:-.08em;line-height:.96;font-weight:600;margin:24px 0 18px}
+.report-intro h1 span{color:var(--primary)}
+.report-intro p{max-width:36ch;color:#594f44;line-height:1.6;margin-bottom:20px;font-size:15px}
+.report-compose{display:grid;gap:18px;min-width:0;container-type:inline-size}
+.report-studio .report-compose{background:var(--card);border-radius:28px;padding:clamp(20px,2.3vw,36px);box-shadow:0 18px 50px -26px #63461940}
+.report-compose textarea{width:100%;min-height:105px;resize:vertical;background:transparent;font:500 clamp(19px,3.6cqw,26px)/1.34 var(--font-space-grotesk),sans-serif;letter-spacing:-.035em;border:0}
+.report-compose textarea::placeholder{color:#776f63}
+.report-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:14px}
+.report-fields label{display:grid;gap:4px;min-width:0;color:#665f54;font-size:12px}
+.report-fields input,.report-fields select{border:0;border-radius:0;border-bottom:1px solid var(--border);padding:8px 0;background:transparent;color:var(--foreground);font-size:14px;width:100%;min-width:0}
+.report-compose summary,.connection-note{font-size:13px;color:#5d554b}
+.report-compose summary{cursor:pointer}
+.report-compose details[open] summary{margin-bottom:14px}
+.report-actions{display:flex;align-items:center;justify-content:flex-end;gap:20px;flex-wrap:wrap}
+.report-actions button:disabled{cursor:not-allowed;opacity:.62}
+.report-actions .solid-link{background:var(--primary);border-radius:30px;padding:13px 19px}
+.report-actions .solid-link:hover:enabled{background:#ff602b}
+@media(max-width:1060px){.report-studio{grid-template-columns:1fr}.report-intro h1 br{display:none}.report-intro h1{margin:14px 0}.report-intro p{max-width:62ch}.report-studio{padding:0}}
+@media(max-width:600px){.workspace .work-main{padding:18px 16px;gap:24px}.report-intro h1{font-size:45px}.report-actions{gap:12px;justify-content:space-between}.report-fields input,.report-fields select{font-size:16px}.report-studio .report-compose{padding:20px}.report-actions .solid-link{padding:12px 14px}.workspace .overview-lower{gap:16px}}
+
+.report-help, .command-list small {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.report-help p + p { margin-top: 5px }
+.report-help textarea { display: block; margin-top: 8px; color: var(--foreground) }
+.report-actions { flex-wrap: wrap }
+.command-list small { display: block; overflow-wrap: anywhere }
+.command-list a > span:first-of-type { min-width: 0; overflow-wrap: anywhere }
+.search-box { position: relative }
+.search-box .search-hint {
+  position: absolute;
+  left: 36px;
+  right: 6px;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+.search-box input:has(+ .search-hint)::placeholder { color: transparent }
+.search-examples {
+  display: inline-block;
+  position: relative;
+  width: 17ch;
+  margin-left: 1ch;
+  vertical-align: middle;
+  font: 12px/1.5 var(--font-mono), monospace;
+  height: 1.5em;
+}
+.search-examples span {
+  position: absolute;
+  inset: 0 auto auto 0;
+  white-space: nowrap;
+  border-right: 2px solid #ff3b00;
+  box-sizing: content-box;
+  max-width: 0; overflow: hidden; visibility: hidden;
+  animation: search-typing 16s steps(16,end) infinite;
+}
+@keyframes search-typing {
+  0%, 24%, 100% { max-width: 0; visibility: hidden }
+  8%, 20% { max-width: 16ch; visibility: visible }
+}
+.search-trigger:is(:hover,:focus-visible) .search-examples span { animation-play-state: paused }
+[data-motion="reduced"] .search-examples { display:none }
+@media (prefers-reduced-motion: reduce) {
+  .search-examples { display:none }
+}
+@media (max-width: 1050px) {
+  .search-trigger .search-examples { display:none }
+}
+
+/* Use spacing and dividers for reading, with a distinct surface for typing. */
+.workspace .report-studio .report-compose {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  gap: 20px;
+}
+.workspace .report-compose textarea {
+  background: var(--card);
+  border-radius: 22px;
+  padding: 18px 20px;
+  min-height: 136px;
+}
+.workspace .report-compose textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.workspace .cause,
+.workspace .trial,
+.workspace .fix-options li {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 18px 0;
+  background: transparent;
+}
+.workspace .cause[data-lead],
+.workspace .fix-options li[data-best] {
+  border-top: 2px solid var(--primary);
+}
+.workspace .field input,
+.workspace .field select,
+.workspace .field textarea,
+.workspace .ask input {
+  border-radius: 16px;
+  padding: 12px 16px;
+}
+.workspace .case-map .map-node {
+  border-radius: 28px;
+}
+.workspace .metric-strip {
+  row-gap: 16px;
+}

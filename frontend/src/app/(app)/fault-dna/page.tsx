@@ -7,7 +7,7 @@ async function Selected({ selection }: { selection: Selection }) {
 }
 export default function Page({ searchParams }: { searchParams: Selection }) {
   return (
-    <Suspense fallback={<p role="status">Loading Fault DNA…</p>}>
+    <Suspense fallback={<p role="status">Loading possible causes…</p>}>
       <Selected selection={searchParams} />
     </Suspense>
   );
