@@ -4,12 +4,12 @@ Run from the Exhibit repository root. Keep this developer setup on loopback. It 
 
 ## What to show
 
-1. Open [Customer orders](http://127.0.0.1:3000/transactions) and sign in using the operator token. The operator can see all synthetic orders. The amount outstanding is the sum of confirmed payment receipts without confirmed fulfillment or independently verified recovery. It is exposure, not a realized loss.
+1. Open [Customer orders](http://127.0.0.1:3000/transactions) and sign in with the name `operator` and the operator code from the restart steps below. Use this exact address. Sign-in from `localhost:3000` is refused. The operator can see all synthetic orders. The amount outstanding is the sum of confirmed payment receipts without confirmed fulfillment or independently verified recovery. It is exposure, not a realized loss.
 2. Select a rejected order and open its linked incident. A committed rejection creates a single incident using a deterministic ID derived from the transaction. Alertmanager signals are retained separately. A coincident alert does not establish an order link.
 3. Compare the recorded events, trace IDs, payment and shipment counts. Open [Services](http://127.0.0.1:3000/services) for recent Jaeger parent-child connections and Prometheus measurements. The service map refreshes every 30 seconds and identifies when it is limited to saved cases.
-4. Use **Investigate with Fault DNA** on the order for Member 3's journal and telemetry analysis. The general incident investigation button still uses the team's original orchestrator. They have separate result models. The AI cannot execute a shipping plan. If the model is unconfigured or evidence is missing, read the status and evidence directly. Never present an unavailable result as a diagnosis.
-5. Inspect shipping health and the still-open purchase independently. Preview checks the original payment, explicit rejection, retained fixture, deployment revision, two availability samples, recent successful ShipOrder traffic and cleared alerts. It can expire or be refused.
-6. Stop at preview unless the operator has explicitly authorized this particular order. Only with separate approval, review the exact order, enter a reason and approve. Execute the approved action once. Wait for the three new journal events and verify. A missing response requires reconciliation by action ID. Do not click retry for an unknown shipment. Service repair and order resolution are separate.
+4. Select **Start investigation** on the order within five minutes of the rejection, while its journal evidence is still in the window. This runs Member 3's journal and telemetry analysis and shows each check live. Then confirm, correct or reject the cause and give a reason. The general incident investigation button still uses the team's original orchestrator. They have separate result models. The AI cannot execute a shipping plan. If the model is unconfigured or evidence is missing, read the status and evidence directly. Never present an unavailable result as a diagnosis.
+5. Inspect shipping health and the still-open purchase independently. **Preview shipping retry** needs a confirmed or corrected cause. It checks the original payment, explicit rejection, retained fixture, deployment revision, two availability samples, recent successful ShipOrder traffic and cleared alerts. It can expire or be refused.
+6. Stop at preview unless the operator has explicitly authorized this particular order. Only with separate approval, review the exact order, enter a reason and select **Approve**. This sends nothing. The same person then selects **Send the shipment** once, before the plan runs out in 180 seconds or less. Wait for the three new journal events and select **Check the result**. A missing response requires reconciliation by action ID. Do not click retry for an unknown shipment. Service repair and order resolution are separate.
 
 ## Private local state
 
@@ -44,7 +44,7 @@ npm.cmd --prefix frontend run start -- --hostname 127.0.0.1
 
 The watch process reads the lab journal in SQLite read-only mode via WSL kubectl, posts events through the authenticated backend intake and mirrors the last 100 Alertmanager receipts every ten seconds. It uses the trusted operator host, not the browser or the model. Use `sync` instead of `watch` for one pass. It leaves the cluster sender's independent acknowledgement table unchanged. A later shared HTTPS deployment will receive its own backlog and must deduplicate by event ID. See [sender handoff](../../faults/guard/HANDOFF.md).
 
-In another PowerShell terminal, check the dashboard connections and copy only the reviewer token for your local sign-in dialog. Clear the clipboard after pasting. Do not send the token in chat.
+In another PowerShell terminal, check the dashboard connections and copy the operator code for the sign-in screen, where the name is `operator`. Clear the clipboard after pasting. Do not send the code in chat.
 
 ```powershell
 & ../.work/team312/Scripts/python.exe -B integration/checkout/local.py check

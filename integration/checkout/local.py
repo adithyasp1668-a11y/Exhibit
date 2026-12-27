@@ -115,6 +115,8 @@ if __name__=="__main__":
         os.environ.update(EXIBIT_LAB="1",K8S_NAMESPACE="boutique",EXHIBIT_SIMULATOR_URL="",
                           EXHIBIT_DB_PATH=str(STATE/"demo.db"),EVENT_TOKEN=credentials["sender"],
                           ALERTMANAGER_TOKEN=credentials["alerts"],
+                          # Sign-in only works from this address. localhost:3000 is a different one.
+                          FRONTEND_ORIGIN="http://127.0.0.1:3000",
                           EXHIBIT_REVIEWERS="operator:"+credentials["operator"])
         for key,port in (("PROMETHEUS",9090),("LOKI",3100),("JAEGER",16686)):
             os.environ[key+"_URL"]=f"http://127.0.0.1:{port}"
