@@ -9,9 +9,11 @@ if (os.environ.get("EXHIBIT_SIMULATOR_URL") != SIM or
         os.environ.get("GEMINI_API_KEY") or os.environ.get("PYTHON_DOTENV_DISABLED") != "1"):
     raise RuntimeError("Start only via demo/api.sh")
 
+from fastapi import Request
+
 from app.cases import NotFound
 from app.factory import create_app
-from app.sessions import authorize
+from app.sessions import COOKIE, authorize
 from app.orchestrator import InvestigationOrchestrator
 from app.schemas import AskOut, GeminiDiagnosisOut
 from app.services.copilot import Copilot
@@ -103,5 +105,13 @@ store = CaseStore()
 orchestrator = OfflineInvestigation(store, local_stats)
 orchestrator.max_attempts = 1
 app = create_app(store=store, orchestrator=orchestrator, copilot=OfflineCopilot(store))
-app.dependency_overrides[authorize] = lambda: None
+
+
+def offline_authorize(request: Request):
+    """Anyone may look around the demo. A browser that signed in follows the normal rules."""
+    if app.state.sessions.get(request.cookies.get(COOKIE, "")):
+        authorize(request)
+
+
+app.dependency_overrides[authorize] = offline_authorize
 app.dependency_overrides[get_config] = offline_config

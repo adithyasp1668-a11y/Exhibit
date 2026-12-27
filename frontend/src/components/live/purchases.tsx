@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/live/client";
-import { useLoad, useSignIn } from "./provider";
+import { useAction, useLoad, useSignIn } from "./provider";
 import { Problem, SignInFirst, Waiting } from "./bits";
 import { CaseMap } from "./case-map";
+import { OrderRecovery } from "./order-recovery";
 import type { Edge } from "@/lib/live/types";
 
 type Order = {
@@ -16,10 +17,6 @@ type Order = {
   steps: {event_type: string; observed_at: string; service: string; operation: string; trace_id: string}[];
 };
 export type Ledger = {items: Order[]; affected: number; currency: string; exposure_minor: number; recovered_minor: number};
-type Plan = {
-  action_id: string; preview_ref: string; target_revision: string; expires_at: string;
-  checks: string[]; estimated_effect: {max_shipments: number; new_payments: number};
-};
 type Investigation = {
   finding: {outcome: string; model_status: string; summary: string; critical_ids: string[];
     hypotheses: {service: string; fault_type: string; supporting_ids: string[]; contradicting_ids: string[]}[];
@@ -48,40 +45,8 @@ export function useLedger() {
 }
 
 function Details({order,refresh}:{order: Order; refresh: () => void}) {
-  const [plan,setPlan] = useState<Plan>();
-  const [reason,setReason] = useState("");
-  const [busy,setBusy] = useState("");
-  const [error,setError] = useState("");
+  const {busy,error,run} = useAction();
   const [dna,setDna] = useState<Investigation>();
-  const path = base+"/"+order.transaction_id;
-  const action = order.action_id ?? plan?.action_id;
-  const approved = order.operation_state === "approved";
-
-  async function run(step: string) {
-    setBusy(step);
-    setError("");
-    try {
-      if (step==="investigate") {
-        setDna(await request<Investigation>(path+"/investigate",{method:"POST"},65000));
-      } else if (step==="preview") {
-        setPlan(await request<Plan>(path+"/preview",{method:"POST"},35000));
-      } else {
-        await request(path+"/actions/"+action+"/"+step,{
-          method:"POST",
-          headers: step==="execute" && action ? {"Idempotency-Key":action} : {},
-          body: step==="approve" && plan ? JSON.stringify({
-            preview_ref:plan.preview_ref,target_revision:plan.target_revision,
-            accept_rejection:true,reason,
-          }):undefined,
-        },60000);
-        setPlan(undefined);
-        refresh();
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Check the order again.");
-      if (step==="execute" || step==="verify") refresh();
-    } finally { setBusy(""); }
-  }
 
   return <article className="check-item">
     <h3>{money(order.amount_minor)} · {label(order.state)}</h3>
@@ -95,7 +60,12 @@ function Details({order,refresh}:{order: Order; refresh: () => void}) {
         <p className="quiet-note">Trace {s.trace_id}</p>
       </li>)}</ol>
     </details>
-    <button className="control" disabled={!!busy} onClick={()=>run("investigate")}>Investigate with Fault DNA</button>
+    {/* A refused order has its own case, with its own investigation and decisions. */}
+    {order.incident_id ?
+      <OrderRecovery incident={order.incident_id} transaction={order.transaction_id} onChange={refresh}/> :
+      <button className="control" disabled={!!busy} onClick={()=>void run("investigate",async()=>
+        setDna(await request<Investigation>(base+"/"+order.transaction_id+"/investigate",{method:"POST"},65000)))}>
+        {busy ? "Investigating…" : "Investigate with Fault DNA"}</button>}
     {dna && <section>
       <h3>{dna.finding.outcome} · {label(dna.finding.model_status)}</h3>
       <p>{dna.finding.summary}</p>
@@ -107,30 +77,16 @@ function Details({order,refresh}:{order: Order; refresh: () => void}) {
       {dna.finding.next_check && <p>Check next: {label(dna.finding.next_check)}</p>}
       {dna.edges.length>0 && <CaseMap edges={dna.edges}/>}
     </section>}
-    {order.state==="rejected" && !plan && <>
-      <p>Payment recorded. Shipping rejected before dispatch. Verify the saved order and service health before retrying.</p>
-      <button className="control" disabled={!!busy} onClick={()=>run("preview")}>Preview shipment retry</button>
-    </>}
-    {plan && order.state==="rejected" && <section>
-      <h3>One shipping retry</h3>
-      <p>At most {plan.estimated_effect.max_shipments} shipment · {plan.estimated_effect.new_payments} new charges</p>
-      <p>Checked {plan.checks.join(", ")}. Expires {new Date(plan.expires_at).toLocaleTimeString()}.</p>
-      <p className="quiet-note">Shipping revision {plan.target_revision}</p>
-      <label>Review reason <input className="control" value={reason} onChange={e=>setReason(e.target.value)} /></label>
-      <button className="control" disabled={!!busy || reason.trim().length<5} onClick={()=>run("approve")}>Accept rejection evidence and approve retry</button>
-      <button className="control" disabled={!!busy} onClick={()=>setPlan(undefined)}>Cancel</button>
-    </section>}
-    {approved && <button className="control" disabled={!!busy} onClick={()=>run("execute")}>Execute approved shipping retry</button>}
-    {order.operation_state==="submitted" && <button className="control" disabled={!!busy} onClick={()=>run("verify")}>Verify shipment without resending</button>}
     {order.state==="manual_review" && <p>Uncertain outcome or conflicting evidence. Reconcile manually before any action.</p>}
-    {busy && <p role="status">Working on {busy}…</p>}
     <Problem>{error}</Problem>
   </article>;
 }
 
 export function Purchases({incident}:{incident?: string}){
   const {reviewer} = useSignIn();
-  const {data,error,reload} = useLoad(reviewer?.name ?? null,()=>request<Ledger>(base));
+  const orders = useLoad(reviewer?.name ?? null,()=>request<Ledger>(base));
+  const {error,reload} = orders;
+  const data = orders.data ?? orders.last;
   const health = useLoad(reviewer?.name ?? null,()=>request<{checked_at:string}>(base+"/health"));
   const refreshHealth=health.reload;
   const [selected,select] = useState("");
@@ -140,19 +96,22 @@ export function Purchases({incident}:{incident?: string}){
     return ()=>clearInterval(timer);
   },[reviewer,reload,refreshHealth]);
   if (!reviewer) return <SignInFirst>Sign in to review customer orders and payment exposure.</SignInFirst>;
-  if (error) return <Problem>{error}</Problem>;
+  if (error && !data) return <Problem>{error}</Problem>;
   if (!data) return <Waiting title="Loading orders">Reading the transaction journal…</Waiting>;
-  const status=<p className="quiet-note">{health.data ?
-    "Shipping healthy · checked "+new Date(health.data.checked_at).toLocaleTimeString() :
-    health.error ? "Shipping readiness unverified · review service health and active alerts" : "Checking shipping health…"}</p>;
+  const status=<p className="quiet-note">{health.error ?
+    "Shipping readiness unverified · review service health and active alerts" :
+    health.data ? "Shipping healthy · checked "+new Date(health.data.checked_at).toLocaleTimeString() : "Checking shipping health…"}</p>;
   if (incident) {
     const linked=data.items.find(o=>o.incident_id===incident);
-    return linked ? <>{status}<Details key={linked.transaction_id+":"+linked.revision} order={linked} refresh={reload}/></> :
+    return linked ? <>{status}<Details key={linked.transaction_id} order={linked} refresh={reload}/></> :
       <p className="quiet-note">No matching order received.</p>;
   }
   const order=data.items.find(o=>o.transaction_id===selected) ?? data.items.find(o=>o.exposure_minor>0) ?? data.items[0];
+  // Stay on this order. Once it ships, "first unpaid" would jump to someone else's.
+  if (order && order.transaction_id!==selected) select(order.transaction_id);
   return <div className="case-body">
     {status}
+    {error && <Problem>{error} You’re seeing the last orders received.</Problem>}
     <dl className="facts">
       <div><dt>Orders recorded</dt><dd>{data.items.length}</dd></div>
       <div><dt>Paid and unresolved</dt><dd>{data.affected}</dd></div>
@@ -164,7 +123,7 @@ export function Purchases({incident}:{incident?: string}){
       <div className="filter-row"><select aria-label="Customer order" value={order.transaction_id} onChange={e=>select(e.target.value)}>
         {data.items.map(o=><option value={o.transaction_id} key={o.transaction_id}>{o.transaction_id.slice(0,8)} · {money(o.amount_minor)} · {label(o.state)}</option>)}
       </select><button className="control" onClick={reload}>Refresh</button></div>
-      <Details key={order.transaction_id+":"+order.revision} order={order} refresh={reload}/>
+      <Details key={order.transaction_id} order={order} refresh={reload}/>
     </> : <Waiting title="No orders received">Check the journal sender and the intake connection.</Waiting>}
   </div>;
 }

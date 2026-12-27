@@ -51,6 +51,8 @@ export function LinkBadge() {
       ? "Connecting"
       : link === "offline"
         ? "Not connected"
+        : link === "signed-out"
+          ? "Signed out"
         : config?.data_source === "simulated"
           ? "Practice data"
           : "Live system";
@@ -211,15 +213,16 @@ export function CaseTable({
 /** Shown in place of the buttons that only a signed-in reviewer may press. */
 export function SignInFirst({ children }: { children: ReactNode }) {
   const { signIn } = useSignIn();
-  const { config } = useLive();
+  const { config, canSignIn } = useLive();
+  const possible = canSignIn && config?.reviewers_configured !== false;
   return (
     <div className="sign-in-first">
       <p>
-        {config?.reviewers_configured === false
-          ? "Ask your administrator to set up a reviewer before anyone can approve changes."
-          : children}
+        {possible
+          ? children
+          : "Ask your administrator to set up a reviewer before anyone can approve changes."}
       </p>
-      {config?.reviewers_configured !== false && (
+      {possible && (
         <button className="control" onClick={signIn}>
           Sign in
         </button>

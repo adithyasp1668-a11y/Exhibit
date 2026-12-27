@@ -11,7 +11,8 @@ import { useAction, useLive, useLoad, useSignIn } from "./provider";
 export function Lab() {
   const { config, refresh } = useLive();
   const { reviewer } = useSignIn();
-  const usable = config?.data_source === "simulated" && Boolean(reviewer);
+  const usable = config?.data_source === "simulated" &&
+    Boolean(reviewer?.roles.includes("lab_operator"));
   const lab = useLoad(usable ? reviewer!.name : null, api.lab);
   const { busy, error, run } = useAction();
   const [choice, setChoice] = useState("blind");
@@ -30,6 +31,14 @@ export function Lab() {
         Break the practice shop on purpose and see if Exibit finds out why. Sign
         in as a reviewer first.
       </SignInFirst>
+    );
+  if (!reviewer.roles.includes("lab_operator"))
+    return (
+      <p className="quiet-note">
+        Practice needs the lab operator role. Ask your administrator to add{" "}
+        <code>{reviewer.name}:lab_operator</code> to <code>EXHIBIT_ROLES</code>{" "}
+        on the server, along with your other roles.
+      </p>
     );
   const act = (name: string, work: () => Promise<unknown>) =>
     void run(name, async () => {

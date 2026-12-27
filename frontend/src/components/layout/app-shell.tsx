@@ -16,6 +16,7 @@ import {
 } from "@/components/live/provider";
 import { Account, Assistant, Inbox } from "@/components/live/overlays";
 import { NewAlert } from "@/components/live/new-alert";
+import { Heading, Panel } from "@/components/workspace/common";
 import { Problem, StateTag } from "@/components/live/bits";
 import { alertTitle, filterCases, needsPerson } from "@/lib/live/cases";
 import { useReviewer } from "@/lib/live/reviewer";
@@ -33,6 +34,14 @@ function Shell({ children }: { children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { cases, openSteps, link } = useLive();
   const reviewer = useReviewer();
+  const name = reviewer?.name ?? null;
+  const [who, setWho] = useState(name);
+  const [replaced, setReplaced] = useState<string | null>(null);
+  if (name !== who) {
+    // Another tab signed in as someone else, which changes who every tab acts as.
+    setReplaced(who && name ? who : null);
+    setWho(name);
+  }
   const open = useCallback((name: Overlay) => {
     setQuery("");
     setOverlay(name);
@@ -108,12 +117,36 @@ function Shell({ children }: { children: React.ReactNode }) {
             reviewer={reviewer?.name ?? null}
           />
           <main id="main-content" className="work-main">
+            {replaced && (
+              <Problem>
+                This browser was signed in as {replaced} and is now signed in as{" "}
+                {name}. Changes are now saved under {name}.{" "}
+                <button className="text-link" onClick={() => setReplaced(null)}>
+                  OK
+                </button>
+              </Problem>
+            )}
             {link === "offline" && cases && (
               <Problem>
                 Connection lost. You’re seeing the last saved information.
               </Problem>
             )}
-            {children}
+            {/* Settings also hold this device's own preferences. */}
+            {link === "signed-out" && path !== "/settings" ? (
+              <>
+                <Heading
+                  title="Sign in to Exibit"
+                  description="Incidents, evidence and orders are only shown to your team."
+                />
+                <Panel title="Your account">
+                  <div className="case-body sign-in-panel">
+                    <Account />
+                  </div>
+                </Panel>
+              </>
+            ) : (
+              children
+            )}
           </main>
         </div>
         <dialog

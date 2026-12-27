@@ -248,4 +248,5 @@ def stream(incident_id: str, request: Request, last_event_id: int = Header(0, ge
                 idle = 0
             await asyncio.sleep(0.5)
     return StreamingResponse(feed(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+                             # no-transform: otherwise the website compresses the stream and holds every event.
+                             headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"})

@@ -9,14 +9,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, ApiError, followCase } from "@/lib/live/client";
+import { api, ApiError, followCase, restoreSession } from "@/lib/live/client";
 import { mergeSteps } from "@/lib/live/cases";
-import { useReviewer } from "@/lib/live/reviewer";
+import { getReviewer, useReviewer } from "@/lib/live/reviewer";
 import type { Case, Config, OpenStep, Step } from "@/lib/live/types";
 
 interface Live {
-  /** "connecting" until the first answer, then whether the last one arrived. */
-  link: "connecting" | "online" | "offline";
+  /** "connecting" until the first answer, then what the last one said. */
+  link: "connecting" | "online" | "offline" | "signed-out";
+  /** False when the backend has nobody set up who could sign in. */
+  canSignIn: boolean;
   config: Config | null;
   /** Newest first. Null until they have loaded once. */
   cases: Case[] | null;
@@ -34,12 +36,15 @@ const FAST = 2_500;
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [link, setLink] = useState<Live["link"]>("connecting");
+  const [canSignIn, setCanSignIn] = useState(true);
   const [config, setConfig] = useState<Config | null>(null);
   const [cases, setCases] = useState<Case[] | null>(null);
   const [openSteps, setOpenSteps] = useState<OpenStep[]>([]);
   // A list requested before a change must not overwrite that change.
   const changes = useRef(0);
   const loaded = useRef(false);
+  const signedOut = useRef(true);
+  const name = useReviewer()?.name;
 
   const put = useCallback((item: Case) => {
     changes.current++;
@@ -61,20 +66,32 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   );
   const refresh = useCallback(async () => {
     const before = changes.current;
+    const who = getReviewer()?.name;
     try {
       const [settings, list, open] = await Promise.all([
         api.config(),
         api.cases(),
         api.openSteps(),
       ]);
+      // An answer for someone who has signed out since must not reappear.
+      if (getReviewer()?.name !== who) return;
       loaded.current = true;
+      signedOut.current = false;
       setLink("online");
       setConfig(settings);
       setOpenSteps(open);
       if (before === changes.current) setCases(list);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      setLink("offline");
+      // The backend answers 503 when nobody is set up to sign in.
+      if (error.status !== 401 && (error.status !== 503 || getReviewer()))
+        return setLink("offline");
+      signedOut.current = true;
+      setCanSignIn(error.status === 401);
+      setLink("signed-out");
+      setConfig(null);
+      setCases(null);
+      setOpenSteps([]);
     }
   }, []);
 
@@ -83,9 +100,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     async function tick() {
+      // Someone may have signed in since, here before a reload or in another tab.
+      if (signedOut.current) await restoreSession().catch(() => undefined);
+      if (stopped) return;
       // A page in the background waits, once it has something to show.
       if (!document.hidden || !loaded.current) await refresh();
-      if (!stopped) timer = setTimeout(tick, busy ? FAST : SLOW);
+      if (!stopped && !signedOut.current)
+        timer = setTimeout(tick, busy ? FAST : SLOW);
     }
     void tick();
     const wake = () => {
@@ -99,11 +120,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [busy, refresh]);
+  }, [busy, name, refresh]);
 
   const value = useMemo(
-    () => ({ link, config, cases, openSteps, refresh, put, reload }),
-    [link, config, cases, openSteps, refresh, put, reload],
+    () => ({ link, canSignIn, config, cases, openSteps, refresh, put, reload }),
+    [link, canSignIn, config, cases, openSteps, refresh, put, reload],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
@@ -187,6 +208,8 @@ export function useLoad<T>(key: string | null, load: () => Promise<T>) {
   const [state, setState] = useState<{
     key: string;
     data?: T;
+    /** What was read before a refresh failed. Say so when you show it. */
+    last?: T;
     error?: string;
   }>();
   const [again, setAgain] = useState(0);
@@ -199,7 +222,13 @@ export function useLoad<T>(key: string | null, load: () => Promise<T>) {
     let active = true;
     latest.current().then(
       (data) => active && setState({ key, data }),
-      (error: Error) => active && setState({ key, error: error.message }),
+      (error: Error) =>
+        active &&
+        setState((last) => ({
+          key,
+          last: last?.key === key ? (last.data ?? last.last) : undefined,
+          error: error.message,
+        })),
     );
     return () => {
       active = false;
@@ -208,6 +237,7 @@ export function useLoad<T>(key: string | null, load: () => Promise<T>) {
   const current = state?.key === key ? state : undefined;
   return {
     data: current?.data,
+    last: current?.last,
     error: current?.error,
     loading: key !== null && !current,
     reload: useCallback(() => setAgain((count) => count + 1), []),

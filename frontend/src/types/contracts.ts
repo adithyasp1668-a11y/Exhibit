@@ -1,6 +1,6 @@
 /**
  * Canonical Exibit Integration Spec v1.0 types (§§09–15, §21).
- * Target browser contract. The bundled FastAPI app currently serves an earlier API.
+ * The browser side of docs/contracts/openapi-1.0.json.
  */
 
 export type ContractVersion = "1.0";
@@ -156,7 +156,7 @@ export interface SensitivityResult {
   omitted_source: EvidenceSource | null;
   omitted_evidence_id: string | null;
   lead_id: string | null;
-  outcome: FindingOutcome;
+  outcome: "stable" | "changed" | "inconclusive";
 }
 
 export interface Finding {
@@ -294,6 +294,8 @@ export interface Transaction {
   trace_id: string;
   incident_id: string | null;
   state: TransactionState;
+  /** How many events arrived in order. A retry is approved for exactly this one. */
+  revision: number;
   amount_minor: number | null;
   currency: string;
   receipt_ref: string | null;
@@ -324,6 +326,15 @@ export interface ActionRecord {
   expires_at: string;
   state: ActionState;
   verification: VerificationState | null;
+}
+
+export interface AuditEntry {
+  action_id: string;
+  actor_id: string;
+  occurred_at: string;
+  state: ActionState | "denied";
+  reason: string;
+  target: ActionTarget;
 }
 
 export interface StreamEnvelope<TPayload = Record<string, unknown>> {

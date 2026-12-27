@@ -1,4 +1,5 @@
-import { getReviewer, setReviewer } from "./reviewer";
+import type { SessionInfo } from "@/types/contracts";
+import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
 import type {
   Case,
   Config,
@@ -30,8 +31,24 @@ export class ApiError extends Error {
 
 const OFFLINE = "The backend is not answering. Check that it is running.";
 
+/** What the sign-in rules answer, in words that say what to do next. */
+const REFUSED: Record<string, string> = {
+  "Sign in required": "You’re signed out. Sign in and try again.",
+  "Invalid credentials":
+    "That name and code don’t match. Check both and try again.",
+  "Insufficient role":
+    "Your account can’t do this. Ask your administrator for the right role.",
+  "No authorized role":
+    "Your account has no role yet. Ask your administrator to add one.",
+  "Untrusted origin":
+    "The backend doesn’t accept changes from this address. Open the website at the address set as FRONTEND_ORIGIN.",
+  "Lab unavailable. Reconcile by action ID before proceeding.":
+    "The lab isn’t confirming anything right now. Check again in a moment.",
+};
+const STALE_SESSION = "Invalid CSRF token";
+
 function explain(detail: unknown, status: number): string {
-  if (typeof detail === "string" && detail) return detail;
+  if (typeof detail === "string" && detail) return REFUSED[detail] ?? detail;
   if (Array.isArray(detail))
     return detail
       .map((item: { loc?: unknown[]; msg?: string }) => {
@@ -43,21 +60,18 @@ function explain(detail: unknown, status: number): string {
   return status >= 500 ? OFFLINE : `The request failed (${status}).`;
 }
 
-export async function request<T>(
-  path: string,
-  init: RequestInit = {},
-  timeout = 15_000,
-): Promise<T> {
+async function send(path: string, init: RequestInit, timeout: number) {
   const headers = new Headers(init.headers);
-  const sent = getReviewer()?.token;
-  if (sent && !headers.has("Authorization"))
-    headers.set("Authorization", `Bearer ${sent}`);
+  const reviewer = getReviewer();
+  if (reviewer && init.method && init.method !== "GET")
+    headers.set("X-CSRF-Token", reviewer.csrf);
   if (init.body) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(path, {
       ...init,
       headers,
+      credentials: "same-origin",
       cache: "no-store",
       signal: AbortSignal.timeout(timeout),
     });
@@ -72,19 +86,86 @@ export async function request<T>(
     throw new ApiError(OFFLINE, 0);
   }
   const body: unknown = await response.json().catch(() => undefined);
-  if (response.ok && body !== undefined) return body as T;
   const detail = (body as { detail?: unknown } | undefined)?.detail;
+  return { response, body, detail };
+}
+
+export async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  timeout = 15_000,
+): Promise<T> {
+  const sent = getReviewer();
+  let answer = await send(path, init, timeout);
+  // The backend can close an idle connection just as it is reused. Reading again
+  // is safe. A change is never repeated here, because it may have gone through.
+  if (
+    (init.method ?? "GET") === "GET" &&
+    answer.response.status >= 500 &&
+    answer.detail === undefined
+  )
+    answer = await send(path, init, timeout);
+  if (answer.response.status === 403 && answer.detail === STALE_SESSION) {
+    // Another tab signed in since. Nothing ran, so the same person may repeat it.
+    const now = await restoreSession();
+    if (!now || now.name !== sent?.name)
+      throw new ApiError(
+        now
+          ? `This browser is now signed in as ${now.name}. Check that’s right, then try again.`
+          : REFUSED["Sign in required"],
+        403,
+      );
+    answer = await send(path, init, timeout);
+  }
+  const { response, body, detail } = answer;
+  if (response.status === 204 || (response.ok && body !== undefined))
+    return body as T;
   // A gateway error without a backend message means the backend itself is away.
   if (detail === undefined && (response.ok || response.status >= 500))
     throw new ApiError(OFFLINE, 0);
-  if (
-    response.status === 401 &&
-    sent &&
-    headers.get("Authorization") === `Bearer ${sent}` &&
-    getReviewer()?.token === sent
-  )
-    setReviewer(null);
+  if (response.status === 401 && getReviewer() === sent) setReviewer(null);
   throw new ApiError(explain(detail, response.status), response.status);
+}
+
+const SESSION = "/api/v1/session";
+const remember = (info: SessionInfo) => {
+  const reviewer: Reviewer = {
+    name: info.actor_id,
+    roles: info.roles,
+    csrf: info.csrf_token,
+  };
+  setReviewer(reviewer);
+  return reviewer;
+};
+
+/** Picks up a sign-in this browser already has. Null when there is none. */
+export async function restoreSession(): Promise<Reviewer | null> {
+  try {
+    return remember(await request<SessionInfo>(SESSION, {}, 6_000));
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    setReviewer(null);
+    return null;
+  }
+}
+
+export async function signIn(username: string, password: string) {
+  return remember(
+    await request<SessionInfo>(SESSION, {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  );
+}
+
+export async function signOut() {
+  try {
+    await request<void>(SESSION, { method: "DELETE" });
+  } catch (error) {
+    // Already signed out is what was asked for.
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+  }
+  setReviewer(null);
 }
 
 const id = encodeURIComponent;
@@ -115,12 +196,6 @@ export interface NewAlert {
 
 export const api = {
   config: () => request<Config>("/api/config", {}, 6_000),
-  whoAmI: (token: string) =>
-    request<{ reviewer: string }>(
-      "/api/me",
-      { headers: { Authorization: `Bearer ${token}` } },
-      6_000,
-    ),
   cases: () => request<Case[]>("/api/incidents"),
   case: (caseId: string) => request<Case>(`/api/incidents/${id(caseId)}`),
   createAlert: (alert: NewAlert) => post<Case>("/api/alerts", alert),

@@ -1,49 +1,27 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import type { Role } from "@/types/contracts";
 
 /**
- * The reviewer's token stays in this tab's session storage: typed in by them,
- * sent as a bearer token, forgotten when the tab closes.
+ * Who is signed in. The sign-in itself is a cookie that scripts cannot read;
+ * this only holds the name, the roles and the token that every change must carry.
+ * It lives in memory and is asked for again when the page loads.
  */
 export interface Reviewer {
   name: string;
-  token: string;
+  roles: Role[];
+  csrf: string;
 }
-const KEY = "exibit.reviewer";
 const listeners = new Set<() => void>();
-let raw: string | null = null;
 let current: Reviewer | null = null;
 
-function read(): Reviewer | null {
-  let next: string | null = null;
-  try {
-    next = window.sessionStorage.getItem(KEY);
-  } catch {
-    return current;
-  }
-  if (next !== raw) {
-    raw = next;
-    try {
-      current = next ? (JSON.parse(next) as Reviewer) : null;
-    } catch {
-      current = null;
-    }
-  }
+export function getReviewer() {
   return current;
 }
 
-export function getReviewer() {
-  return typeof window === "undefined" ? null : read();
-}
-
 export function setReviewer(value: Reviewer | null) {
-  try {
-    if (value) window.sessionStorage.setItem(KEY, JSON.stringify(value));
-    else window.sessionStorage.removeItem(KEY);
-  } catch {
-    // Without session storage the sign-in lasts until this page is reloaded.
-    current = value;
-  }
+  if (value === current) return;
+  current = value;
   listeners.forEach((listener) => listener());
 }
 

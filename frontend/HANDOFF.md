@@ -1,6 +1,6 @@
 # Member 1 pre-integration handoff
 
-**Ready for live integration: NO.** The disconnected frontend is ready for team review. Gate D needs Member 2's sign-off on the public API, a versioned authenticated session, and a joint case rehearsal. The reference is the [team agreement](../docs/Exibit_Team_Integration_v1.0.md), especially §§04, 09–11, 15 and 21–22.
+**Connected to API 1.0, not yet rehearsed on the lab.** The website signs in with the `/api/v1/session` cookie and CSRF token, and runs refused orders through the v1 case, review and action routes with separate approval and execution. Alert incidents and their suggested fixes still use the earlier `/api` routes, where approval also runs the command. Gate D still needs the joint case rehearsal on the lab. The reference is the [team agreement](../docs/Exibit_Team_Integration_v1.0.md), especially §§04, 09–11, 15 and 21–22.
 
 | Item | Handoff |
 | --- | --- |
@@ -67,7 +67,7 @@ The Recovery view renders two independent fields. Only `verification.service_sta
 
 ## Current conflicts and release gate
 
-This checkout's FastAPI uses legacy /api routes and bearer reviewer identity. Incident lists, action paths and event envelopes differ from v1. Its approval operation can execute immediately. M1 must not route the v1 approval control there. Neither the static screens nor the unit tests establish live replay, citation integrity, expiry enforcement, zero extra charges, or duplicate shipment prevention. Gate D must run against M2, followed by the joint restoration and paid-order verification in gates F and G.
+The website uses two sets of routes. Refused orders use v1. Alert incidents, their evidence and suggested fixes use the earlier `/api` routes, whose approval executes immediately. Checked against the real backend with a stand-in lab adapter: live event replay, plan expiry, blocking, one shipment after a double click, and refusal when another person tries to run an approved plan. Not checked: the real lab, a configured Gemini model, and duplicate shipment prevention in the cluster.
 
 ## Screenshot register
 

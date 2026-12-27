@@ -1,8 +1,9 @@
+import { request } from "@/lib/live/client";
 import type {
   ActionKind,
   ActionRecord,
   ActionTarget,
-  ApiErrorPayload,
+  AuditEntry,
   EvaluationAttempt,
   EvidenceRecord,
   Incident,
@@ -12,7 +13,6 @@ import type {
   ReviewCorrection,
   ReviewDecision,
   ServiceSummary,
-  SessionInfo,
   Severity,
   TraceResponse,
   Transaction,
@@ -20,88 +20,36 @@ import type {
 
 export const API_PREFIX = "/api/v1";
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly requestId: string | null;
-  readonly retryable: boolean;
-
-  constructor(
-    status: number,
-    payload: Partial<ApiErrorPayload> & { message?: string },
-  ) {
-    super(payload.message ?? `Request failed (${status})`);
-    this.name = "ApiError";
-    this.status = status;
-    this.code = payload.code ?? `HTTP_${status}`;
-    this.requestId = payload.request_id ?? null;
-    this.retryable = payload.retryable ?? (status === 429 || status >= 500);
-  }
-}
-
-let cachedCsrfToken: string | null = null;
-
-export function setCsrfToken(token: string | null) {
-  cachedCsrfToken = token;
-}
-
 export function createIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
-interface RequestOptions extends Omit<RequestInit, "body"> {
-  body?: unknown;
-  idempotencyKey?: string;
-}
+/** The backend waits for the lab, which can take up to 25 seconds a call. */
+const LAB = 60_000;
 
-async function apiRequest<T>(
+function apiRequest<T>(
   path: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  const {
-    body,
-    headers: extraHeaders,
-    idempotencyKey,
+  {
     method = "GET",
-    ...rest
-  } = options;
-  const headers = new Headers(extraHeaders);
-  headers.set("Accept", "application/json");
-
-  const isWrite = method !== "GET" && method !== "HEAD";
-  if (body !== undefined) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (isWrite && cachedCsrfToken) {
-    headers.set("X-CSRF-Token", cachedCsrfToken);
-  }
-  if (isWrite && idempotencyKey) {
-    headers.set("Idempotency-Key", idempotencyKey);
-  }
-
-  const response = await fetch(`${API_PREFIX}${path}`, {
-    ...rest,
-    method,
-    headers,
-    credentials: "same-origin",
-    cache: "no-store",
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
-  if (!response.ok) {
-    let payload: Partial<ApiErrorPayload> = {};
-    try {
-      payload = (await response.json()) as Partial<ApiErrorPayload>;
-    } catch {
-      payload = { message: response.statusText || "Unexpected server error" };
-    }
-    throw new ApiError(response.status, payload);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  return (await response.json()) as T;
+    body,
+    idempotencyKey,
+    timeout,
+  }: {
+    method?: string;
+    body?: unknown;
+    idempotencyKey?: string;
+    timeout?: number;
+  } = {},
+): Promise<T> {
+  return request<T>(
+    `${API_PREFIX}${path}`,
+    {
+      method,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    timeout,
+  );
 }
 
 function toQueryString(
@@ -118,12 +66,6 @@ function toQueryString(
 }
 
 export const exibitApi = {
-  // Session & auth (§10)
-  getSession: () => apiRequest<SessionInfo>("/session"),
-  signIn: (credentials: { username: string; password: string }) =>
-    apiRequest<SessionInfo>("/session", { method: "POST", body: credentials }),
-  signOut: () => apiRequest<void>("/session", { method: "DELETE" }),
-
   // Integrations (§10)
   listIntegrations: () =>
     apiRequest<ListResponse<IntegrationStatus>>("/integrations"),
@@ -239,6 +181,7 @@ export const exibitApi = {
   }) =>
     apiRequest<ActionRecord>("/actions/dry-run", {
       method: "POST",
+      timeout: LAB,
       body: input,
       idempotencyKey: createIdempotencyKey(),
     }),
@@ -263,18 +206,21 @@ export const exibitApi = {
       body: input,
       idempotencyKey: createIdempotencyKey(),
     }),
-  executeAction: (
-    actionId: string,
-    input: { plan_version: number },
-    idempotencyKey = createIdempotencyKey(),
-  ) =>
+  getActionAudit: (actionId: string) =>
+    apiRequest<ListResponse<AuditEntry>>(
+      `/actions/${encodeURIComponent(actionId)}/audit`,
+    ),
+  /** One key per action, so a repeated click is answered and never run twice. */
+  executeAction: (actionId: string, input: { plan_version: number }) =>
     apiRequest<{ action_id: string; state: string }>(
       `/actions/${encodeURIComponent(actionId)}/execute`,
-      {
-        method: "POST",
-        body: input,
-        idempotencyKey,
-      },
+      { method: "POST", body: input, idempotencyKey: actionId, timeout: LAB },
+    ),
+  /** Reads the result. It never sends the shipment again. */
+  verifyAction: (actionId: string) =>
+    apiRequest<ActionRecord>(
+      `/actions/${encodeURIComponent(actionId)}/verify`,
+      { method: "POST", timeout: LAB },
     ),
 
   // Evaluation (§18)
@@ -282,7 +228,7 @@ export const exibitApi = {
     apiRequest<ListResponse<EvaluationAttempt>>("/evaluation"),
 };
 
-// The only browser streaming transport. The disconnected screens never open it.
+// Signed in by the same cookie as every other request.
 export function openIncidentStream(incidentId: string) {
   return new EventSource(
     `${API_PREFIX}/incidents/${encodeURIComponent(incidentId)}/events`,

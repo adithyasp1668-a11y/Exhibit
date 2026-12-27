@@ -20,14 +20,21 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      // Checkout events and alerts come from the lab with their own tokens,
+      // so /transactions/events and /alerts are not passed on.
       {
-        source: "/api/v1/:section(orders|services)/:path*",
+        source: "/api/v1/transactions/:order([0-9a-f-]{36})",
+        destination: `${apiInternalUrl}/api/v1/transactions/:order`,
+      },
+      {
+        source:
+          "/api/v1/:section(session|orders|services|incidents|evidence|traces|actions)/:path*",
         destination: `${apiInternalUrl}/api/v1/:section/:path*`,
       },
       // The API that runs today. Only what the screens use is passed on, so
       // the Alertmanager webhook is not reachable through the website.
       {
-        source: "/api/:path(alerts|config|me)",
+        source: "/api/:path(alerts|config)",
         destination: `${apiInternalUrl}/api/:path`,
       },
       {

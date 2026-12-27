@@ -259,6 +259,27 @@ a.case-link:hover strong {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+.sign-in-panel {
+  max-width: 440px;
+}
+.evidence-picks {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.evidence-picks legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.evidence-picks label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.choice button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .ask {
   display: flex;
   gap: 8px;

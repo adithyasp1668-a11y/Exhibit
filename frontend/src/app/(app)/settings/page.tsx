@@ -1,14 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { LinkBadge } from "@/components/live/bits";
-import { useLive, useSignIn } from "@/components/live/provider";
+import { LinkBadge, Problem } from "@/components/live/bits";
+import { useAction, useLive, useSignIn } from "@/components/live/provider";
 import { Heading, Panel } from "@/components/workspace/common";
-import { setReviewer } from "@/lib/live/reviewer";
+import { signOut } from "@/lib/live/client";
 export default function SettingsPage() {
   const toggle = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState("");
   const { config } = useLive();
   const { reviewer, signIn } = useSignIn();
+  const { busy, error, run } = useAction();
   useEffect(() => {
     try {
       if (toggle.current)
@@ -62,17 +63,19 @@ export default function SettingsPage() {
             <strong>{reviewer ? reviewer.name : "Not signed in"}</strong>
             <p>
               {reviewer
-                ? "Your decisions are saved under this name. You are signed out when you close this tab."
-                : "Anyone can look around. Only a reviewer can accept a cause or run a fix."}
+                ? "Your decisions are saved under this name. You stay signed in for up to 8 hours."
+                : "Sign in to see incidents, accept a cause or run a fix."}
             </p>
           </div>
           <button
             className="control"
-            onClick={reviewer ? () => setReviewer(null) : signIn}
+            disabled={Boolean(busy)}
+            onClick={reviewer ? () => void run("sign-out", signOut) : signIn}
           >
             {reviewer ? "Sign out" : "Sign in"}
           </button>
         </div>
+        <Problem>{error}</Problem>
       </Panel>
       <Panel title="Connection" action={<LinkBadge />}>
         <div className="case-body">

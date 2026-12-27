@@ -221,7 +221,9 @@ export function NewAlert({ onDone }: { onDone?: () => void }) {
         <div className="connection-note" role="status">
           {link === "offline"
             ? "Offline · You can draft a report here. Connect to submit."
-            : "Connecting to the incident service…"}{" "}
+            : link === "signed-out"
+              ? "You’re signed out · Sign in to submit."
+              : "Connecting to the incident service…"}{" "}
           <button type="button" className="text-link" onClick={refresh}>
             Reconnect
           </button>

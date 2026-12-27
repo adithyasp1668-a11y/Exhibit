@@ -181,7 +181,7 @@ export function Recovery({ initial = "Fixes" }: { initial?: Tab }) {
     <>
       <Heading
         title="Fixes"
-        description="Test a proposed change on a copy first. Approval runs the command immediately. Check the result afterward."
+        description="Test a proposed change on a copy first. For a suggested fix, approving also runs it. A shipment is approved and sent separately. Check the result afterward."
       />
       <Panel title="Fixes and checks" action={<LinkBadge />}>
         <div className="view-tabs">

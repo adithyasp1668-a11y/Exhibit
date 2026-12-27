@@ -3,18 +3,19 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { alertTitle, needsPerson } from "@/lib/live/cases";
-import { api, ApiError } from "@/lib/live/client";
-import { setReviewer, useReviewer } from "@/lib/live/reviewer";
+import { signIn, signOut } from "@/lib/live/client";
+import { useReviewer } from "@/lib/live/reviewer";
 import { AskBox } from "./ask-box";
 import { Problem, StateTag } from "./bits";
 import { useAction, useLive } from "./provider";
 
-/** Sign in as a reviewer with the token from the backend's settings. */
-export function Account({ onDone }: { onDone: () => void }) {
-  const { config } = useLive();
+/** Sign in with the name and code set up on the backend, or sign out. */
+export function Account({ onDone }: { onDone?: () => void }) {
+  const { config, canSignIn } = useLive();
   const reviewer = useReviewer();
   const { busy, error, run, setError } = useAction();
-  const [token, setToken] = useState("");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
   if (reviewer)
     return (
       <div className="stack">
@@ -22,15 +23,21 @@ export function Account({ onDone }: { onDone: () => void }) {
           Signed in as <strong>{reviewer.name}</strong>. Your decisions are saved
           under this name.
         </p>
-        <button className="control" onClick={() => setReviewer(null)}>
-          Sign out
+        <Problem>{error}</Problem>
+        <button
+          className="control"
+          disabled={Boolean(busy)}
+          onClick={() => void run("sign-out", signOut)}
+        >
+          {busy ? "Signing out…" : "Sign out"}
         </button>
       </div>
     );
-  if (config && !config.reviewers_configured)
+  if (!canSignIn || config?.reviewers_configured === false)
     return (
       <p>
-        Ask your administrator to add reviewers to <code>EXHIBIT_REVIEWERS</code> on the server, then try again.
+        Nobody can sign in yet. Ask your administrator to add people to{" "}
+        <code>EXHIBIT_REVIEWERS</code> on the server, then try again.
       </p>
     );
   return (
@@ -38,37 +45,34 @@ export function Account({ onDone }: { onDone: () => void }) {
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
-        const entered = token.trim();
-        if (!entered) return setError("Enter your reviewer token.");
-        void run("sign-in", async () => {
-          try {
-            const { reviewer: name } = await api.whoAmI(entered);
-            setReviewer({ name, token: entered });
-            onDone();
-          } catch (reason) {
-            throw reason instanceof ApiError && reason.status === 401
-              ? new Error("That token isn’t right. Check it and try again.")
-              : reason;
-          }
-        });
+        const who = name.trim();
+        const entered = code.trim();
+        if (!who || !entered) return setError("Enter your name and your code.");
+        void run("sign-in", () => signIn(who, entered)).then(
+          (done) => done && onDone?.(),
+        );
       }}
     >
-      <p>
-        Anyone can look around. Accepting a cause or running a fix needs a
-        reviewer.
-      </p>
       <label className="field">
-        Reviewer token (ask your team for your sign-in code)
+        Name
         <input
-          type="password"
-          autoComplete="off"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <p className="quiet-note">
-        It stays in this tab and is forgotten when you close it.
-      </p>
+      <label className="field">
+        Sign-in code (ask your team for yours)
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+        />
+      </label>
+      <p className="quiet-note">You stay signed in for up to 8 hours.</p>
       <Problem>{error}</Problem>
       <button className="solid-link" disabled={Boolean(busy)}>
         {busy ? "Checking…" : "Sign in"}

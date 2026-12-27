@@ -161,9 +161,9 @@ Starts the seeded simulator (`:19900`), FastAPI backend (`:18001`), and Next.js 
 
 Open **http://127.0.0.1:3101/incidents**
 
-Pre-configured demo reviewer tokens:
-- `demo-reviewer-0001` — opened the seeded incidents
-- `demo-reviewer-0002` — authorized to approve remediations
+Pre-configured demo sign-ins (name and code):
+- `Asha Demo`, `demo-reviewer-0001` — opened the seeded incidents
+- `Ben Demo`, `demo-reviewer-0002` — authorized to approve remediations
 
 ### Option 2: Local Development
 
