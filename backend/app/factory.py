@@ -43,6 +43,10 @@ def create_app(
 
         watcher = threading.Thread(target=watch.run, args=(tick, stopped), name="recovery-watch", daemon=True)
         watcher.start()
+        # Its own thread, because one investigation can take 45 seconds.
+        refusals = threading.Thread(target=watch.run, args=(lambda: investigations.start_refused(app.state.store), stopped),
+                                    name="refused-orders", daemon=True)
+        refusals.start()
         yield
         stopped.set()
         await asyncio.to_thread(watcher.join, 10)

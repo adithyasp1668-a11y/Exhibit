@@ -1,5 +1,6 @@
 """Frozen investigation jobs and retained Member 3 evidence."""
 import asyncio
+import json
 import os
 import sys
 from datetime import datetime, UTC, timedelta
@@ -12,9 +13,12 @@ from sqlalchemy import select, update
 from . import records as r
 from .api.deps import get_store
 from .case_api import Input, orders, replay, stamp
-from .purchases import ROOT, check, writer
+from .db import PurchaseEvent
+from .purchases import ROOT, case_id, check, current, writer
 
 router = APIRouter(prefix="/api/v1")
+# Give a refused order's metrics, logs and traces time to arrive. Start well before it leaves the five-minute window.
+SETTLE, TOO_LATE = timedelta(seconds=15), timedelta(minutes=4)
 if str(ROOT / "member3") not in sys.path:
     sys.path.append(str(ROOT / "member3"))
 
@@ -146,6 +150,48 @@ def worker(store, job, service, traces):
         finish(db, job, finding, spans)
 
 
+def begin(db, case):
+    """Claim the one investigation of this evidence version. The caller runs it."""
+    end = datetime.now(UTC)
+    job = dict(job_id=r.uid(), incident_id=case["incident_id"], environment_id=case["environment_id"],
+               alert_ids=case["alert_ids"], evidence_version=case["evidence_version"], evidence_ids=[],
+               window_start=stamp(end-timedelta(minutes=5)), window_end=stamp(end),
+               deadline_at=stamp(end+timedelta(seconds=45)), max_calls=1,
+               model_id=os.getenv("GEMINI_MODEL") or "gemini-unconfigured")
+    db.execute(r.jobs.insert().values(id=job["job_id"], incident=case["incident_id"],
+               version=case["evidence_version"], state="running", data={"job": job}))
+    case.update(job_id=job["job_id"], status="investigating")
+    r.save(db, case, "job.started", {"job_id": job["job_id"]})
+    return job
+
+
+def claim_refused(db, order):
+    """The job for one refused order, or None when a person or an earlier try got there first."""
+    rows, view = current(db, order)
+    if view["state"] != "rejected":
+        return None
+    case = r.get_case(db, case_id(order))
+    age = datetime.now(UTC) - datetime.fromisoformat(rows[-1]["observed_at"])
+    # A failed try raises the evidence version, so an order is only ever tried once by itself.
+    if case["job_id"] or case["evidence_version"] != 1 or not SETTLE <= age <= TOO_LATE:
+        return None
+    return begin(db, case), case
+
+
+def start_refused(store):
+    """Investigate newly refused orders without a click, one at a time. Nothing is reviewed or sent."""
+    with store.engine.connect() as db:
+        refused = [row["transaction_id"] for row in map(json.loads, db.scalars(select(PurchaseEvent.data)))
+                   if row["event_type"] == "SHIPPING_REJECTED"
+                   and datetime.now(UTC) - datetime.fromisoformat(row["observed_at"]) <= TOO_LATE]
+    for order in refused:
+        with writer(store) as db:
+            claimed = claim_refused(db, order)
+        if claimed:
+            job, case = claimed
+            worker(store, job, case["service"], case["trace_ids"])
+
+
 @router.post("/incidents/{incident_id}/investigate", status_code=202)
 def start(incident_id: str, body: Version, request: Request, tasks: BackgroundTasks, store=Depends(get_store)):
     def claim():
@@ -154,16 +200,7 @@ def start(incident_id: str, body: Version, request: Request, tasks: BackgroundTa
         if case["job_id"]:
             state = db.scalar(select(r.jobs.c.state).where(r.jobs.c.id == case["job_id"]))
             return dict(job_id=case["job_id"], state=state)
-        end = datetime.now(UTC)
-        job = dict(job_id=r.uid(), incident_id=incident_id, environment_id=case["environment_id"],
-                   alert_ids=case["alert_ids"], evidence_version=body.evidence_version, evidence_ids=[],
-                   window_start=stamp(end-timedelta(minutes=5)), window_end=stamp(end),
-                   deadline_at=stamp(end+timedelta(seconds=45)), max_calls=1,
-                   model_id=os.getenv("GEMINI_MODEL") or "gemini-unconfigured")
-        db.execute(r.jobs.insert().values(id=job["job_id"], incident=incident_id,
-                   version=body.evidence_version, state="running", data={"job": job}))
-        case.update(job_id=job["job_id"], status="investigating")
-        r.save(db, case, "job.started", {"job_id": job["job_id"]})
+        job = begin(db, case)
         tasks.add_task(worker, store, job, case["service"], case["trace_ids"])
         return dict(job_id=job["job_id"], state="running")
 

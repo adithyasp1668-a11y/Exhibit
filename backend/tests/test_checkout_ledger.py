@@ -207,3 +207,45 @@ def test_reviewed_shipping_action(client, monkeypatch, tmp_path):
     assert post(action+"/verify", {}).json()["state"] == "verified"
     assert client.get("/api/v1/transactions/"+order, headers=READ).json()["exposure_minor"] == 0
     assert client.get("/api/v1/"+action+"/audit", headers=READ).json()["items"][-1]["state"] == "verified"
+
+
+def test_refused_order_is_investigated_once_without_a_click(client, monkeypatch):
+    from datetime import timedelta
+    from app import investigations
+
+    for name in ("GOOGLE_API_KEY", "LAB_ADAPTER_URL", "JAEGER_URL", "LOKI_URL", "PROMETHEUS_URL"):
+        monkeypatch.delenv(name, raising=False)
+    store = client.app.state.store
+
+    def refuse(seconds):
+        rows = [dict(e, observed_at=(datetime.fromisoformat(e["observed_at"])-timedelta(seconds=seconds)).isoformat())
+                for e in events()]
+        for event in rows:
+            assert send(client, event).status_code == 202
+        return investigations.case_id(rows[0]["transaction_id"])
+
+    def case(key):
+        return client.get("/api/v1/incidents/"+key, headers=READ).json()
+
+    due, early, late = refuse(30), refuse(0), refuse(600)
+    investigations.start_refused(store)
+    assert case(due)["status"] == "awaiting_review" and case(due)["review"] is None
+    assert case(early)["status"] == case(late)["status"] == "open"
+    first = case(due)
+    investigations.start_refused(store)
+    assert case(due) == first
+    assert client.get("/api/v1/actions", headers=READ).json()["items"] == []
+
+    # A run that breaks is left for a person, so it can't use up the AI limit.
+    tries = []
+
+    async def broken(*args):
+        tries.append(1)
+        raise RuntimeError("lab gone")
+
+    monkeypatch.setattr(investigations, "investigate", broken)
+    failed = refuse(30)
+    investigations.start_refused(store)
+    investigations.start_refused(store)
+    assert len(tries) == 1
+    assert case(failed)["status"] == "open" and case(failed)["evidence_version"] == 2

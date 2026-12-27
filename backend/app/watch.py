@@ -133,4 +133,4 @@ def run(step: Callable[[], None], stopped: threading.Event) -> None:
         try:
             step()
         except Exception:
-            log.exception("The recovery checks were skipped once")
+            log.exception("The background checks were skipped once")

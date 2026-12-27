@@ -9,6 +9,12 @@ import {
   retryRequest,
   secondsLeft,
 } from "@/lib/order-recovery";
+import {
+  causeText,
+  evidenceText,
+  orderReport,
+  words,
+} from "@/lib/order-report";
 import { traceGraph } from "@/lib/trace-graph";
 import type {
   ActionRecord,
@@ -21,7 +27,6 @@ import { Problem } from "./bits";
 import { CaseMap } from "./case-map";
 import { useAction, useLoad, useSignIn } from "./provider";
 
-const words = (value: string) => value.replaceAll("_", " ");
 const clock = (value: string) => new Date(value).toLocaleTimeString();
 const FAULTS: Record<string, string> = {
   operation_rejected: "The request was rejected",
@@ -160,15 +165,18 @@ export function OrderRecovery({
   const open =
     data?.action?.state === "pending" || data?.action?.state === "approved";
   const expires = open ? data?.action?.expires_at : undefined;
+  // The backend tries a new refusal once by itself, while its evidence is fresh.
+  const untried =
+    data?.item.status === "open" && data.item.evidence_version === 1;
   useEffect(() => {
-    if (!expires) return;
+    if (!expires && !untried) return;
     const timer = setInterval(() => {
       setNow(Date.now());
       // Ask until the backend agrees that the plan has run out.
-      if (Date.now() >= Date.parse(expires)) refresh();
+      if (expires && Date.now() >= Date.parse(expires)) refresh();
     }, 1000);
     return () => clearInterval(timer);
-  }, [expires, refresh]);
+  }, [expires, untried, refresh]);
 
   if (!data)
     return failed ? (
@@ -234,8 +242,9 @@ export function OrderRecovery({
       {stage === "investigate" && (
         <>
           <p>
-            Payment was recorded, then shipping was refused before anything was
-            sent. Find out why first.
+            {untried && now - Date.parse(item.opened_at) < 90_000
+              ? "The investigation starts by itself in about 30 seconds, once the evidence has arrived."
+              : "The investigation didn’t run by itself. Start it to find out why shipping was refused."}
           </p>
           <button
             className="control strong"
@@ -265,7 +274,17 @@ export function OrderRecovery({
       )}
       {stage === "watching" && <p role="status">Investigating…</p>}
 
-      <Finding item={item} evidence={evidence.data ?? []} />
+      {orderReport(item, order, evidence.data ?? [], stage).map((part) => (
+        <div key={part.title}>
+          <h3>{part.title}</h3>
+          <ul className="plain-list">
+            {part.lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <Checks item={item} evidence={evidence.data ?? []} />
       <Problem>{evidence.error}</Problem>
       {edges.length > 0 && <CaseMap edges={edges} />}
 
@@ -442,7 +461,7 @@ export function OrderRecovery({
   );
 }
 
-function Finding({
+function Checks({
   item,
   evidence,
 }: {
@@ -452,59 +471,37 @@ function Finding({
   const finding = item.finding;
   if (!finding) return null;
   return (
-    <div className="stack">
-      <h3>What the investigation found</h3>
-      {finding.model_status !== "ok" && (
-        <p>
-          The AI model gave no answer ({words(finding.model_status)}). Decide
-          from the evidence below.
-        </p>
-      )}
-      <p>{finding.summary}</p>
-      {finding.hypotheses.map((cause) => (
-        <p key={cause.hypothesis_id}>
-          {cause.hypothesis_id === finding.lead_id && (
-            <strong>Most likely: </strong>
-          )}
-          {cause.service}, {words(cause.fault_type)}.{" "}
-          {cause.supporting_ids.length} for, {cause.contradicting_ids.length}{" "}
-          against
-        </p>
-      ))}
-      {evidence.length > 0 && (
-        <details className="more">
-          <summary>Evidence ({evidence.length})</summary>
-          <ul className="plain-list">
-            {evidence.map((row) => (
-              <li key={row.evidence_id}>
-                {finding.critical_ids.includes(row.evidence_id) && "Key · "}
-                {evidenceText(row)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {finding.sensitivity
-        .filter((test) => test.omitted_source)
-        .map((test, index) => (
-          <p key={index} className="quiet-note">
-            Without {test.omitted_source}: {SENSITIVITY[test.outcome]}
-          </p>
+    <details className="more">
+      <summary>How the cause was checked</summary>
+      <ul className="plain-list">
+        {finding.hypotheses.map((cause) => (
+          <li key={cause.hypothesis_id}>
+            {cause.hypothesis_id === finding.lead_id && (
+              <strong>Most likely: </strong>
+            )}
+            {causeText(cause.service, cause.fault_type)}.{" "}
+            {cause.supporting_ids.length} for, {cause.contradicting_ids.length}{" "}
+            against
+          </li>
         ))}
-      {finding.missing_checks.length > 0 && (
-        <p className="quiet-note">
-          Not checked:{" "}
-          {finding.missing_checks
-            .map((check) => words(check).replace(/:unavailable$/, ""))
-            .join(", ")}
-        </p>
-      )}
-    </div>
+        {evidence.map((row) => (
+          <li key={row.evidence_id}>
+            {finding.critical_ids.includes(row.evidence_id) && "Key · "}
+            {row.source}: {evidenceText(row)}
+          </li>
+        ))}
+        {finding.sensitivity
+          .filter((test) => test.omitted_source)
+          .map((test, index) => (
+            <li key={index}>
+              Without {test.omitted_source}: {SENSITIVITY[test.outcome]}
+            </li>
+          ))}
+      </ul>
+      {!finding.lead_id && <p className="quiet-note">{finding.summary}</p>}
+    </details>
   );
 }
-
-const evidenceText = (row: EvidenceRecord) =>
-  `${row.source}, ${row.service}: ${words(row.query)} = ${row.status === "ok" ? row.value : row.status}`;
 
 /** Confirm, correct or reject. This never sends anything by itself. */
 function Decide({
