@@ -44,6 +44,14 @@ const money = (minor: number | null, currency: string) =>
         minor / 100,
       );
 
+/** "productcatalogservice" reads as "Product Catalog Service". Used in the report only. */
+export function serviceName(service: string) {
+  const name = service
+    .replace("productcatalog", "product-catalog")
+    .replace(/service$/, "-service");
+  return name.split("-").filter(Boolean).map(upper).join(" ");
+}
+
 /** One cause in plain words, such as "shippingservice refused the request". */
 export function causeText(service: string, fault: string) {
   switch (fault) {
@@ -95,15 +103,25 @@ export function evidenceText({
   }
 }
 
+/** The order record keeps the refusal but no reason for it. */
+const unrecorded = (fault: string) =>
+  fault === "operation_rejected"
+    ? [
+        "The order record shows the refusal but not the reason behind it, so the underlying reason is unknown.",
+      ]
+    : [];
+
 function why({ finding, review }: Incident): string[] {
   if (!finding) return ["Not known yet. The investigation hasn’t finished."];
   const lead = finding.hypotheses.find(
     (cause) => cause.hypothesis_id === finding.lead_id,
   );
-  const suggested = lead && causeText(lead.service, lead.fault_type);
+  const suggested =
+    lead && causeText(serviceName(lead.service), lead.fault_type);
   if (review?.decision === "correct" && review.correction)
     return [
-      `${causeText(review.correction.service, review.correction.fault_type)}.`,
+      `${causeText(serviceName(review.correction.service), review.correction.fault_type)}.`,
+      ...unrecorded(review.correction.fault_type),
       `${review.actor_id} set this cause: ${review.reason}`,
     ];
   if (review?.decision === "reject")
@@ -112,7 +130,7 @@ function why({ finding, review }: Incident): string[] {
       `${review.actor_id} rejected the result: ${review.reason}`,
     ];
   if (suggested) {
-    const lines = [`${suggested}.`];
+    const lines = [`${suggested}.`, ...unrecorded(lead.fault_type)];
     const needed = finding.sensitivity
       .filter((test) => test.omitted_source && test.outcome !== "stable")
       .map((test) => SOURCE[test.omitted_source!]);
@@ -169,11 +187,11 @@ function next(order: Transaction, stage: Stage): ReportSection {
           lines: ["A person has to check this order before anything is sent."],
         };
       return {
-        title: "Why a retry is safe",
+        title: "What a retry would do",
         lines: [
-          "Nothing was shipped, so there is no second parcel.",
-          "The payment is already recorded. A retry only ships and can’t charge.",
-          "A person has to approve it, and it can be sent only once.",
+          "It would ship this order once. Nothing has been shipped yet, so there is no second parcel.",
+          "It can’t charge the customer. The payment is already recorded.",
+          "Knowing the cause doesn’t make it safe to send. Shipping must be healthy with no active alerts, and a person must approve it. Otherwise it is refused.",
         ],
       };
   }
@@ -193,14 +211,20 @@ export function orderReport(
   const refused = order.events.find(
     (event) => event.event_type === "SHIPPING_REJECTED",
   );
-  const seen = [...new Set(evidence.map(evidenceText))];
+  const seen = [
+    ...new Set(
+      evidence.map((row) =>
+        evidenceText({ ...row, service: serviceName(row.service) }),
+      ),
+    ),
+  ];
   // Checks that ran are in the evidence, with their own result.
   const skipped = (item.finding?.missing_checks ?? [])
     .filter((check) => !check.includes(":"))
     .map((check) => {
       const [service, query] = check.split("/");
       return query
-        ? `${LOOKED_FOR[query] ?? words(query)} for ${service}`
+        ? `${LOOKED_FOR[query] ?? words(query)} for ${serviceName(service)}`
         : words(check);
     });
   if (skipped.length) seen.push(`Not checked: ${skipped.join(", ")}.`);
@@ -214,7 +238,7 @@ export function orderReport(
           : "No payment is recorded for this order.",
         ...(refused
           ? [
-              `${refused.service} then refused the shipment before anything was sent, at ${new Date(refused.observed_at).toLocaleTimeString()}.`,
+              `${serviceName(refused.service)} then refused the shipment before anything was sent, at ${new Date(refused.observed_at).toLocaleTimeString()}.`,
             ]
           : []),
         ...(stage === "done" ? ["It was shipped later, after approval."] : []),

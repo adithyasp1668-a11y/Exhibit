@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evidenceText, orderReport } from "../src/lib/order-report.ts";
+import {
+  evidenceText,
+  orderReport,
+  serviceName,
+} from "../src/lib/order-report.ts";
 
 const lead = {
   hypothesis_id: "H1",
@@ -50,7 +54,7 @@ const text = (item, stage, purchase = order, evidence = []) =>
 test("a suggested cause is never shown as confirmed", () => {
   const report = text({}, "review");
   assert.match(report, /A customer paid \$28\.98\./);
-  assert.match(report, /shippingservice refused the request\./);
+  assert.match(report, /Shipping Service refused the request\./);
   assert.match(report, /rests on the order record/);
   assert.match(report, /Nobody has confirmed it yet/);
   assert.match(report, /paid but not confirmed as shipped/);
@@ -65,14 +69,14 @@ test("a person's decision replaces the suggestion", () => {
     { review: { ...base, decision: "correct", correction } },
     "preview",
   );
-  assert.match(corrected, /cartservice was too slow/);
+  assert.match(corrected, /Cart Service was too slow/);
   assert.doesNotMatch(corrected, /refused the request/);
   const rejected = text(
     { review: { ...base, decision: "reject" } },
     "rejected",
   );
   assert.match(rejected, /No accepted cause/);
-  assert.doesNotMatch(rejected, /refused the request|retry is safe/);
+  assert.doesNotMatch(rejected, /refused the request|What a retry would do/);
 });
 
 test("no diagnosis says why instead of guessing", () => {
@@ -91,12 +95,12 @@ test("no diagnosis says why instead of guessing", () => {
 });
 
 test("a retry is called safe only while it can be offered", () => {
-  assert.match(text({}, "preview"), /Why a retry is safe/);
+  assert.match(text({}, "preview"), /What a retry would do/);
   for (const stage of ["blocked", "rejected", "check", "done"])
-    assert.doesNotMatch(text({}, stage), /Why a retry is safe/);
+    assert.doesNotMatch(text({}, stage), /What a retry would do/);
   assert.doesNotMatch(
     text({}, "review", { ...order, eligible: false }),
-    /Why a retry is safe/,
+    /What a retry would do/,
   );
   const done = text({}, "done", { ...order, tracking_ref: "T-1" });
   assert.match(done, /tracking number T-1/);
@@ -118,7 +122,7 @@ test("found nothing, could not check and never checked read differently", () => 
   );
   assert.match(
     text({}, "review"),
-    /Not checked: restarts for shippingservice\./,
+    /Not checked: restarts for Shipping Service\./,
   );
   // Two failed spans in one service say the same thing once.
   const span = row("rpc_error", "ok", 1, "jaeger");
@@ -126,4 +130,29 @@ test("found nothing, could not check and never checked read differently", () => 
     text({}, "review", order, [span, span]).split("failed call").length,
     2,
   );
+});
+
+test("the report names services plainly and admits an unknown reason", () => {
+  assert.equal(serviceName("shippingservice"), "Shipping Service");
+  assert.equal(serviceName("productcatalogservice"), "Product Catalog Service");
+  assert.equal(serviceName("redis-cart"), "Redis Cart");
+  const report = text({}, "review", order, [row("errors", "ok", 2)]);
+  assert.match(report, /Checkout Service had 2 failed requests/);
+  assert.doesNotMatch(report, /shippingservice|checkoutservice/);
+  assert.match(report, /underlying reason is unknown/);
+  const correction = { service: "cartservice", fault_type: "latency" };
+  const review = {
+    decision: "correct",
+    actor_id: "a",
+    reason: "b",
+    correction,
+  };
+  assert.doesNotMatch(text({ review }, "preview"), /reason is unknown/);
+});
+
+test("a retry depends on healthy shipping, no alerts and approval", () => {
+  const report = text({}, "review");
+  assert.match(report, /Shipping must be healthy with no active alerts/);
+  assert.match(report, /a person must approve it/);
+  assert.doesNotMatch(report, /retry is safe/);
 });
