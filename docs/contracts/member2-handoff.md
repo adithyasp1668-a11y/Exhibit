@@ -24,6 +24,22 @@ Use a new UUID Idempotency-Key for each alert, investigation, review, challenge 
 4. POST a challenge with one omitted source or evidence ID. The returned case carries the comparison. POST a review with confirm, correct or reject and a reason. Corrections require an observed evidence ID from that job.
 5. A retry requires a confirmed or corrected case, its review ID and the exact rejected order revision. Request a dry run, then approve or block the returned plan version. Execution uses a separate key. Poll GET /api/v1/actions/{action_id} and /audit. Reconciliation checks the saved operation, order, tracking, journal and receipt. A lost reply never causes automatic redispatch.
 
+## Recovery figures
+
+GET /api/v1/recovery returns statistics and exposure over everything, and one row per incident, newest first. It takes limit and cursor. GET /api/v1/recovery/{incident_id} returns that row with a timeline, oldest entry first. Both cover the versioned incidents and the older ones under /api/incidents. Unknown values are null, never zero.
+
+Member 1: the website only passes on the API sections listed in frontend/next.config.ts. Add recovery to the /api/v1 list there, otherwise these routes answer 404 through the website.
+
+| Field | Meaning |
+| --- | --- |
+| service_restored_at | When the service was first shown to be healthy after the failure. service_restored_source says how: shipping_check (the lab adapter), alerts_ended (Alertmanager), recovery_check, recovery_watch or reviewer. |
+| business_recovered_at | When customers got what they paid for. With orders this is the last confirmation, and only after every affected order was verified. Without orders it is when requests to the storefront stopped failing. |
+| business_state | open, manual_review, recovered, not_affected, or unknown when nothing links the incident to customers. |
+| exposure | By currency, in minor units. Paid orders without a verified shipment. It is not a realized loss. |
+| waiting_for_business | Incidents whose service is healthy while customers still wait. |
+
+The backend asks the lab adapter for shipping health every 15 seconds while a refused order waits. It notes the first healthy answer that is at least a minute newer than the refusal. This never sends a shipment and does not change the order.
+
 ## Verification boundary
 
 The backend tests use isolated SQLite databases. The signed shipping test replaces the lab transport with a fixture and checks the payment count, tracking, replay, blocking and exposure. The HTTP loopback check exercised cookie login, CSRF, stream replay from id 1 to 2 and logout. The combined suite runs with the following command.

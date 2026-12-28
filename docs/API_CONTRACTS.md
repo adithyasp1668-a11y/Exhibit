@@ -24,6 +24,7 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | GET /api/transactions/incomplete | Steps that need attention, newest first. Accepts incident_id. See Incomplete transactions below. |
 | POST /api/transactions/{transaction_id}/settle | Reviewer required. Send result and note to record what you found out about a command. Returns the case. See Settling a step by hand below. |
 | GET /api/eval/latest | Latest saved summary. Treat scenarios_count of zero as no results. |
+| GET /api/v1/recovery, /api/v1/recovery/{incident_id} | Recovery statistics, financial exposure, and per incident when the service and the business recovered. The second adds the timeline. See [Recovery figures](contracts/member2-handoff.md#recovery-figures). |
 
 Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 422 validation and 503 unavailable dependencies. Show the returned detail without exposing credentials.
 

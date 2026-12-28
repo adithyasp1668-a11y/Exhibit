@@ -1,5 +1,5 @@
 """Case-bound shipping approvals. Only the private adapter performs a retry."""
-from datetime import datetime, UTC
+from datetime import datetime, timedelta, UTC
 import json
 from typing import Literal
 from uuid import UUID
@@ -11,10 +11,12 @@ from sqlalchemy import select, update
 from . import records as r, shipping
 from .api.deps import get_store
 from .case_api import Input, page, replay
-from .db import ShippingPlan as Plan
+from .db import PurchaseEvent, ShippingPlan as Plan
 from .purchases import canonical, case_id, check, writer
 
 router = APIRouter(prefix="/api/v1/actions")
+# The lab calls shipping healthy after one success in the last minute, which must not be one from before the refusal.
+SETTLES = timedelta(seconds=60)
 
 
 class Target(Input):
@@ -244,8 +246,8 @@ def reconcile(store, aid, actor):
         state, doc = read(db, aid)
         case = r.get_case(db, target.incident_id)
         if "verification" not in doc or (healthy and doc["verification"]["service_state"] != "healthy"):
-            if healthy:
-                case["verification"]["service_state"] = "healthy"
+            # An earlier healthy reading is not enough to call the case resolved.
+            case["verification"]["service_state"] = "healthy" if healthy else "unknown"
             case["verification"]["transaction_state"] = "recovered"
             case["status"] = "resolved" if case["verification"]["service_state"] == "healthy" else "partially_recovered"
             doc["verification"] = case["verification"]
@@ -253,6 +255,31 @@ def reconcile(store, aid, actor):
             r.emit(db, case, "verification.updated", case["verification"])
             db.execute(update(Plan).where(Plan.id == aid).values(data=canonical(doc)))
         return view(doc, state)
+
+
+def confirm_restored(store):
+    """Note when the shipping service is first healthy after it refused a paid order. The order stays open."""
+    waiting = {}
+    with store.engine.connect() as db:
+        for event in map(json.loads, db.scalars(select(PurchaseEvent.data))):
+            if event["event_type"] == "SHIPPING_REJECTED":
+                key = case_id(event["transaction_id"])
+                case = db.scalar(select(r.cases.c.data).where(r.cases.c.id == key))
+                if case and case["verification"] == dict(service_state="unknown", transaction_state="pending"):
+                    waiting[key] = datetime.fromisoformat(event["observed_at"])
+    if not waiting:
+        return
+    try:
+        checked_at = datetime.fromisoformat(shipping.health()["checked_at"])
+    except (HTTPException, KeyError, TypeError, ValueError):
+        return
+    with writer(store) as db:
+        for key, refused_at in waiting.items():
+            case = r.get_case(db, key)
+            if checked_at - refused_at >= SETTLES and case["verification"]["service_state"] == "unknown":
+                case["verification"]["service_state"] = "healthy"
+                r.save(db, case, "verification.updated", case["verification"])
+
 
 def reconcile_pending(store):
     """Poll saved operations after a restart or a lost response. Never dispatch here."""
