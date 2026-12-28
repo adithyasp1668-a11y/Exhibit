@@ -69,9 +69,9 @@ def report(folder, rows, result, state):
     def e(x):
         return escape(str(x))
 
-    html = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EXIBIT case review</title>
+    html = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EXHIBIT case review</title>
  <style>body{font:16px/1.5 system-ui;color:#162944;background:#f1f5f9;max-width:980px;margin:auto;padding:4%}section{padding:20px;margin:16px 0;background:white;border-radius:12px;overflow:auto}h1{font-size:32px}h2{font-size:20px}a,b{color:#00655f}pre{white-space:pre-wrap;overflow-wrap:anywhere}article{border-top:1px solid #ddd;padding:12px}article:target{background:#fff1be}small{overflow-wrap:anywhere}</style>
- <b>EXIBIT &nbsp; / &nbsp; MEMBER 3</b><h1>Investigation review</h1>"""
+ <b>EXHIBIT &nbsp; / &nbsp; MEMBER 3</b><h1>Investigation review</h1>"""
     html += (
         "<section><b>"
         + ("Local sandbox" if state is not None else "Frozen evidence replay")

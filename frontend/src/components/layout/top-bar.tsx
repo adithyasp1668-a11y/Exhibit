@@ -49,8 +49,8 @@ export function TopBar({
         </button>
         <button
           className="icon-button"
-          title="Ask Exibit"
-          aria-label="Ask Exibit"
+          title="Ask Exhibit"
+          aria-label="Ask Exhibit"
           onClick={() => open("assistant")}
         >
           <Sparkles />

@@ -89,7 +89,7 @@ export function CaseSummary({
       )}
       {item.status === "investigating" && (
         <p className="quiet-note" role="status">
-          Exibit is gathering evidence. Each step appears as it happens.
+          Exhibit is gathering evidence. Each step appears as it happens.
         </p>
       )}
       {lead && (

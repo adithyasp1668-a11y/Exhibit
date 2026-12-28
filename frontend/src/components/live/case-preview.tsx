@@ -121,7 +121,7 @@ export function CasePreview({
           ) : (
             <p>
               {item.status === "investigating"
-                ? "Exibit is still gathering evidence."
+                ? "Exhibit is still gathering evidence."
                 : item.status === "new"
                   ? "Nobody has looked into this yet."
                   : "No cause was found."}

@@ -7,7 +7,7 @@ Use Python 3.12. From member3 after setup, run
     & $py -m pytest -q intelligence/tests/test_phase13.py
     & $py -m evaluation.phase13 "$batch"
 
-The audit validates the original seven EXIBIT findings, rechecks evidence references, writes four schemas and a private audit.json in a new phase13-* directory. The final expired or zero-budget job checks progress and unavailable handling. It makes no new predictions. Keep the original files and all runs private.
+The audit validates the original seven EXHIBIT findings, rechecks evidence references, writes four schemas and a private audit.json in a new phase13-* directory. The final expired or zero-budget job checks progress and unavailable handling. It makes no new predictions. Keep the original files and all runs private.
 
 ## Integration interface
 

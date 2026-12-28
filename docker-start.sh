@@ -12,7 +12,7 @@ export JAEGER_URL="${JAEGER_URL:-$EXHIBIT_SIMULATOR_URL}"
 export KUBECONFIG="${KUBECONFIG:-/app/simulator/kubeconfig.yaml}"
 export PYTHONPATH="/app/backend:/app"
 
-echo "Starting Exibit simulator on 127.0.0.1:9900 ..."
+echo "Starting Exhibit simulator on 127.0.0.1:9900 ..."
 python -m uvicorn simulator.app:app --host 127.0.0.1 --port 9900 --no-access-log &
 SIM_PID=$!
 
@@ -31,7 +31,7 @@ for _ in $(seq 1 30); do
   sleep 0.5
 done
 
-echo "Starting Exibit API on 0.0.0.0:${PORT} ..."
+echo "Starting Exhibit API on 0.0.0.0:${PORT} ..."
 python -m uvicorn app.main:app --app-dir /app/backend --host 0.0.0.0 --port "$PORT" --workers 1 &
 API_PID=$!
 

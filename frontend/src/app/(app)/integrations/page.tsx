@@ -152,7 +152,7 @@ export default function IntegrationsPage() {
         </button>
       </Heading>
       {link === "offline" && (
-        <Problem>Can’t connect to Exibit. We’ll retry automatically.</Problem>
+        <Problem>Can’t connect to Exhibit. We’ll retry automatically.</Problem>
       )}
       <LinkBadge />
       <div className="source-grid">

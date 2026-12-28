@@ -21,13 +21,13 @@ export function SidebarNav({
         <Link
           href="/overview"
           onClick={onNavigate}
-          aria-label="Exibit overview"
+          aria-label="Exhibit overview"
         >
           <Image
             src={collapsed ? "/brand/eye.png" : "/brand/lockup-dark.png"}
-            alt="Exibit"
+            alt="Exhibit"
             width={collapsed ? 36 : 116}
-            height={36}
+            height={collapsed ? 36 : 22}
             priority
           />
         </Link>

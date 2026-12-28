@@ -1,4 +1,4 @@
-# Exibit operator workspace
+# Exhibit operator workspace
 
 Member 1 owns the Next.js frontend. The nine operator sections, public landing page and Curious Eye intro run without a backend. The frontend consumes no live data until Member 2 confirms and publishes the versioned contract. A dash or an unavailable state means there is no authoritative reading. See the [pre-integration handoff](HANDOFF.md) for endpoints, screenshots, coverage and outstanding decisions.
 

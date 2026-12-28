@@ -1,5 +1,5 @@
 /**
- * Formatting helpers adhering to Exibit Integration Spec v1.0 (§09).
+ * Formatting helpers adhering to Exhibit Integration Spec v1.0 (§09).
  * - Display UTC timestamps explicitly.
  * - Never sum minor units across different currencies.
  * - Durations are always in milliseconds.

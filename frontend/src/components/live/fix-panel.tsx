@@ -188,7 +188,7 @@ export function FixPanel({ item }: { item: Case }) {
       {fix.command && <pre className="command">{fix.command}</pre>}
       {fix.rejected_reason && (
         <Problem>
-          Exibit refused the suggested command: {fix.rejected_reason}. Fix this
+          Exhibit refused the suggested command: {fix.rejected_reason}. Fix this
           one by hand.
         </Problem>
       )}

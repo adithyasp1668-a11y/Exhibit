@@ -217,7 +217,7 @@ def results(root):
         writer.writeheader()
         writer.writerows(records)
     html = (
-        """<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXIBIT · Paired evaluation</title><style>body{margin:4% auto;width:94%;max-width:1100px;font:16px/1.5 system-ui;background:#f2f5fa;color:#152e46}header,section{padding:22px;margin-bottom:18px;border-radius:14px;background:white;overflow:auto}header{background:#10283b;color:white}header b{color:#82dfc7;letter-spacing:2px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px;border-bottom:1px solid #d5dfe6}strong{color:#086855}.miss{color:#ac4016}small{color:#526477}</style><header><b>EXIBIT / LOCAL DEVELOPMENT</b><h1>Paired investigation results</h1>Five fault cases and two abstention controls · """
+        """<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXHIBIT · Paired evaluation</title><style>body{margin:4% auto;width:94%;max-width:1100px;font:16px/1.5 system-ui;background:#f2f5fa;color:#152e46}header,section{padding:22px;margin-bottom:18px;border-radius:14px;background:white;overflow:auto}header{background:#10283b;color:white}header b{color:#82dfc7;letter-spacing:2px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px;border-bottom:1px solid #d5dfe6}strong{color:#086855}.miss{color:#ac4016}small{color:#526477}</style><header><b>EXHIBIT / LOCAL DEVELOPMENT</b><h1>Paired investigation results</h1>Five fault cases and two abstention controls · """
         + escape(plan["model"])
         + "</header><section><table><tr><th>Method</th><th>Top 1</th><th>Top 3</th><th>Cited hits</th><th>Checks</th><th>Errors</th><th>Median ms</th></tr>"
     )
@@ -240,7 +240,7 @@ def results(root):
             )
             + f"<td>{t['checks']}/7</td><td>{t['errors']}</td><td>{t['median_ms']}</td></tr>"
         )
-    html += "</table></section><section><table><tr><th>Case</th><th>Single-prompt Gemini</th><th>EXIBIT</th></tr>"
+    html += "</table></section><section><table><tr><th>Case</th><th>Single-prompt Gemini</th><th>EXHIBIT</th></tr>"
     for a, b in zip(records[::2], records[1::2]):
         html += "<tr><td>" + escape(a["case"]) + "</td>"
         for r in (a, b):

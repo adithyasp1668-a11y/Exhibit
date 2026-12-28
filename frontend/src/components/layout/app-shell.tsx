@@ -135,7 +135,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             {link === "signed-out" && path !== "/settings" ? (
               <>
                 <Heading
-                  title="Sign in to Exibit"
+                  title="Sign in to Exhibit"
                   description="Incidents, evidence and orders are only shown to your team."
                 />
                 <Panel title="Your account">
@@ -168,7 +168,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                     navigation: "Menu",
                     notifications: "Waiting for you",
                     profile: "Account",
-                    assistant: "Ask Exibit",
+                    assistant: "Ask Exhibit",
                     alert: "Report a problem",
                   }[overlay]
                 }

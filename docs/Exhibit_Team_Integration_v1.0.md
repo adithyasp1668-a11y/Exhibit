@@ -1,4 +1,4 @@
-# 01  Exibit team handoff
+# 01  Exhibit team handoff
 
 Team Telepath · CODE RED ’26 · Track 1, PS 02 · Integration specification v1.0
 
@@ -6,7 +6,7 @@ Team Telepath · CODE RED ’26 · Track 1, PS 02 · Integration specification v
 
 ## What we are building
 
-An on-call engineer needs to find the origin of a failed checkout, inspect the supporting evidence and decide what to do. Exibit links the diagnosis to paid orders that still need attention after service health returns.
+An on-call engineer needs to find the origin of a failed checkout, inspect the supporting evidence and decide what to do. Exhibit links the diagnosis to paid orders that still need attention after service health returns.
 
 The primary measure is correct identification of the faulty service and fault type on the same incidents as a single-prompt Gemini baseline. A second measure checks whether an eligible shipment can be recovered with the original payment receipt and zero additional charge attempts.
 
@@ -60,7 +60,7 @@ Attach the complete Markdown specification to a fresh session. Paste the common 
 
 ## Common instruction to paste
 
-> Read Exibit v1.0 and the repository instructions first. Work only in my assigned scope. Start with a read-only inventory of my branch, shared contracts, dependencies and conflicting files. Tell me which inputs I consume, which outputs I own and how we will verify the handoff. Wait for my implementation request before writing code. Preserve unrelated work. Never invent API responses, model results, telemetry or passing tests. Use labeled fixtures only in tests. Never commit secrets or run a fault, cluster change or recovery without explicit authorization. Report contract conflicts to me with the affected producer and consumer. Do not silently create another interface or edit another member’s module.
+> Read Exhibit v1.0 and the repository instructions first. Work only in my assigned scope. Start with a read-only inventory of my branch, shared contracts, dependencies and conflicting files. Tell me which inputs I consume, which outputs I own and how we will verify the handoff. Wait for my implementation request before writing code. Preserve unrelated work. Never invent API responses, model results, telemetry or passing tests. Use labeled fixtures only in tests. Never commit secrets or run a fault, cluster change or recovery without explicit authorization. Report contract conflicts to me with the affected producer and consumer. Do not silently create another interface or edit another member’s module.
 
 ## Add your role instruction
 
@@ -478,9 +478,9 @@ M3 owns the evaluation runner. M4 seals the answer key, M2 records attempts and 
 
 1. Freeze a sanitized evidence bundle once for each incident. Preserve the window, source coverage, record IDs and data fingerprint. Keep injected labels, operator notes and known causes out of the bundle.
 
-2. Give the single-prompt Gemini baseline and Exibit the same model, alert, evidence, context ceiling, output schema and time limit. The baseline receives one prompt with the same spans, metrics and logs. Its limitation is the lack of independent hypothesis checks.
+2. Give the single-prompt Gemini baseline and Exhibit the same model, alert, evidence, context ceiling, output schema and time limit. The baseline receives one prompt with the same spans, metrics and logs. Its limitation is the lack of independent hypothesis checks.
 
-3. For the primary comparison, let Exibit retrieve only records in the frozen bundle. Record actual calls and tokens. Run live adaptive-query experiments separately. Include an equal-call ablation where possible to isolate the value of Fault DNA.
+3. For the primary comparison, let Exhibit retrieve only records in the frozen bundle. Record actual calls and tokens. Run live adaptive-query experiments separately. Include an equal-call ablation where possible to isolate the value of Fault DNA.
 
 4. Record predictions before revealing truth. Include abstentions, provider errors, failed injections and timeouts in the attempt log. Report fault accuracy on valid fault trials and show controls separately. Never omit a miss from the denominator.
 
@@ -551,7 +551,7 @@ Spend the first minute on a healthy checkout and approved blind experiment. Use 
 
 ## Reference material
 
-The original Exibit Product and Engineering Blueprint dated 25 December 2026 supplies the initial design. The team’s transaction recovery extension and the integration conventions in this document are proposed v1 decisions.
+The original Exhibit Product and Engineering Blueprint dated 25 December 2026 supplies the initial design. The team’s transaction recovery extension and the integration conventions in this document are proposed v1 decisions.
 
 [Official challenge brief](https://www.codered26.xyz/tracks/track-1/problems/ps-2) · [Online Boutique checkout source](https://github.com/GoogleCloudPlatform/microservices-demo/blob/bcd27649343f6282bdf18deb3c4ede339ace7e4e/src/checkoutservice/main.go) · [Pinned release](https://github.com/GoogleCloudPlatform/microservices-demo/tree/bcd27649343f6282bdf18deb3c4ede339ace7e4e)
 

@@ -30,7 +30,7 @@ export default function IncidentsPage() {
     <>
       <Heading
         title="Incidents"
-        description="An incident is a reported problem. Open one to see who was affected, what Exibit found and what to do next."
+        description="An incident is a reported problem. Open one to see who was affected, what Exhibit found and what to do next."
       >
         <button
           className="solid-link"

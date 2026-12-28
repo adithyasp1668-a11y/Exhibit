@@ -1,5 +1,5 @@
 /**
- * Canonical Exibit Integration Spec v1.0 types (§§09–15, §21).
+ * Canonical Exhibit Integration Spec v1.0 types (§§09–15, §21).
  * The browser side of docs/contracts/openapi-1.0.json.
  */
 

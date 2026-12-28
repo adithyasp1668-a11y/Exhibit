@@ -165,11 +165,11 @@ export function LayersHome() {
         <style>{".lx .lx-top,.lx .lx-hero-text{opacity:1!important;transform:none!important}"}</style>
       </noscript>
       <canvas ref={canvas} className="lx-canvas" aria-hidden="true" />
-      <Image className="lx-mark" src="/brand/lockup.png" alt="" width={1467} height={322} priority />
+      <Image className="lx-mark" src="/brand/lockup.png" alt="" width={1680} height={320} priority />
 
       <header className="lx-top">
-        <Link href="/" aria-label="Exibit home">
-          <Image src="/brand/lockup.png" alt="Exibit" width={1467} height={322} priority />
+        <Link href="/" aria-label="Exhibit home">
+          <Image src="/brand/lockup.png" alt="Exhibit" width={1680} height={320} priority />
         </Link>
         <nav aria-label="Main">
           <a href="#features">Features</a>

@@ -1,4 +1,4 @@
-# EXIBIT · Phase 7C | HolmesGPT frozen evidence comparison
+# EXHIBIT · Phase 7C | HolmesGPT frozen evidence comparison
 
 From PowerShell at member3 in the repository, keep the original batch and original .env. Never share .env. No teammates or live cluster are required.
 

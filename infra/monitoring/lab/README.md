@@ -1,4 +1,4 @@
-# Exibit lab metrics, logs, traces and alerts
+# Exhibit lab metrics, logs, traces and alerts
 
 Use Ubuntu with Docker Desktop, kind cluster `exibit-lab`, kubectl and Online Boutique v0.10.8 in `boutique`. This local profile operates independently of the older Helm values in the parent folder. Run from the repository root.
 
@@ -148,4 +148,4 @@ Query `GET /loki/api/v1/query_range` with URL-encoded query, start and end in Un
 
 Run `python3 infra/monitoring/lab/verify_logs.py` after checkout traffic. Add `--request-id UUID` with the frontend request ID shown on a successful confirmation page within five minutes. The check reads up to 1,000 recent events per app, checks field formats and requires the requested frontend record when supplied.
 
-The upstream request ID identifies one HTTP request. Native payment references are distinct from Exibit transaction IDs. The collector preserves trace_id and transaction_id only when the application emits those structured fields. Never join requests by timestamp alone. A completed ShipOrder log is emitted on function exit and cannot prove that a shipment exists. Use the transaction journal for recovery decisions.
+The upstream request ID identifies one HTTP request. Native payment references are distinct from Exhibit transaction IDs. The collector preserves trace_id and transaction_id only when the application emits those structured fields. Never join requests by timestamp alone. A completed ShipOrder log is emitted on function exit and cannot prove that a shipment exists. Use the transaction journal for recovery decisions.

@@ -22,7 +22,7 @@
 - `src/lib/live/` — the connection in use: `client.ts` (requests and live steps), `types.ts` (mirrors `backend/app/schemas.py`), `cases.ts` (plain labels and rules, tested in `tests/live-cases.test.mjs`), `reviewer.ts` (token kept in this tab only)
 - `src/components/live/` — the provider (refreshes every 10 s, 2.5 s during an investigation) and the connected panels
 - The next four entries are for the planned `/api/v1` contract. No screen uses them yet.
-- `src/types/contracts.ts` — canonical v1.0 snake_case types (`Exibit_Team_Integration_v1.0.md` §§09–15, §21)
+- `src/types/contracts.ts` — canonical v1.0 snake_case types (`Exhibit_Team_Integration_v1.0.md` §§09–15, §21)
 - `src/lib/api.ts` — typed `/api/v1` client (CSRF header, `Idempotency-Key`, normalized `ApiError`)
 - `src/lib/format.ts` — UTC timestamps, ms durations, per-currency minor units (never summed)
 - `src/hooks/use-incident-stream.ts` — SSE subscriber (`Last-Event-ID` dedup, gap/reset refetch, stale state)
@@ -47,7 +47,7 @@
 
 ## Member 1 scope after dashboard brief reconciliation
 
-The [team integration agreement](../docs/Exibit_Team_Integration_v1.0.md) defines data semantics, ownership and acceptance. The dashboard brief defines presentation and navigation. Member 1 owns the public landing page, preloader, dashboard, browser client, UI tests and npm lockfile. M2 owns sessions, case persistence, event replay and action authorization. M3 supplies findings through M2. M4 supplies telemetry and lab operations through M2.
+The [team integration agreement](../docs/Exhibit_Team_Integration_v1.0.md) defines data semantics, ownership and acceptance. The dashboard brief defines presentation and navigation. Member 1 owns the public landing page, preloader, dashboard, browser client, UI tests and npm lockfile. M2 owns sessions, case persistence, event replay and action authorization. M3 supplies findings through M2. M4 supplies telemetry and lab operations through M2.
 
 ### Destination map
 

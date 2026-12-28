@@ -52,7 +52,7 @@ function Benchmark() {
           <thead>
             <tr>
               <th>Measured</th>
-              <th>Exibit</th>
+              <th>Exhibit</th>
               <th>AI without evidence tools</th>
             </tr>
           </thead>
@@ -75,7 +75,7 @@ function Benchmark() {
             <tr>
               <th>Fault</th>
               <th>Service</th>
-              <th>Exibit</th>
+              <th>Exhibit</th>
               <th>AI without evidence tools</th>
             </tr>
           </thead>
@@ -113,7 +113,7 @@ export function Reports({ evaluation = false }: { evaluation?: boolean }) {
     <>
       <Heading
         title="Reports"
-        description="How often things break, how fast they get fixed, and how often Exibit is right."
+        description="How often things break, how fast they get fixed, and how often Exhibit is right."
       >
         <select
           aria-label="Period"

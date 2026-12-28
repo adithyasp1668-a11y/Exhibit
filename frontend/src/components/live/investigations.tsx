@@ -12,7 +12,7 @@ export function Investigations() {
     <>
       <Heading
         title="Investigations"
-        description="What Exibit looked into, what it found and how long it took."
+        description="What Exhibit looked into, what it found and how long it took."
       />
       <Panel title="All investigations" action={<LinkBadge />}>
         {started.length ? (

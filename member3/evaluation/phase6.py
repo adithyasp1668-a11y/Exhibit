@@ -60,9 +60,9 @@ def build(root):
             excluded=skipped,
         ),
     )
-    html = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXIBIT · Transaction review</title>
+    html = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXHIBIT · Transaction review</title>
  <style>body{margin:4% auto;max-width:950px;width:92%;background:#f1f5f8;font:16px/1.5 system-ui;color:#183047}header,section,details{padding:20px;background:white;margin-bottom:14px;border-radius:15px}header{background:#112c42;color:white}header b{color:#8de6ce;letter-spacing:2px}h1{margin:8px 0}summary{cursor:pointer}code{overflow-wrap:anywhere}strong{color:#096555}details.high,details.critical{border-left:6px solid #c9522b}small{color:#485e74}</style>
- <header><b>EXIBIT &nbsp; / &nbsp; MEMBER 3</b><h1>Transaction review</h1>Historical sandbox evidence only. Never repeat a payment. No changes authorized.</header><section>"""
+ <header><b>EXHIBIT &nbsp; / &nbsp; MEMBER 3</b><h1>Transaction review</h1>Historical sandbox evidence only. Never repeat a payment. No changes authorized.</header><section>"""
     for key in ["incomplete", "manual_review", "no_receipt_observed", "confirmed"]:
         print(key, counts[key])
         html += f"<strong>{counts[key]}</strong> {key.replace('_', ' ')} &nbsp; "

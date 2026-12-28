@@ -131,7 +131,7 @@ const MEASURABLE = [
   "http_request_duration_p95_ms",
   "p95_latency",
 ];
-/** Exibit can only measure recovery for these alerts. For others, such as restarts, a person looks. */
+/** Exhibit can only measure recovery for these alerts. For others, such as restarts, a person looks. */
 export function canCheckRecovery(item: Case): boolean {
   return item.data_source === "simulated" && MEASURABLE.includes(item.metric);
 }

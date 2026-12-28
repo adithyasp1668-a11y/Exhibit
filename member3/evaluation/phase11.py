@@ -132,7 +132,7 @@ def run(out):
         for r in records
     )
     (out / "index.html").write_text(
-        """<!doctype html><meta charset=utf-8><title>EXIBIT | Scenario review</title><style>body{font:16px/1.6 system-ui;max-width:860px;margin:5% auto;color:#163248;background:#f2f6fa}table{width:100%;background:white;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid #dee8ee}th{background:#123149;color:white}</style>EXIBIT / MEMBER 3<h1>Local fault scenarios</h1><p>HTTP measurements and Fault DNA predicates. Withheld cases reuse earlier captures. No Gemini calls. Invalid captures require review.</p><table><tr><th>ID</th><th>Group</th><th>Check</th><th>Screen result</th></tr>"""
+        """<!doctype html><meta charset=utf-8><title>EXHIBIT | Scenario review</title><style>body{font:16px/1.6 system-ui;max-width:860px;margin:5% auto;color:#163248;background:#f2f6fa}table{width:100%;background:white;border-collapse:collapse}td,th{padding:10px;text-align:left;border-bottom:1px solid #dee8ee}th{background:#123149;color:white}</style>EXHIBIT / MEMBER 3<h1>Local fault scenarios</h1><p>HTTP measurements and Fault DNA predicates. Withheld cases reuse earlier captures. No Gemini calls. Invalid captures require review.</p><table><tr><th>ID</th><th>Group</th><th>Check</th><th>Screen result</th></tr>"""
         + rows
         + "</table>",
         encoding="utf8",

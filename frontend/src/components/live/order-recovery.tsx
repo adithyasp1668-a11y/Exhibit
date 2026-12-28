@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIncidentStream } from "@/hooks/use-incident-stream";
-import { exibitApi } from "@/lib/api";
+import { exhibitApi } from "@/lib/api";
 import {
   approver,
   currentAction,
@@ -92,13 +92,13 @@ export function OrderRecovery({
     reload,
   } = useLoad(incident, async () => {
     const [item, order, list] = await Promise.all([
-      exibitApi.getIncident(incident),
-      exibitApi.getTransaction(transaction),
-      exibitApi.listActions({ incident_id: incident }),
+      exhibitApi.getIncident(incident),
+      exhibitApi.getTransaction(transaction),
+      exhibitApi.listActions({ incident_id: incident }),
     ]);
     const action = currentAction(list.items);
     const audit = action
-      ? (await exibitApi.getActionAudit(action.action_id)).items
+      ? (await exhibitApi.getActionAudit(action.action_id)).items
       : [];
     return { item, order, action, audit };
   });
@@ -143,7 +143,7 @@ export function OrderRecovery({
     Promise.all(
       found.map(async (id) => {
         const known =
-          records.current.get(id) ?? (await exibitApi.getEvidence(id));
+          records.current.get(id) ?? (await exhibitApi.getEvidence(id));
         records.current.set(id, known);
         return known;
       }),
@@ -153,7 +153,7 @@ export function OrderRecovery({
   const traced = data?.item.finding ? data.item.trace_ids[0] : undefined;
   // The backend keeps a trace only if the lab returned one, so none is normal.
   const trace = useLoad(traced ? `${data?.item.job_id}:${traced}` : null, () =>
-    exibitApi.getTrace(traced!),
+    exhibitApi.getTrace(traced!),
   );
   const edges = trace.data
     ? traceGraph(trace.data).edges.map((edge) => ({
@@ -251,7 +251,7 @@ export function OrderRecovery({
             disabled={Boolean(busy)}
             onClick={() =>
               act("investigate", () =>
-                exibitApi.startInvestigation(incident, item.evidence_version),
+                exhibitApi.startInvestigation(incident, item.evidence_version),
               )
             }
           >
@@ -347,7 +347,7 @@ export function OrderRecovery({
                   throw new Error(
                     "This order’s receipt or rejection is missing.",
                   );
-                return exibitApi.dryRunAction(wanted);
+                return exhibitApi.dryRunAction(wanted);
               })
             }
           >
@@ -390,7 +390,7 @@ export function OrderRecovery({
                 disabled={Boolean(busy) || reason.trim().length < 5}
                 onClick={() =>
                   act("approve", () =>
-                    exibitApi.approveAction(action.action_id, {
+                    exhibitApi.approveAction(action.action_id, {
                       ...plan,
                       reason: reason.trim(),
                     }),
@@ -405,7 +405,7 @@ export function OrderRecovery({
                 disabled={Boolean(busy) || !mine}
                 onClick={() =>
                   act("run", () =>
-                    exibitApi.executeAction(action.action_id, plan),
+                    exhibitApi.executeAction(action.action_id, plan),
                   )
                 }
               >
@@ -417,7 +417,7 @@ export function OrderRecovery({
               disabled={Boolean(busy) || reason.trim().length < 5}
               onClick={() =>
                 act("block", () =>
-                  exibitApi.blockAction(action.action_id, {
+                  exhibitApi.blockAction(action.action_id, {
                     ...plan,
                     reason: reason.trim(),
                   }),
@@ -441,7 +441,7 @@ export function OrderRecovery({
             className="control"
             disabled={Boolean(busy)}
             onClick={() =>
-              act("check", () => exibitApi.verifyAction(action.action_id))
+              act("check", () => exhibitApi.verifyAction(action.action_id))
             }
           >
             {busy === "check" ? "Checking…" : "Check the result"}
@@ -548,7 +548,7 @@ function Decide({
         if (chosen === "correct" && !picked.length)
           return setError("Pick the evidence that shows the real cause.");
         void run("review", async () => {
-          await exibitApi.submitReview(item.incident_id, {
+          await exhibitApi.submitReview(item.incident_id, {
             evidence_version: item.evidence_version,
             decision: chosen,
             reason: reason.trim(),

@@ -65,7 +65,7 @@ function toQueryString(
   return qs ? `?${qs}` : "";
 }
 
-export const exibitApi = {
+export const exhibitApi = {
   // Integrations (§10)
   listIntegrations: () =>
     apiRequest<ListResponse<IntegrationStatus>>("/integrations"),

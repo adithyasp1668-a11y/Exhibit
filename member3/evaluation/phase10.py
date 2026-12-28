@@ -69,7 +69,7 @@ def build(root, report):
             records=records,
         ),
     )
-    html = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>EXIBIT | Recovery review</title><style>body{background:#edf3f6;color:#143046;font:16px/1.55 system-ui;max-width:900px;margin:4% auto;padding:0 4%}header,article{background:white;padding:24px;border-radius:16px;margin:16px 0}header{background:#102b40;color:white}small{color:#076965}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}</style><header>EXIBIT / MEMBER 3<h1>Transaction recovery review</h1>Historical lab evidence only. No changes authorized. Never repeat payment. Reconcile current state before any recovery.</header>"""
+    html = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>EXHIBIT | Recovery review</title><style>body{background:#edf3f6;color:#143046;font:16px/1.55 system-ui;max-width:900px;margin:4% auto;padding:0 4%}header,article{background:white;padding:24px;border-radius:16px;margin:16px 0}header{background:#102b40;color:white}small{color:#076965}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}</style><header>EXHIBIT / MEMBER 3<h1>Transaction recovery review</h1>Historical lab evidence only. No changes authorized. Never repeat payment. Reconcile current state before any recovery.</header>"""
     for r in sorted(records, key=lambda x: x["review"] != "shipment_review"):
         h = r["diagnosis"]
         html += f"<article><small>{r['run'][:8]} · {r['state']}</small><h2>{r['review'].replace('_', ' ').capitalize()}</h2>"

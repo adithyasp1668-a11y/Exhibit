@@ -1,4 +1,4 @@
-"""Read a sealed comparison. No lab execution. Optional single-call EXIBIT replay."""
+"""Read a sealed comparison. No lab execution. Optional single-call EXHIBIT replay."""
 
 import argparse
 import asyncio
@@ -42,7 +42,7 @@ def read(root, case, expected=None):
 async def replay(root, case, live, expected=None):
     data, rows, old, digest = read(root, case, expected)
     previous = assess(case, old, rows)
-    print("Original EXIBIT:", previous["status"], previous["decision"])
+    print("Original EXHIBIT:", previous["status"], previous["decision"])
     print(
         "Original candidate count:", len(old.get("finding", {}).get("hypotheses", []))
     )

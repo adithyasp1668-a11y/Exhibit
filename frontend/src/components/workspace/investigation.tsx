@@ -318,7 +318,7 @@ export function Investigation({ id }: { id: string }) {
       <div className="case-grid" data-pane={pane}>
         <section className="work-panel">
           <div className="panel-head">
-            <h2>What Exibit did</h2>
+            <h2>What Exhibit did</h2>
             {item.status === "investigating" && <Tag tone="busy">Live</Tag>}
           </div>
           <Activity item={item} steps={steps} onOpen={show} />

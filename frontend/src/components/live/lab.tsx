@@ -7,7 +7,7 @@ import type { LabAnswer } from "@/lib/live/types";
 import { Problem, SignInFirst } from "./bits";
 import { useAction, useLive, useLoad, useSignIn } from "./provider";
 
-/** Breaks the practice shop on purpose, to try Exibit without real damage. */
+/** Breaks the practice shop on purpose, to try Exhibit without real damage. */
 export function Lab() {
   const { config, refresh } = useLive();
   const { reviewer } = useSignIn();
@@ -28,7 +28,7 @@ export function Lab() {
   if (!reviewer)
     return (
       <SignInFirst>
-        Break the practice shop on purpose and see if Exibit finds out why. Sign
+        Break the practice shop on purpose and see if Exhibit finds out why. Sign
         in as a reviewer first.
       </SignInFirst>
     );
@@ -121,7 +121,7 @@ export function Lab() {
           </div>
           {!state.can_reveal && (
             <p className="quiet-note">
-              The real cause stays hidden until Exibit has given its own answer.
+              The real cause stays hidden until Exhibit has given its own answer.
             </p>
           )}
         </>
@@ -130,12 +130,12 @@ export function Lab() {
         <div className="decision" role="status">
           <strong>
             {answer.inconclusive
-              ? "Exibit wasn’t sure"
+              ? "Exhibit wasn’t sure"
               : answer.rank === 1
-                ? "Exibit got it right"
+                ? "Exhibit got it right"
                 : answer.rank
-                  ? `Exibit had it as guess ${answer.rank}`
-                  : "Exibit missed it"}
+                  ? `Exhibit had it as guess ${answer.rank}`
+                  : "Exhibit missed it"}
           </strong>
           <p>
             {answer.name}: {answer.service},{" "}

@@ -1,4 +1,4 @@
-"""Offline contract verification. Reuses sealed EXIBIT findings without inference."""
+"""Offline contract verification. Reuses sealed EXHIBIT findings without inference."""
 
 import argparse
 import asyncio

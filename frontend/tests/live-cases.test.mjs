@@ -222,7 +222,7 @@ test("a compared fix says what it did to the worst reading", () => {
   assert.equal(failed("$ kubectl\nsomething else").detail, "something else");
 });
 
-test("a person checks recovery when Exibit cannot measure it", () => {
+test("a person checks recovery when Exhibit cannot measure it", () => {
   const practice = { data_source: "simulated" };
   assert.equal(canCheckRecovery(make({ ...practice, metric: "error_rate_pct" })), true);
   assert.equal(canCheckRecovery(make({ ...practice, metric: "kube_pod_container_status_restarts_total" })), false);

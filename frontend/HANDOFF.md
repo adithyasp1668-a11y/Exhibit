@@ -1,6 +1,6 @@
 # Member 1 pre-integration handoff
 
-**Connected to API 1.0, not yet rehearsed on the lab.** The website signs in with the `/api/v1/session` cookie and CSRF token, and runs refused orders through the v1 case, review and action routes with separate approval and execution. Alert incidents and their suggested fixes still use the earlier `/api` routes, where approval also runs the command. Gate D still needs the joint case rehearsal on the lab. The reference is the [team agreement](../docs/Exibit_Team_Integration_v1.0.md), especially §§04, 09–11, 15 and 21–22.
+**Connected to API 1.0, not yet rehearsed on the lab.** The website signs in with the `/api/v1/session` cookie and CSRF token, and runs refused orders through the v1 case, review and action routes with separate approval and execution. Alert incidents and their suggested fixes still use the earlier `/api` routes, where approval also runs the command. Gate D still needs the joint case rehearsal on the lab. The reference is the [team agreement](../docs/Exhibit_Team_Integration_v1.0.md), especially §§04, 09–11, 15 and 21–22.
 
 | Item | Handoff |
 | --- | --- |

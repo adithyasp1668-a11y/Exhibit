@@ -52,7 +52,7 @@ export default function OverviewPage() {
             whether to run a fix.
           </p>
           <Link className="text-link" href="/integrations">
-            See what data Exibit can check <ArrowRight size={15} />
+            See what data Exhibit can check <ArrowRight size={15} />
           </Link>
         </div>
         <NewAlert />

@@ -91,7 +91,7 @@ export function Waiting({
     );
   return (
     <div className="blank" role="alert">
-      <strong>Can’t connect to Exibit</strong>
+      <strong>Can’t connect to Exhibit</strong>
       <p>
         We’ll retry automatically. If this continues, ask your team to check the
         incident server and its address (<code>API_INTERNAL_URL</code>).

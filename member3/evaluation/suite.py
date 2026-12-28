@@ -78,9 +78,9 @@ def assess(name, rec, rows):
 
 
 def render(root, results, model):
-    html = """<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXIBIT | Local comparison</title>
+    html = """<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>EXHIBIT | Local comparison</title>
  <style>body{background:#f3f5f8;color:#17263b;margin:5% auto;width:92%;max-width:1130px;font:16px/1.5 system-ui}header{background:#10263d;color:white;border-radius:16px;padding:26px}h1{margin:8px 0}header small{color:#79dbcc;letter-spacing:2px}section{overflow:auto;background:white;border-radius:12px;margin:20px 0;padding:20px}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}td,th{padding:12px;border-bottom:1px solid #dfe6ee}a,.pass{color:#006754}strong{color:#ac3916}p{max-width:84ch}button{padding:7px 12px;border:1px solid #abbccd;border-radius:5px;background:white;cursor:pointer}button:focus{outline:2px solid teal}</style>
- <header><small>EXIBIT &nbsp; / &nbsp; LOCAL LAB</small><h1>Checkout investigation</h1>"""
+ <header><small>EXHIBIT &nbsp; / &nbsp; LOCAL LAB</small><h1>Checkout investigation</h1>"""
     html += (
         escape(model)
         + " · "
@@ -96,8 +96,8 @@ def render(root, results, model):
             r["case"]
         ]
         rowclass = "pass" if r["passed"] else "review"
-        html += f"""<tr class="{rowclass}"><td><a href="{r["case"]}/review.html">{label}</a></td><td>{"EXIBIT" if r["arm"] == "exibit" else "Gemini only"}</td><td>{escape(r["decision"])}<br><small>{escape(r["status"])}</small></td><td>{r["citations"]}</td><td>{r["elapsed_ms"]} ms</td><td>{u.get("input_tokens") or "—"} / {u.get("output_tokens") or "—"}</td><td><strong class="{rowclass}">{"Pass" if r["passed"] else "Review"}</strong></td></tr>"""
-    html += """</tbody></table></section><p>Open a case to inspect the EXIBIT evidence matrix. Both raw responses are in that case's predictions.jsonl. Times measure replay, excluding checkout. This small local exercise uses a single journal source. It does not measure production accuracy.</p>
+        html += f"""<tr class="{rowclass}"><td><a href="{r["case"]}/review.html">{label}</a></td><td>{"EXHIBIT" if r["arm"] == "exibit" else "Gemini only"}</td><td>{escape(r["decision"])}<br><small>{escape(r["status"])}</small></td><td>{r["citations"]}</td><td>{r["elapsed_ms"]} ms</td><td>{u.get("input_tokens") or "—"} / {u.get("output_tokens") or "—"}</td><td><strong class="{rowclass}">{"Pass" if r["passed"] else "Review"}</strong></td></tr>"""
+    html += """</tbody></table></section><p>Open a case to inspect the EXHIBIT evidence matrix. Both raw responses are in that case's predictions.jsonl. Times measure replay, excluding checkout. This small local exercise uses a single journal source. It does not measure production accuracy.</p>
  <script>function filterRows(on){document.querySelectorAll('tbody tr.pass').forEach(row=>row.hidden=on)}</script></html>"""
     (root / "index.html").write_text(html, encoding="utf8")
 

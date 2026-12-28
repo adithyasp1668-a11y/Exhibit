@@ -22,7 +22,7 @@ const mono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Exibit — Incident Investigation & Recovery",
+  title: "Exhibit — Incident Investigation & Recovery",
   description:
     "Every fault leaves a fingerprint. Evidence-backed root cause analysis and safe transaction recovery.",
 };

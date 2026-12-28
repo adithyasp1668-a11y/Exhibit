@@ -1,4 +1,4 @@
-# Single-machine EXIBIT integration
+# Single-machine EXHIBIT integration
 
 Run from the Exhibit repository root. Keep this developer setup on loopback. It combines the team’s existing incident, action and SSE endpoints with a customer checkout ledger. The two histories have separate identities and approval flows.
 

@@ -54,9 +54,9 @@ def audit(root):
     out = root / ("phase9-" + uuid4().hex)
     out.mkdir()
     save(out / "paths.json", dict(plan=digest(root / "plan.json"), records=records))
-    html = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>EXIBIT | Trace review</title>
+    html = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>EXHIBIT | Trace review</title>
 <style>body{margin:5% auto;padding:0 4%;max-width:920px;font:16px/1.55 system-ui;color:#153449;background:#eff4f8}header,article{border-radius:16px;padding:22px;margin:16px 0;background:white}header{background:#102b40;color:white}small{color:#03766e;font-weight:bold}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
-<header>EXIBIT &nbsp; / &nbsp; MEMBER 3<h1>Checkout trace review</h1>Arrows point from the observed operation to its caller. A failed chain shows linked errors. Latency context identifies callers without claiming that they breached a threshold. Parent links come from local journals after scoring.</header>"""
+<header>EXHIBIT &nbsp; / &nbsp; MEMBER 3<h1>Checkout trace review</h1>Arrows point from the observed operation to its caller. A failed chain shows linked errors. Latency context identifies callers without claiming that they breached a threshold. Parent links come from local journals after scoring.</header>"""
     counts = Counter()
     for rec in records:
         lines = []

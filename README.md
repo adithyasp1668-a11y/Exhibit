@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="frontend/public/brand/lockup-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="frontend/public/brand/lockup.png" />
-    <img src="frontend/public/brand/lockup.png" alt="Exibit" width="280" />
+    <img src="frontend/public/brand/lockup.png" alt="Exhibit" width="280" />
   </picture>
 </p>
 
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Kubernetes-kind-0e0e11?style=flat-square&logo=kubernetes&logoColor=326ce5" alt="Kubernetes" />
 </p>
 
-Exibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini** to rank candidate root causes, anchors every claim to retained telemetry evidence, and requires **explicit human review and dry-run verification** before any remediation can execute.
+Exhibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exhibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini** to rank candidate root causes, anchors every claim to retained telemetry evidence, and requires **explicit human review and dry-run verification** before any remediation can execute.
 
 Built in Bengaluru by **Team Telepath**.
 
@@ -38,7 +38,7 @@ Built in Bengaluru by **Team Telepath**.
 
 ## Table of Contents
 
-- [Why Exibit](#why-exibit)
+- [Why Exhibit](#why-exhibit)
 - [Architecture](#architecture)
 - [Core Capabilities](#core-capabilities)
 - [Repository Layout](#repository-layout)
@@ -56,18 +56,18 @@ Built in Bengaluru by **Team Telepath**.
 
 ---
 
-## Why Exibit
+## Why Exhibit
 
 Modern incident response breaks down in three ways:
 1. **Unverified AI guesses** — LLM assistants hallucinate root causes without linking claims to actual runtime telemetry.
 2. **Unsafe auto-remediation** — Blind retries and unreviewed patches can double-charge customers, double-ship orders, or widen an outage.
 3. **Symptom vs. cause confusion** — Downstream config drift often surfaces as latency or 502 errors in an upstream caller.
 
-Exibit enforces strict engineering discipline:
+Exhibit enforces strict engineering discipline:
 - **Zero execution authority for the AI.** Gemini only proposes hypotheses and requests read-only observations.
 - **Facts vs. hypotheses are visually separated.** Claims backed by retained artifacts are marked as verified; unsupported ideas remain clearly provisional or inconclusive.
 - **Human-in-the-loop action gate.** Proposed remediations pass through dry-run checks and require explicit reviewer approval (with separation of duties) before execution.
-- **Honest failure states.** If a telemetry source or model is unavailable, Exibit surfaces an explicit `unavailable` or `inconclusive` state rather than inventing confidence.
+- **Honest failure states.** If a telemetry source or model is unavailable, Exhibit surfaces an explicit `unavailable` or `inconclusive` state rather than inventing confidence.
 
 ---
 
@@ -309,7 +309,7 @@ npm --prefix frontend run typecheck
 npm --prefix frontend test
 npm --prefix frontend run build
 
-# Compare Exibit vs. baseline on the local simulator
+# Compare Exhibit vs. baseline on the local simulator
 make eval RUNS=3
 ```
 
@@ -327,7 +327,7 @@ Member 3's standalone tests live in `member3/intelligence/tests/` (`pytest -q in
   - [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) — Roadmap and milestones
   - [`docs/REQUIREMENTS_MATRIX.md`](docs/REQUIREMENTS_MATRIX.md) — Functional and safety requirements
   - [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md) — Development status notes
-  - [`docs/Exibit_Team_Integration_v1.0.md`](docs/Exibit_Team_Integration_v1.0.md) — Full team integration spec (M1–M4)
+  - [`docs/Exhibit_Team_Integration_v1.0.md`](docs/Exhibit_Team_Integration_v1.0.md) — Full team integration spec (M1–M4)
 - **Member 3 Intelligence**
   - [`member3/README.md`](member3/README.md) — Module overview and integration decision
   - [`member3/docs/PHASE13.md`](member3/docs/PHASE13.md) — Frozen evidence handoff interface
