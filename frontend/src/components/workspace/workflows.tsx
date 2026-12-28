@@ -1,10 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { type FormEvent, useEffect, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { Problem, SignInFirst, Tag } from "@/components/live/bits";
-import { useLoad, useSignIn } from "@/components/live/provider";
-import { request } from "@/lib/live/client";
+import { useAction, useLoad, useSignIn } from "@/components/live/provider";
 import { formatUtcTimestamp } from "@/lib/format";
+import { hasRole } from "@/lib/v2/helpers";
+import { v2Api } from "@/lib/v2/client";
+import type { V2OutcomeValue } from "@/lib/v2/types";
 import {
   byAttention,
   keyOf,
@@ -15,8 +18,6 @@ import {
   type WorkflowList,
 } from "@/lib/workflows";
 import { Blank, Heading, Panel } from "./common";
-
-const BASE = "/api/v2/transactions";
 
 function Events({ rows }: { rows: (WorkflowEvent & { reason?: string })[] }) {
   return (
@@ -60,10 +61,120 @@ function Events({ rows }: { rows: (WorkflowEvent & { reason?: string })[] }) {
   );
 }
 
-function Details({ path, version }: { path: string; version: string }) {
+function SettleOutcomeForm({
+  detail,
+  onDone,
+}: {
+  detail: WorkflowDetail;
+  onDone: () => void;
+}) {
+  const { reviewer } = useSignIn();
+  const { busy, error, run } = useAction();
+  const [outcome, setOutcome] = useState<V2OutcomeValue>("completed");
+  const [evidenceRef, setEvidenceRef] = useState("");
+  const [reason, setReason] = useState("");
+
+  if (detail.state === "complete") return null;
+  if (!reviewer) {
+    return (
+      <SignInFirst>
+        Sign in as a reviewer to record the verified transaction outcome.
+      </SignInFirst>
+    );
+  }
+  if (!hasRole(reviewer, "reviewer")) {
+    return (
+      <p className="quiet-note">
+        Reviewer role required to record a transaction outcome.
+      </p>
+    );
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void run("settle", async () => {
+      await v2Api.settleTransaction(detail.workflow, detail.transaction_id, {
+        outcome,
+        evidence_ref: evidenceRef.trim(),
+        reason: reason.trim(),
+        seen_updated_at: detail.updated_at,
+      });
+      setEvidenceRef("");
+      setReason("");
+      onDone();
+    });
+  };
+
+  return (
+    <details className="more">
+      <summary>
+        {detail.outcome ? "Update recorded outcome" : "Record verified outcome"}
+      </summary>
+      <form className="stack" onSubmit={submit}>
+        <p className="quiet-note">
+          Record what really happened from an authoritative receipt (for example,
+          <code>receipt://orders/123</code>). Exhibit records this note and does
+          not independently verify external receipts.
+        </p>
+        <div className="field-pair">
+          <label className="field">
+            Outcome
+            <select
+              value={outcome}
+              onChange={(event) => setOutcome(event.target.value as V2OutcomeValue)}
+            >
+              <option value="completed">Completed</option>
+              <option value="refunded">Refunded</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label className="field">
+            Receipt reference (scheme://id)
+            <input
+              type="text"
+              required
+              placeholder="receipt://workflow/ref"
+              value={evidenceRef}
+              onChange={(event) => setEvidenceRef(event.target.value)}
+            />
+          </label>
+        </div>
+        <label className="field">
+          Reason (5–400 characters)
+          <input
+            type="text"
+            required
+            minLength={5}
+            maxLength={400}
+            placeholder="Confirmed on payment & fulfillment ledger"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
+        <Problem>{error}</Problem>
+        <button className="control strong" type="submit" disabled={Boolean(busy)}>
+          {busy === "settle" ? "Saving…" : "Record outcome"}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function Details({
+  workflow,
+  transactionId,
+  version,
+  onChanged,
+}: {
+  workflow: string;
+  transactionId: string;
+  version: string;
+  onChanged: () => void;
+}) {
   // The version changes with every stored event, which reads the history again.
-  const { data, error, loading } = useLoad(`${path}@${version}`, () =>
-    request<WorkflowDetail>(`${BASE}/${path}`),
+  const { data, error, loading, reload } = useLoad(
+    `${workflow}/${transactionId}@${version}`,
+    () => v2Api.transaction(workflow, transactionId),
   );
   if (loading)
     return (
@@ -75,14 +186,40 @@ function Details({ path, version }: { path: string; version: string }) {
   const [tone, label] = STATE[data.state];
   return (
     <div className="case-body">
-      <section className="min-w-0">
-        <Tag tone={tone}>{label}</Tag>
+      <section className="min-w-0 stack">
+        <div className="start">
+          <Tag tone={tone}>{label}</Tag>
+          {data.environment && <Tag tone="quiet">env: {data.environment}</Tag>}
+          {data.settled && data.outcome && (
+            <Tag tone="good">Outcome: {data.outcome.outcome}</Tag>
+          )}
+          {data.incident_id && (
+            <Link
+              className="text-link"
+              href={`/v2-incidents?incident=${encodeURIComponent(data.incident_id)}`}
+            >
+              Open linked incident →
+            </Link>
+          )}
+        </div>
         <p>{data.reason}</p>
         <p className="quiet-note">
-          Follows {data.workflow} version {data.workflow_version}. Exhibit only
-          records this transaction and can’t retry any of its steps.
+          Follows {data.workflow} version {data.workflow_version}. No transaction
+          retry endpoint exists in V2; outcome recording documents what an
+          operator verified externally.
         </p>
       </section>
+      {data.outcome && (
+        <section className="decision">
+          <strong>Recorded outcome: {data.outcome.outcome}</strong>
+          <span>{data.outcome.reason}</span>
+          <small>
+            Ref: <code>{data.outcome.evidence_ref}</code> · by{" "}
+            {data.outcome.recorded_by} at{" "}
+            {formatUtcTimestamp(data.outcome.recorded_at)}
+          </small>
+        </section>
+      )}
       <section className="min-w-0">
         <h2>Steps</h2>
         <ol className="plain-list">
@@ -94,6 +231,33 @@ function Details({ path, version }: { path: string; version: string }) {
           ))}
         </ol>
       </section>
+      {data.retry && (
+        <section className="min-w-0">
+          <h2>Retry eligibility</h2>
+          <Tag tone={data.retry.allowed ? "wait" : "bad"}>
+            {data.retry.allowed
+              ? "Checks passed (no V2 retry executor)"
+              : "Retry blocked"}
+          </Tag>
+          <ul className="plain-list" style={{ marginTop: 8 }}>
+            {data.retry.checks.map((check) => (
+              <li key={check.check}>
+                <Tag tone={check.ok ? "good" : "bad"}>
+                  {check.ok ? "Pass" : "Blocked"}
+                </Tag>
+                <span>{check.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <SettleOutcomeForm
+        detail={data}
+        onDone={() => {
+          reload();
+          onChanged();
+        }}
+      />
       <section className="min-w-0">
         <h2>Event history</h2>
         <Events rows={data.timeline} />
@@ -113,8 +277,8 @@ function Details({ path, version }: { path: string; version: string }) {
 
 export function Workflows() {
   const { reviewer } = useSignIn();
-  const list = useLoad(reviewer?.name ?? null, () =>
-    request<WorkflowList>(BASE),
+  const list = useLoad<WorkflowList>(reviewer?.name ?? null, () =>
+    v2Api.transactions(),
   );
   const { reload, error } = list;
   const [picked, setPicked] = useState("");
@@ -128,13 +292,17 @@ export function Workflows() {
   const items = byAttention(data?.items ?? []);
   const shown = items.find((item) => keyOf(item) === picked) ?? items[0];
   // Stay on this one. Otherwise a new arrival at the top would replace it while it is being read.
-  if (shown && keyOf(shown) !== picked) setPicked(keyOf(shown));
+  const activeKey = shown ? keyOf(shown) : "";
   return (
     <>
       <Heading
         title="Workflows"
-        description="Follow any multi-step transaction and see which step stopped it. This preview only shows records. It can’t change or retry anything."
-      />
+        description="Follow any multi-step transaction, inspect step evidence and retry eligibility, open linked V2 incidents, or record a verified external outcome."
+      >
+        <Link className="control" href="/v2-incidents">
+          V2 Incidents
+        </Link>
+      </Heading>
       {!reviewer ? (
         <SignInFirst>Sign in to see your workspace’s transactions.</SignInFirst>
       ) : (
@@ -174,6 +342,7 @@ export function Workflows() {
                         <th>Transaction</th>
                         <th>Workflow</th>
                         <th>Status</th>
+                        <th>Incident</th>
                         <th>Why</th>
                       </tr>
                     </thead>
@@ -183,7 +352,7 @@ export function Workflows() {
                           <td>
                             <button
                               className="text-link"
-                              aria-pressed={item === shown}
+                              aria-pressed={keyOf(item) === activeKey}
                               onClick={() => setPicked(keyOf(item))}
                             >
                               {item.transaction_id}
@@ -191,11 +360,31 @@ export function Workflows() {
                           </td>
                           <td>
                             {item.workflow} v{item.workflow_version}
+                            {item.environment && (
+                              <p className="quiet-note">{item.environment}</p>
+                            )}
                           </td>
                           <td>
                             <Tag tone={STATE[item.state][0]}>
                               {STATE[item.state][1]}
                             </Tag>
+                            {item.outcome && (
+                              <p className="quiet-note">
+                                {item.outcome.outcome}
+                              </p>
+                            )}
+                          </td>
+                          <td>
+                            {item.incident_id ? (
+                              <Link
+                                className="text-link"
+                                href={`/v2-incidents?incident=${encodeURIComponent(item.incident_id)}`}
+                              >
+                                {item.incident_id.slice(0, 8)}…
+                              </Link>
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td>{item.reason}</td>
                         </tr>
@@ -212,7 +401,12 @@ export function Workflows() {
           )}
           {shown && (
             <Panel title={`${shown.workflow} · ${shown.transaction_id}`}>
-              <Details path={keyOf(shown)} version={shown.updated_at} />
+              <Details
+                workflow={shown.workflow}
+                transactionId={shown.transaction_id}
+                version={`${shown.updated_at}:${shown.outcome?.recorded_at ?? ""}`}
+                onChanged={reload}
+              />
             </Panel>
           )}
         </>

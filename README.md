@@ -293,9 +293,15 @@ See [`member3/README.md`](member3/README.md) for limitations, integration decisi
 
 ## Discover services from GitHub
 
-Enable V2 on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Assign the operator to a V2 workspace, then set `EXHIBIT_V2_GITHUB_REPOS` on the backend to comma-separated `workspace:owner/repository` entries. Configure `EXHIBIT_V2_GITHUB_TOKEN` server-side with read-only Contents access for private repositories. Public repositories can be scanned without a token.
+Enable V2 on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Assign the operator to a V2 workspace.
 
-Open **Services → Scan GitHub repositories**. The scan reads a bounded selection of source and configuration files at each repository's default-branch commit. It maps Vercel configuration, Render Blueprints, literal calls to recognized Render hosts, and supported SDK imports. The resulting map is a source-derived view. Deployment records and traces are required to establish what is running and which paths were exercised.
+For self-service access, register a public GitHub App that customers can install. Grant repository **Contents: Read-only** and keep GitHub’s required Metadata access. Disable webhooks and **Request user authorization during installation**. Set both **Setup URL** and **Callback URL** to `FRONTEND_ORIGIN/services`. Set `EXHIBIT_GITHUB_APP_SLUG`, `EXHIBIT_GITHUB_CLIENT_ID`, `EXHIBIT_GITHUB_CLIENT_SECRET` and `EXHIBIT_GITHUB_PRIVATE_KEY_FILE` on the backend. Use the path to the App’s private key outside the repository.
+
+In Exhibit, open **Services → Connect GitHub**, choose **Only select repositories** in GitHub, and select one to four repositories. Back in Exhibit, authorize the GitHub account and finish connecting. Exhibit builds the map immediately. Later, **Scan GitHub repositories** reads the latest default-branch commits. **Disconnect GitHub** removes the link from Exhibit. Manage or uninstall the App from GitHub to revoke the installation itself.
+
+For server-managed access instead, set `EXHIBIT_V2_GITHUB_REPOS` to comma-separated `workspace:owner/repository` entries. Private repositories need a read-only `EXHIBIT_V2_GITHUB_TOKEN` on the server.
+
+The scan reads a bounded selection of source and configuration files at each repository's default-branch commit. It maps Vercel configuration, Render Blueprints, literal calls to recognized Render hosts, and supported SDK imports. The resulting map is a source-derived view. Deployment records and traces are required to establish what is running and which paths were exercised.
 
 ## Connect a microservices application
 
