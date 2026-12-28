@@ -225,6 +225,30 @@ class ShippingSandbox(unittest.TestCase):
         self.assertIsNone(result["result"]["shipment_count"])
         self.assertEqual(j.inspect(self.tx)["events"][-1]["event_type"], "SHIPPING_OUTCOME_UNKNOWN")
 
+    def test_uncertain_dispatch_blocks_second_approval_and_fresh_preview(self):
+        # Two tabs signed different actions on the same rejected order before either ran.
+        first = self.signed()
+        second = self.signed(dict(self.body, action_id=identifier()))
+        with patch("adapter.ship", side_effect=grpc.RpcError()) as send:
+            response = self.post("/execute", first)
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(response.json()["state"], "unknown")
+            snapshot = j.inspect(self.tx)["events"]
+            self.assertEqual(snapshot[-1]["event_type"], "SHIPPING_OUTCOME_UNKNOWN")
+            # Reopen storage as after a process restart. Never infer zero from an absent reply.
+            retry.init()
+            self.assertEqual(self.post("/execute", first).json(), response.json())
+            self.assertEqual(self.post("/execute", second).status_code, 409)
+            self.assertEqual(self.post("/preview", dict(self.body, action_id=identifier())).status_code, 409)
+            self.assertIsNone(retry.operation(second["action_id"]))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(j.inspect(self.tx)["events"], snapshot)
+            with j.transaction() as db:
+                state = retry.order(db, self.tx)
+            self.assertEqual(state["payment_calls"], 1)
+            self.assertEqual(state["dispatch_state"], "unknown")
+            self.assertIsNone(state["shipment_count"])
+
     def test_invalid_permissions_and_signature(self):
         self.assertEqual(self.post("/preview", self.body, self.read).status_code, 401)
         self.assertEqual(self.post("/preview", dict(self.body, kind="charge")).status_code, 422)

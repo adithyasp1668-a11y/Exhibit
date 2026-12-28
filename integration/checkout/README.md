@@ -24,7 +24,32 @@ npm.cmd --prefix frontend run build
 
 Use [the infrastructure runbook](../../infra/monitoring/lab/README.md) to prepare a new host. For an existing lab start Docker Desktop, inspect `bash infra/monitoring/lab/lab.sh status` in WSL and start the named node only if stopped. The checkout and shipping deployments must match the recovery build. On an approved first installation only, build the adapter in WSL with `bash faults/guard/recovery/build.sh ../.work/boutique --test`, run `& ../.work/team312/Scripts/python.exe integration/checkout/provision.py --approved-local-install` from PowerShell, then run `bash faults/guard/recovery/observer.sh --install` and `bash faults/guard/recovery/install.sh --install` in WSL. Provisioning creates separate observer, reader and execution identities. Only the verification key is sent to the adapter. It never replaces an existing Secret.
 
+## Managed restart on Windows
+
+Use this on the provisioned Windows host with Docker Desktop running, Ubuntu-24.04 integrated, the existing kind cluster, private adapter credentials, an initialized operator account and a production frontend build. Rebuild after changes to the website. Stop manual forwards, website, API and sync terminals before switching to managed mode. Run these commands from the repository root.
+
+```powershell
+.\exibit.ps1 start
+.\exibit.ps1 status
+.\exibit.ps1 doctor
+.\exibit.ps1 doctor -Json
+```
+
+Start reuses the existing cluster, starts its named node if stopped, binds eight loopback forwards, starts the API and site, then waits for a successful journal and alert sync. Repeating start leaves the managed session alone. Visit [Transactions](http://127.0.0.1:3000/transactions). Use the private operator sign-in procedure below. The normal background investigation worker can process newly eligible refusals. Startup creates no test orders, approvals or shipping retries.
+
+Status checks the last successful sync (35 seconds maximum), website, ledger, Prometheus scrape targets and unsilenced alerts. Doctor adds node and deployment readiness, recent logs and traces, storefront, metrics, resource usage, observation samples, the shipping health gate and Gemini configuration. It makes no model request. The gate may return HTTP 409 while alerts are active or recent successful shipping evidence is insufficient. Never override this gate. An unknown shipment requires reconciliation by action ID.
+
+Both checks return exit code 1 if any check fails. With `-Json`, read `schema`, `checked_at` (UTC), `ok` and `checks` keyed by component. Each check has an `ok` boolean. A missing value means unavailable. The ledger reports synthetic USD cents at risk, and container restarts are cumulative. The doctor is an operator diagnostic, never an authorization to ship. It requires a managed session for authenticated probes.
+
+If Prometheus reports a failed scrape, inspect [targets](http://127.0.0.1:9090/targets). A 404 after node restart can indicate a stale connection. Compare the current Service endpoints with the actual destination before considering any approved fix. Ready pods alone cannot prove that metrics are being collected.
+
+When idle, run `.\exibit.ps1 stop` to end the managed session. This leaves Docker, the kind node, volumes and private state intact. Inspect `../.work/local-integration/console.log` and the corresponding component log locally on failure. Keep logs and credentials outside Git. If a forwarded pod is replaced, check status and restart the managed session once the rollout is ready.
+
+Run local diagnostic tests with `& ../.work/team312/Scripts/python.exe -B integration/checkout/test_diagnostics.py`. The recovery test suite includes two independently approved attempts on one synthetic order. After a lost reply the second action and a new preview must both return 409. Run the recovery build with `--test` as above. For a disconnected bridge rebuild use `bash integration/checkout/check.sh --offline` in WSL with a previously successful local `exibit-bridge:tests` image and current `exibit-recovery:tests`. Only the Python dependencies are reused. The current code runs in a network-isolated container.
+
 ## Restart the local demo
+
+Use this manual alternative only when the managed session is stopped.
 
 Skip processes already running. Open separate terminals in the repo root. In WSL run the following long-running forwards, one per terminal. Add `$HOME/.local/bin` to PATH for kubectl. Never publish these ports to a shared network.
 
@@ -42,7 +67,9 @@ npm.cmd --prefix frontend run start -- --hostname 127.0.0.1
 & ../.work/team312/Scripts/python.exe -B integration/checkout/local.py watch
 ```
 
-The watch process reads the lab journal in SQLite read-only mode via WSL kubectl, posts events through the authenticated backend intake and mirrors the last 100 Alertmanager receipts every ten seconds. It uses the trusted operator host, not the browser or the model. Use `sync` instead of `watch` for one pass. It leaves the cluster sender's independent acknowledgement table unchanged. A later shared HTTPS deployment will receive its own backlog and must deduplicate by event ID. See [sender handoff](../../faults/guard/HANDOFF.md).
+The watch process reads the append-only lab journal in SQLite read-only mode via WSL kubectl, posts events through the authenticated backend intake and mirrors the last 100 Alertmanager receipts every ten seconds. It advances an in-memory row cursor only after acknowledgement. It checks the last row's digest in the same SQLite snapshot, replaying from the beginning if the marker is absent or changed. Restart watch after restoring either database. Replays use the original idempotency keys. Run `& ../.work/team312/Scripts/python.exe -B integration/checkout/test_sync.py` for the cursor tests.
+
+Use `sync` instead of `watch` for one full pass. The trusted operator host leaves the cluster sender's independent acknowledgement table unchanged. A later shared HTTPS deployment will receive its own backlog and must deduplicate by event ID. See [sender handoff](../../faults/guard/HANDOFF.md).
 
 In another PowerShell terminal, check the dashboard connections and copy the operator code for the sign-in screen, where the name is `operator`. Clear the clipboard after pasting. Do not send the code in chat.
 

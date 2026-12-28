@@ -18,10 +18,18 @@ from faults.guard import delivery
 
 API = "http://127.0.0.1:8000"
 STATE = ROOT.parent/".work"/"local-integration"
-READ = """import sqlite3
+READ = """import sqlite3, hashlib, sys
 db=sqlite3.connect('file:/data/orders.db?mode=ro',uri=True)
-for body, in db.execute('SELECT body FROM events ORDER BY rowid'):
-    print(body)
+db.execute('BEGIN')
+def digest(body):
+    return hashlib.sha256(body.encode()).hexdigest()
+after = int(sys.argv[1])
+if after:
+    marker = db.execute('SELECT body FROM events WHERE rowid=?', (after,)).fetchone()
+    if not marker or digest(marker[0]) != sys.argv[2]:
+        after = 0
+for row, body in db.execute('SELECT rowid,body FROM events WHERE rowid>? ORDER BY rowid', (after,)):
+    print(row, digest(body), body)
 """
 
 
@@ -40,31 +48,31 @@ def identity():
     return credentials
 
 
-def snapshot():
+def snapshot(cursor):
     kube = (["wsl.exe","-d","Ubuntu-24.04","--exec","bash","-lc",
              'export PATH="$HOME/.local/bin:$PATH"; exec kubectl "$@"',"kubectl"]
             if os.name=="nt" else [shutil.which("kubectl") or str(Path.home()/".local/bin/kubectl")])
     cmd = kube+["--context","kind-exibit-lab","-n","boutique","exec","-i","deploy/exibit-journal",
-                "-c","journal","--","python","-B","-"]
+                "-c","journal","--","python","-B","-",str(cursor[0]),cursor[1]]
     result = subprocess.run(cmd,input=READ.encode(),capture_output=True,timeout=20,check=True)
-    return [json.loads(s) for s in result.stdout.splitlines()]
+    for line in result.stdout.splitlines():
+        row, digest, body = line.split(b" ", 2)
+        yield (int(row), digest.decode("ascii")), json.loads(body)
 
 
-def sync(tokens,seen):
+def sync(tokens,cursor):
     accepted = duplicates = 0
-    events = snapshot()
-    for event in events:
-        if event["event_id"] in seen:
-            continue
+    for marker, event in snapshot(cursor):
         if not delivery.valid(event,event["transaction_id"],event["sequence"]):
             raise RuntimeError("Invalid source event")
         status,reason = delivery.post(API,tokens["sender"],event)
         if status!="acked":
             raise RuntimeError("Intake refused event: "+reason)
-        seen.add(event["event_id"])
+        # Advance only after the authenticated intake acknowledges this event.
+        cursor[:] = marker
         accepted += reason=="accepted"
         duplicates += reason=="duplicate"
-    print("Journal events",len(events),"new",accepted,"duplicates",duplicates,flush=True)
+    print("Journal row",cursor[0],"new",accepted,"duplicates",duplicates,flush=True)
     # Mirror both firing and resolved receipts through authenticated v1 intake.
     with httpx.Client(trust_env=False,timeout=8) as client:
         receipts=client.get("http://127.0.0.1:18000/deliveries").raise_for_status().json()
@@ -120,16 +128,31 @@ if __name__=="__main__":
                           EXHIBIT_REVIEWERS="operator:"+credentials["operator"])
         for key,port in (("PROMETHEUS",9090),("LOKI",3100),("JAEGER",16686)):
             os.environ[key+"_URL"]=f"http://127.0.0.1:{port}"
-        uvicorn.run("app.main:app",host="127.0.0.1",port=8000,access_log=False)
+        if os.getenv("EXIBIT_MANAGED_SYNC") == "1":
+            # The supervisor owns stdin. Allow in-flight HTTP calls to drain on stop.
+            import threading
+            server = uvicorn.Server(uvicorn.Config("app.main:app", host="127.0.0.1",
+                                                    port=8000, access_log=False))
+            def stop_on_eof():
+                os.read(0, 1)
+                server.should_exit = True
+            threading.Thread(target=stop_on_eof, daemon=True).start()
+            server.run()
+        else:
+            uvicorn.run("app.main:app",host="127.0.0.1",port=8000,access_log=False)
     elif args.mode=="check":
         check(credentials)
     elif args.mode=="sync":
-        sync(credentials,set())
+        sync(credentials,[0,"initial"])
     else:
-        seen=set()
+        cursor=[0,"initial"]
         while True:
             try:
-                sync(credentials,seen)
-            except (httpx.HTTPError,RuntimeError,subprocess.SubprocessError,OSError) as e:
+                sync(credentials,cursor)
+                if os.getenv("EXIBIT_MANAGED_SYNC") == "1":
+                    (STATE/"sync.ok").touch()
+            except (httpx.HTTPError,RuntimeError,subprocess.SubprocessError,OSError,ValueError,KeyError) as e:
+                if os.getenv("EXIBIT_MANAGED_SYNC") == "1":
+                    (STATE/"sync.ok").unlink(missing_ok=True)
                 print("Sync interrupted",type(e).__name__,flush=True)
             time.sleep(10)
