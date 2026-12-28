@@ -1,0 +1,24 @@
+[
+  {
+    "event_id": "evt-sub-001",
+    "transaction_id": "sub-104",
+    "workflow": "subscription",
+    "workflow_version": 1,
+    "sequence": 1,
+    "operation": "payment",
+    "status": "succeeded",
+    "occurred_at": "2026-12-29T09:14:00Z",
+    "evidence_ref": "fixture://payment/evt-sub-001"
+  },
+  {
+    "event_id": "evt-sub-002",
+    "transaction_id": "sub-104",
+    "workflow": "subscription",
+    "workflow_version": 1,
+    "sequence": 2,
+    "operation": "activation",
+    "status": "rejected",
+    "occurred_at": "2026-12-29T09:15:00Z",
+    "evidence_ref": "fixture://activation/evt-sub-002"
+  }
+]

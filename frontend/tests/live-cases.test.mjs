@@ -25,6 +25,7 @@ import {
   serviceEdges,
   silentSources,
   sourceStatus,
+  stepsForPeople,
   spansOf,
   when,
   withoutSource,
@@ -89,6 +90,21 @@ test("each stage of a case has one plain status", () => {
     const state = caseState(item);
     assert.deepEqual([state.key, state.open], [key, open], state.label);
   }
+});
+
+test("a case that Exhibit handles by itself waits for nobody until it is handed over", () => {
+  const auto = (status, extra = {}) => make({ automation: { status, checks: [] }, ...extra });
+  for (const item of [auto("working"), auto("watching", { proposed_action: fix({ status: "approved" }) })]) {
+    assert.deepEqual([caseState(item).key, caseState(item).open, needsPerson(item)], ["auto", true, false]);
+  }
+  assert.match(approvalLock(auto("working", { status: "confirmed", proposed_action: fix() }), "Ben"), /by itself/);
+  assert.equal(needsPerson(auto("handed_over")), true);
+  assert.equal(needsPerson(auto("handed_over", { status: "failed", causes: [] })), true);
+  const steps = [{ transaction: { incident_id: "INC-1" } }];
+  assert.deepEqual(stepsForPeople(steps, [auto("watching")]), []);
+  assert.deepEqual(stepsForPeople(steps, [auto("handed_over")]), steps);
+  const done = fix({ status: "approved", recovery: check([1, 1, 1]) });
+  assert.equal(caseState(auto("fixed", { proposed_action: done })).key, "fixed");
 });
 
 test("falling numbers are not called failing, and never called fixed", () => {

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/live/client";
 import { Problem } from "./bits";
+import { ProviderChoice } from "./provider-choice";
 import { useAction, useLive } from "./provider";
 
 const KINDS = [
@@ -87,7 +88,7 @@ export function NewAlert({ onDone }: { onDone?: () => void }) {
       });
       put(created);
       setSaved(created.id);
-      if (investigate) put(await api.investigate(created.id));
+      if (investigate) put(await api.investigate(created.id, read("provider")));
       onDone?.();
       router.push("/incidents/" + encodeURIComponent(created.id));
     });
@@ -233,6 +234,7 @@ export function NewAlert({ onDone }: { onDone?: () => void }) {
         Both choices save an incident. Investigating looks for a cause. It won’t
         run a fix.
       </p>
+      <ProviderChoice disabled={Boolean(busy)} />
       <div className="report-actions">
         <button
           className="text-link"

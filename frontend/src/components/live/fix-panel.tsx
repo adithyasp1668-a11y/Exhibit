@@ -130,7 +130,7 @@ function AfterRun({ item, fix }: { item: Case; fix: Fix }) {
   );
 }
 
-/** From a suggested command to a checked repair. Nothing runs without a person. */
+/** From a suggested command to a checked repair. A person approves it here; autopilot.tsx shows the ones Exhibit runs by itself. */
 export function FixPanel({ item }: { item: Case }) {
   const { reload, refresh, openSteps } = useLive();
   const { reviewer } = useSignIn();
@@ -144,7 +144,7 @@ export function FixPanel({ item }: { item: Case }) {
         <p className="quiet-note">
           {item.status === "new" || item.status === "investigating"
             ? "A fix may be suggested once the cause is known."
-            : "No safe automatic fix was suggested. This one needs a person."}
+            : "No safe fix was suggested. This one needs a person."}
         </p>
         <FixOptions item={item} />
       </div>
@@ -159,6 +159,7 @@ export function FixPanel({ item }: { item: Case }) {
   const waiting = fix.status === "pending" || fix.status === "dry_run_ready";
   const live = waiting && Boolean(fix.command);
   const overruled = item.status === "rejected" || Boolean(item.corrected_cause);
+  const needsReview = item.review_before_dry_run && item.status === "diagnosed";
   const failedTrial =
     trial?.verdict === "does_not_recover" || trial?.verdict === "makes_worse";
   const simulated = item.data_source === "simulated";
@@ -252,6 +253,7 @@ export function FixPanel({ item }: { item: Case }) {
             : "Sign in as a reviewer to check whether it worked."}
         </SignInFirst>
       )}
+      {live && needsReview && <p>Review and accept the diagnosis before running the safety check.</p>}
       {live && reviewer && overruled && <p>{lock}</p>}
       {live && reviewer && !asking && (
         <>
@@ -267,7 +269,7 @@ export function FixPanel({ item }: { item: Case }) {
             )}
             <button
               className="control"
-              disabled={Boolean(busy) || overruled}
+              disabled={Boolean(busy) || overruled || needsReview}
               onClick={() => act("dry", () => api.dryRun(item.id, fix.id))}
             >
               {busy === "dry" ? "Checking…" : "Run safety check"}

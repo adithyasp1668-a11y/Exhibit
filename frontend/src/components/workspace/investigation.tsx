@@ -20,6 +20,9 @@ import { FixPanel } from "@/components/live/fix-panel";
 import { useAction, useCase, useLive } from "@/components/live/provider";
 import { Freshness } from "@/components/live/freshness";
 import { IncidentTimeline } from "@/components/live/incident-timeline";
+import { ProviderChoice } from "@/components/live/provider-choice";
+import { AutomationPanel } from "@/components/live/autopilot";
+import { RelatedIncidents } from "@/components/live/related-incidents";
 import { ReviewForm } from "@/components/live/review-form";
 import {
   alertTitle,
@@ -52,15 +55,18 @@ function StartButton({ item }: { item: Case }) {
   const { put } = useLive();
   const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
+  const [provider, setProvider] = useState("");
   const fresh = item.status === "new" || item.status === "failed";
   const running = item.status === "investigating";
   const start = () =>
     void run("start", async () => {
-      put(await api.investigate(item.id));
+      put(await api.investigate(item.id, provider));
       setSure(false);
     });
   return (
     <div className="start">
+      {item.metrics?.model && <small>Last diagnosis · {item.metrics.model}</small>}
+      {!running && <ProviderChoice onChange={setProvider} disabled={Boolean(busy)} />}
       {sure && (
         <button className="control" onClick={() => setSure(false)}>
           Keep it
@@ -374,6 +380,7 @@ export function Investigation({ id }: { id: string }) {
           )}
         </section>
         <section className="case-side">
+          <AutomationPanel item={item} />
           <Panel title="Is this the cause?">
             <div className="panel-copy">
               <ReviewForm
@@ -387,6 +394,7 @@ export function Investigation({ id }: { id: string }) {
               <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
             </div>
           </Panel>
+          <RelatedIncidents key={item.id} item={item} onOpen={show} />
         </section>
       </div>
     </>

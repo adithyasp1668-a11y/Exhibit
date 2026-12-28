@@ -11,6 +11,8 @@ directly and every endpoint gets them the same way:
           none | pending | dry_run_ready --choose a compared fix--> another action, pending
           no trial run, comparison, dry run or approval while its diagnosis stands rejected or corrected
           approving after a failed trial run needs a reason
+          an automatic fix needs no accepted diagnosis, but every limit in autopilot_policy.py instead
+          one approved command at a time across incidents linked to the same cause, see linking.py
           back to pending if the outcome of an approved command is unknown,
           then approved if a reviewer records that it ran
           approved: Exhibit checks the service for a few minutes, see watch.py
@@ -30,13 +32,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
 
-from . import comparison, impact, incomplete, order_incidents, recovery, simulation, watch
+from . import autopilot_policy, comparison, impact, incomplete, linking, order_incidents, recovery, simulation, watch
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
     ActionLogEntry,
     AlertIn,
     AlertmanagerAlert,
+    Automation,
     FixComparison,
     GeminiActionOut,
     Impact,
@@ -231,13 +234,16 @@ class CaseService:
             self.store.update_incident(inc)
         return len(stuck)
 
-    def start_investigation(self, incident_id: str) -> Incident:
+    def start_investigation(self, incident_id: str, automatic: bool = False) -> Incident:
         self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc = self._load(unit, incident_id)
             if inc.status == "investigating":
                 raise Conflict("This incident is already being investigated")
+            if automatic and inc.status != "new":
+                raise Conflict("Somebody has already started on this incident")
             self._refuse_if_running(unit, incident_id)
+            linking.keep(self.store, unit, inc)
             inc.status = "investigating"
             inc.error = None
             inc.tool_log, inc.causes, inc.unknowns = [], [], []
@@ -246,11 +252,55 @@ class CaseService:
             inc.corrected_cause = None
             inc.adversarial_check = None
             inc.inconclusive = False
-            inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
+            inc.timeline = [entry for entry in inc.timeline if entry.source == "system"]
             inc.metrics = None
+            inc.automation = None  # a person who starts again continues alone
+            if automatic:
+                inc.automation = Automation(status="working", step="Investigating", started_at=self.now())
+                inc.timeline.append(TimelineEntry(time=self.now(), text="Exhibit started to work on this by itself"))
             unit.save_incident(inc)
             unit.audit(incident_id, "investigation_started", {})
+            if automatic:
+                unit.audit(incident_id, "automation_started", {"actor": autopilot_policy.ACTOR})
         return inc
+
+    # -- automatic fixes ------------------------------------------------------
+
+    def update_automation(self, incident_id: str, **update: Any) -> Incident:
+        """Note how far Exhibit got by itself. Does nothing once a person has started again."""
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            if inc.automation:
+                inc.automation = inc.automation.model_copy(update=update)
+                unit.save_incident(inc)
+        return inc
+
+    def hand_over(self, incident_id: str, reason: str) -> None:
+        self._close_automation(incident_id, "handed_over", "A person has to continue", reason, f"Exhibit handed this to a person: {reason}")
+
+    def finish_automation(self, incident_id: str, summary: str) -> None:
+        self._close_automation(incident_id, "fixed", "Fixed", summary, "Exhibit fixed this incident by itself")
+
+    def _close_automation(self, incident_id: str, status: str, step: str, reason: str, note: str) -> None:
+        with self.store.unit() as unit:
+            inc = self._load(unit, incident_id)
+            if not inc.automation or inc.automation.finished_at:
+                return
+            inc.automation = inc.automation.model_copy(update={"status": status, "step": step, "reason": reason, "finished_at": self.now()})
+            inc.timeline.append(TimelineEntry(time=self.now(), text=note))
+            unit.save_incident(inc)
+            unit.audit(incident_id, f"automation_{status}", {"actor": autopilot_policy.ACTOR, "reason": reason})
+
+    def _refuse_unless_safe(self, inc: Incident) -> None:
+        """The limits stand in for a reviewer. They are checked again here, because things may have changed since."""
+        if not autopilot_policy.running(self.store):
+            raise Conflict("Automatic fixes were stopped.")
+        if not inc.automation or inc.automation.status != "working":
+            raise Conflict("Exhibit is not working on this incident by itself.")
+        checks = [*autopilot_policy.judge(self.store, inc, self.namespace, datetime.fromisoformat(self.now())), autopilot_policy.trial(inc)]
+        problem = autopilot_policy.failed(checks)
+        if problem:
+            raise Conflict(problem)
 
     # -- business impact ----------------------------------------------------
 
@@ -313,6 +363,7 @@ class CaseService:
                 reviewer=reviewer,
                 timestamp=self.now(),
             )
+            linking.keep(self.store, unit, inc)
             inc.reviews.insert(0, entry)
             inc.status = "rejected" if review.decision == "reject" else "confirmed"
             inc.corrected_cause = entry.corrected_cause
@@ -570,13 +621,17 @@ class CaseService:
             )
         return chosen
 
-    def dry_run(self, incident_id: str, action_id: str, actor: str) -> ProposedAction:
+    def dry_run(self, incident_id: str, action_id: str, actor: str, automatic: bool = False) -> ProposedAction:
         self._close_stuck(incident_id)
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status not in ("pending", "dry_run_ready"):
                 raise Conflict(f"Action is {action.status}; only a pending action can be dry run")
             self._refuse_if_overruled(inc)
+            if automatic:
+                self._refuse_unless_safe(inc)
+            elif inc.review_before_dry_run and inc.status != "confirmed":
+                raise Conflict("Review and accept the diagnosis before running the safety check")
             cmd = self._command(action)
             tx = self._open(unit, inc, action, "dry_run", actor)
 
@@ -607,7 +662,8 @@ class CaseService:
             raise CaseError(f"Dry run failed:\n{failure}") from failure
         return inc.proposed_action
 
-    def approve(self, incident_id: str, action_id: str, actor: str, reason: str = "") -> ProposedAction:
+    def approve(self, incident_id: str, action_id: str, actor: str, reason: str = "", automatic: bool = False) -> ProposedAction:
+        """Run the command. No route passes `automatic`: only autopilot.py does."""
         self._close_stuck(incident_id)
         reason = reason.strip()
         with self._keep_refusals(incident_id, action_id, actor, "approve"), self.store.unit() as unit:
@@ -617,12 +673,19 @@ class CaseService:
             self._refuse_if_overruled(inc)
             if inc.submitted_by and inc.submitted_by == actor:
                 raise Forbidden("You submitted this alert, so another reviewer must approve its action")
-            self._refuse_unless_accepted(inc)
+            if automatic:
+                self._refuse_unless_safe(inc)
+            else:
+                self._refuse_unless_accepted(inc)
             trial = action.simulation
             against_trial = trial is not None and trial.verdict in simulation.FAILED
             if against_trial and not reason:
                 raise CaseError(f"{trial.summary} Say why you are approving it anyway")
             cmd = self._command(action)
+            blocker = linking.blocker(self.store, unit, inc, action.command)
+            if blocker:
+                raise Conflict(blocker)
+            linking.keep(self.store, unit, inc, running=True)
             tx = self._open(unit, inc, action, "execute", actor)
             # Saved before the command starts, so that nothing that happens to it can lose who approved it and why.
             approval = {"actor": actor, "action_id": action_id, "transaction_id": tx.id, "command": action.command, "reason": reason}

@@ -5352,6 +5352,35 @@
             ],
             "title": "Business Recovered After S"
           },
+          "recovery_gap_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Gap S"
+          },
+          "recovery_gap_running": {
+            "type": "boolean",
+            "title": "Recovery Gap Running"
+          },
+          "orders_open": {
+            "type": "integer",
+            "title": "Orders Open"
+          },
+          "oldest_open_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exposure": {
             "items": {
               "$ref": "#/components/schemas/Exposure"
@@ -5374,6 +5403,10 @@
           "business_state",
           "business_recovered_at",
           "business_recovered_after_s",
+          "recovery_gap_s",
+          "recovery_gap_running",
+          "orders_open",
+          "oldest_open_order",
           "exposure"
         ],
         "title": "IncidentRecovery"
@@ -5484,6 +5517,35 @@
             ],
             "title": "Business Recovered After S"
           },
+          "recovery_gap_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Gap S"
+          },
+          "recovery_gap_running": {
+            "type": "boolean",
+            "title": "Recovery Gap Running"
+          },
+          "orders_open": {
+            "type": "integer",
+            "title": "Orders Open"
+          },
+          "oldest_open_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "exposure": {
             "items": {
               "$ref": "#/components/schemas/Exposure"
@@ -5513,6 +5575,10 @@
           "business_state",
           "business_recovered_at",
           "business_recovered_after_s",
+          "recovery_gap_s",
+          "recovery_gap_running",
+          "orders_open",
+          "oldest_open_order",
           "exposure",
           "timeline"
         ],
@@ -6494,6 +6560,32 @@
             ],
             "title": "Average Business Recovery S"
           },
+          "recovery_gaps": {
+            "type": "integer",
+            "title": "Recovery Gaps"
+          },
+          "average_recovery_gap_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Recovery Gap S"
+          },
+          "longest_running_gap_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Running Gap S"
+          },
           "orders_affected": {
             "type": "integer",
             "title": "Orders Affected"
@@ -6535,6 +6627,9 @@
           "waiting_for_business",
           "average_service_restoration_s",
           "average_business_recovery_s",
+          "recovery_gaps",
+          "average_recovery_gap_s",
+          "longest_running_gap_s",
           "orders_affected",
           "orders_recovered",
           "orders_open",
@@ -7069,6 +7164,24 @@
           "evidence_version"
         ],
         "title": "Version"
+      },
+      "OpenOrder": {
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "title": "Transaction Id"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transaction_id",
+          "since"
+        ],
+        "title": "OpenOrder"
       }
     }
   }

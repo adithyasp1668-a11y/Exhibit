@@ -54,6 +54,9 @@ def price_per_1m(model: str, today: Optional[date] = None) -> Tuple[float, float
 
     GEMINI_PRICE_INPUT_PER_1M and GEMINI_PRICE_OUTPUT_PER_1M override it, e.g. for another model.
     """
+    if model.startswith("gpt-"):
+        return (float(os.getenv("OPENAI_PRICE_INPUT_PER_1M") or 0.40),
+                float(os.getenv("OPENAI_PRICE_OUTPUT_PER_1M") or 1.60))
     if "flash-lite" in model:
         default = (0.30, 2.50)
     elif (today or date.today()) < date(2027, 1, 1):
@@ -75,6 +78,25 @@ def configured_models() -> List[str]:
         if name and name not in out:
             out.append(name)
     return out
+
+
+def provider_models() -> Dict[str, List[str]]:
+    return {
+        "gemini": configured_models(),
+        "openai": [os.getenv("OPENAI_MODEL") or "gpt-4.1-mini"],
+    }
+
+
+def selected_provider() -> str:
+    provider = os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
+    if provider not in ("gemini", "openai"):
+        raise ValueError("EXHIBIT_AI_PROVIDER must be gemini or openai")
+    return provider
+
+
+def available_providers() -> Dict[str, List[str]]:
+    return {name: models for name, models in provider_models().items()
+            if os.getenv(name.upper() + "_API_KEY", "").strip() not in ("", "your-key-here")}
 
 
 def _is_transient(exc: Exception) -> bool:
@@ -108,9 +130,12 @@ class GeminiClient:
         models: Optional[List[str]] = None,
         client: Any = None,
         sleep: Callable[[float], None] = time.sleep,
+        provider: Optional[str] = None,
     ) -> None:
-        self.api_key = os.getenv("GEMINI_API_KEY", "")
-        self.models = models or configured_models()
+        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        provider = provider or selected_provider()
+        self.openai = provider == "openai" and models is None and client is None
+        self.models = models or provider_models()["openai" if self.openai else "gemini"]
         self.model = self._first_healthy()
         self.prompt_tokens = 0
         self.output_tokens = 0  # includes thinking tokens, which are billed as output
@@ -121,6 +146,7 @@ class GeminiClient:
         self.served: List[str] = []  # model versions that actually answered
         self.on_retry: Optional[Callable[[str, int, float], None]] = None
         self.on_switch: Optional[Callable[[str, str, str], None]] = None
+        self.single_request = os.getenv("EXHIBIT_AI_MODE", "compact") == "compact" and client is None
         self._client = client
         self._sleep = sleep
 
@@ -139,13 +165,14 @@ class GeminiClient:
 
     def _get_client(self) -> Any:
         if self._client is None:
-            if not self.api_key:
+            if not self.api_key or self.api_key == "your-key-here":
                 raise GeminiUnavailable("GEMINI_API_KEY is not configured")
             from google import genai
             from google.genai import types
 
             timeout_ms = int(float(os.getenv("GEMINI_TIMEOUT_S", "40")) * 1000)
-            self._client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(timeout=timeout_ms))
+            self._client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(
+                timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1)))
         return self._client
 
     def _account(self, resp: Any) -> None:
@@ -166,9 +193,21 @@ class GeminiClient:
 
     def generate(self, contents: Any, config: Any = None) -> Any:
         """One generate_content call with up to MAX_RETRIES retries, moving to a fallback model if one is set."""
+        if self.openai:
+            from .openai_client import generate
+            if not os.getenv("OPENAI_API_KEY"):
+                raise GeminiUnavailable("OPENAI_API_KEY is not configured")
+            try:
+                response = generate(self.model, contents, config)
+            except Exception as exc:
+                if getattr(exc, "response", None) is not None:
+                    raise GeminiUnavailable(f"OpenAI HTTP {exc.response.status_code}") from exc
+                raise GeminiUnavailable(f"OpenAI request failed: {type(exc).__name__}") from exc
+            self._account(response)
+            return response
         client = self._get_client()
         retries_here = 0  # on the current model
-        retries_left = MAX_RETRIES
+        retries_left = 0 if self.single_request else MAX_RETRIES
 
         while True:
             try:
@@ -181,7 +220,7 @@ class GeminiClient:
 
                 daily = _is_daily_quota(exc)
                 reason = "today's request quota for this model is used up" if daily else _short(exc)
-                fallback = self._next_model()
+                fallback = None if self.single_request else self._next_model()
                 hung = "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower()
                 if daily or (fallback and (hung or retries_here >= RETRIES_BEFORE_FALLBACK)):
                     _cooling_down[self.model] = time.monotonic() + (QUOTA_COOLDOWN_S if daily else COOLDOWN_S)
@@ -197,7 +236,7 @@ class GeminiClient:
                         self.on_switch(previous, fallback, reason)
                     continue
                 if retries_left == 0:
-                    raise GeminiUnavailable(f"API unavailable after {MAX_RETRIES} retries ({reason})") from exc
+                    raise GeminiUnavailable(f"API unavailable after {self.retries} retries ({reason})") from exc
 
                 delay = (2**retries_here) + random.uniform(0.1, 0.6)
                 asked = _server_retry_delay(exc)

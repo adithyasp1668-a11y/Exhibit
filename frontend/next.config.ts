@@ -31,6 +31,15 @@ const nextConfig: NextConfig = {
           "/api/v1/:section(session|orders|services|incidents|evidence|traces|actions|recovery)/:path*",
         destination: `${apiInternalUrl}/api/v1/:section/:path*`,
       },
+      // V2 is read-only here. Its event intake is for connected systems only.
+      {
+        source: "/api/v2/service-snapshots",
+        destination: `${apiInternalUrl}/api/v2/service-snapshots`,
+      },
+      {
+        source: "/api/v2/transactions/:path*",
+        destination: `${apiInternalUrl}/api/v2/transactions/:path*`,
+      },
       // The API that runs today. Only what the screens use is passed on, so
       // the Alertmanager webhook is not reachable through the website.
       {
@@ -39,7 +48,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:
-          "/api/:section(incidents|exhibits|transactions|health|eval|lab)/:path*",
+          "/api/:section(incidents|exhibits|transactions|health|eval|lab|autopilot)/:path*",
         destination: `${apiInternalUrl}/api/:section/:path*`,
       },
     ];

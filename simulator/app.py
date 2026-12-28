@@ -29,6 +29,8 @@ from .model import SERVICES, Cluster, iso
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIO_DIR = Path(os.getenv("SCENARIO_DIR", ROOT / "faults" / "scenarios"))
+# The token goes only to a backend on this machine: the usual one, or the one of ./demo.sh.
+LOCAL_BACKENDS = tuple(f"http://127.0.0.1:{port}/api/alerts/alertmanager" for port in (8000, 18001))
 WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "http://127.0.0.1:8000/api/alerts/alertmanager")
 # A new fault is backdated so there is something to investigate right away.
 FAULT_AGE_S = 240
@@ -217,7 +219,7 @@ def _inject(body: Inject) -> Dict[str, Any]:
         try:
             headers = {}
             token = os.getenv("ALERTMANAGER_TOKEN")
-            if token and WEBHOOK_URL == "http://127.0.0.1:8000/api/alerts/alertmanager":
+            if token and WEBHOOK_URL in LOCAL_BACKENDS:
                 headers["Authorization"] = "Bearer " + token
             resp = httpx.post(WEBHOOK_URL, headers=headers, json={"version": "4", "alerts": [alert]}, timeout=10.0)
             resp.raise_for_status()

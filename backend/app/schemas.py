@@ -242,7 +242,7 @@ class TimelineEntry(BaseModel):
     text: str
     exhibits: List[str] = Field(default_factory=list)
     # "gemini" entries are rebuilt on a rerun; the others are history and stay.
-    source: Literal["system", "gemini"] = "system"
+    source: Literal["system", "gemini", "openai"] = "system"
 
 
 class InvestigationMetrics(BaseModel):
@@ -305,6 +305,25 @@ class Impact(BaseModel):
     services: List[ServiceImpact]
 
 
+class AutomationCheck(BaseModel):
+    """One limit for automatic fixes, and whether this incident met it."""
+
+    label: str
+    ok: bool
+    detail: str
+
+
+class Automation(BaseModel):
+    """What Exhibit did with this incident by itself. None on an incident that people handled from the start."""
+
+    status: Literal["working", "watching", "fixed", "handed_over"]
+    step: str
+    started_at: str
+    finished_at: Optional[str] = None
+    reason: Optional[str] = None  # why a person has to continue, or how the recovery was shown
+    checks: List[AutomationCheck] = Field(default_factory=list)
+
+
 IncidentStatus = Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"]
 
 
@@ -326,6 +345,7 @@ class Incident(BaseModel):
     timeline: List[TimelineEntry] = Field(default_factory=list)
     proposed_action: Optional[ProposedAction] = None
     fix_comparison: Optional[FixComparison] = None  # the newest one
+    automation: Optional[Automation] = None
     action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)
     corrected_cause: Optional[CorrectedCause] = None
@@ -334,6 +354,7 @@ class Incident(BaseModel):
     data_source: Literal["cluster", "simulated"] = "cluster"
     runbook_used: Optional[str] = None
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
+    review_before_dry_run: bool = False
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
     impact: Optional[Impact] = None
@@ -381,6 +402,8 @@ class IncompleteTransaction(BaseModel):
 class ConfigOut(BaseModel):
     data_source: Literal["cluster", "simulated"]
     models: List[str]
+    ai_provider: Optional[Literal["gemini", "openai"]] = None
+    ai_providers: Dict[str, List[str]] = Field(default_factory=dict)
     reviewers_configured: bool
     offline_demo: Optional[bool] = None  # set only by demo/offline.py
 

@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import select, update, delete
 
 from .api.deps import get_store
+from .gemini_client import provider_models, selected_provider
 from .auth import require_reviewer
 from .db import Diagnosis
 from .purchases import ROOT, case_id, current, writer, canonical, check
@@ -121,7 +122,7 @@ def snapshot(rows, data, model):
 async def diagnose(rows):
     if str(ROOT/"member3") not in sys.path:
         sys.path.append(str(ROOT/"member3"))
-    model = os.getenv("GEMINI_MODEL") or "gemini-unconfigured"
+    model = provider_models()[selected_provider()][0]
     from intelligence.handoff import investigate
     from intelligence.models import InvestigationInput, Evidence
     from intelligence.sources import Lab
@@ -154,7 +155,7 @@ async def investigate_order(order:UUID,store=Depends(get_store),actor=Depends(re
     with writer(store) as db:
         rows, view = current(db,key)
         check(view["state"]!="manual_review","Resolve conflicting or uncertain evidence first")
-        ident = key+"/"+str(len(rows))+"/"+os.getenv("GEMINI_MODEL","")
+        ident = key+"/"+str(len(rows))+"/"+provider_models()[selected_provider()][0]
         prior = json.loads(db.scalar(select(Diagnosis.data).where(Diagnosis.id==ident)) or "{}")
         if prior.get("finding") and (prior["finding"]["outcome"]!="unavailable" or now-prior["at"]<60):
             return prior

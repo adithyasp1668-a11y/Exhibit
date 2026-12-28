@@ -60,7 +60,7 @@ class Copilot:
     def __init__(self, store: CaseStore) -> None:
         self.store = store
 
-    def ask(self, incident_id: str, question: str) -> AskOut:
+    def ask(self, incident_id: str, question: str, provider: str | None = None) -> AskOut:
         inc = self.store.get_incident(incident_id)
         if not inc:
             raise NotFound(f"Incident {incident_id} not found")
@@ -69,7 +69,8 @@ class Copilot:
         try:
             from google.genai import types
 
-            resp = GeminiClient().generate(
+            client = GeminiClient(provider=provider) if provider else GeminiClient()
+            resp = client.generate(
                 prompt,
                 types.GenerateContentConfig(response_mime_type="application/json", response_schema=AskOut, temperature=0.1),
             )
@@ -81,4 +82,4 @@ class Copilot:
         except GeminiUnavailable as exc:
             raise CopilotUnavailable(str(exc)) from exc
         except Exception as exc:
-            raise CopilotFailed(f"Copilot failed: {exc}") from exc
+            raise CopilotFailed("The model answer could not be validated.") from exc

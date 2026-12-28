@@ -34,6 +34,9 @@ Member 1: the website only passes on the API sections listed in frontend/next.co
 | --- | --- |
 | service_restored_at | When the service was first shown to be healthy after the failure. service_restored_source says how: shipping_check (the lab adapter), alerts_ended (Alertmanager), recovery_check, recovery_watch or reviewer. |
 | business_recovered_at | When customers got what they paid for. With orders this is the last confirmation, and only after every affected order was verified. Without orders it is when requests to the storefront stopped failing. |
+| recovery_gap_s | Seconds from service_restored_at to business_recovered_at, and 0 if customers recovered first. While recovery_gap_running is true customers still wait, and it is the time so far. null when the service is not known to be healthy, or when nothing shows how long customers waited. Without orders it only counts up to the last impact measurement. The cohort is every order linked to the incident. |
+| orders_open, oldest_open_order | Affected orders that are not recovered yet, and the one that has waited longest, with the time it was paid. |
+| average_recovery_gap_s, recovery_gaps, longest_running_gap_s | The average covers finished gaps only, and recovery_gaps is how many there are. Running ones are never averaged in. |
 | business_state | open, manual_review, recovered, not_affected, or unknown when nothing links the incident to customers. |
 | exposure | By currency, in minor units. Paid orders without a verified shipment. It is not a realized loss. |
 | waiting_for_business | Incidents whose service is healthy while customers still wait. |

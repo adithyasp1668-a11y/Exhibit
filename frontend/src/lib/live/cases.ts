@@ -1,4 +1,5 @@
 import type {
+  OpenStep,
   Case,
   Cause,
   Edge,
@@ -14,6 +15,7 @@ export interface CaseState {
     | "new"
     | "investigating"
     | "failed"
+    | "auto"
     | "review"
     | "fix"
     | "check"
@@ -71,6 +73,15 @@ export function caseState(item: Case): CaseState {
         open: true,
       };
   }
+  // While Exhibit works on a case by itself, nobody has to act on it.
+  const auto = item.automation?.status;
+  if (auto === "working" || auto === "watching")
+    return {
+      key: "auto",
+      label: auto === "working" ? "Fixing by itself" : "Checking the fix",
+      tone: "busy",
+      open: true,
+    };
   // A command that already ran matters more than the verdict on the diagnosis.
   if (fix?.status === "approved") {
     if (recovered(fix))
@@ -114,7 +125,16 @@ export function caseState(item: Case): CaseState {
 
 /** Whether a cause, a fix or its result is waiting for a person to decide. */
 export const needsPerson = (item: Case) =>
-  ["review", "fix", "check"].includes(caseState(item).key);
+  ["review", "fix", "check"].includes(caseState(item).key) ||
+  (item.status === "failed" && item.automation?.status === "handed_over");
+
+/** Unanswered steps that a person has to answer. Exhibit answers its own while it still works on a case. */
+export const stepsForPeople = (steps: OpenStep[], cases: Case[]) => {
+  const own = new Set(
+    cases.filter((item) => caseState(item).key === "auto").map(({ id }) => id),
+  );
+  return steps.filter((step) => !own.has(step.transaction.incident_id));
+};
 
 /** Fixes can be compared on the practice cluster, until one has run or was blocked. */
 export function canCompare(item: Case): boolean {
@@ -201,6 +221,8 @@ export function canRunFix(item: Case): boolean {
 
 /** Why the approve button is locked, or null when it may be pressed. */
 export function approvalLock(item: Case, reviewer: string): string | null {
+  if (item.automation?.status === "working")
+    return "Exhibit is working on this by itself. Stop automatic fixes to take over.";
   const fix = item.proposed_action;
   if (item.status === "diagnosed")
     return "Accept the cause first. The fix is only right if the cause is.";

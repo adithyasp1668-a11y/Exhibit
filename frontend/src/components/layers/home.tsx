@@ -2,8 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight, Menu, X } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { FEATURES, STATEMENT, TEAM, TECHNOLOGIES } from "./content";
+import { FEATURES, HERO_METRICS, STATEMENT, TEAM, TECHNOLOGIES } from "./content";
+import { IntegrationSection } from "./integration-section";
+import { PricingSection } from "./pricing-section";
 import type { Pose } from "./stage";
 
 const SEEN = "exibit.layers-intro";
@@ -23,6 +26,14 @@ const mix = (a: Pose, b: Pose, t: number): Pose => ({
   flip: a.flip + (b.flip - a.flip) * t,
 });
 
+const NAV_LINKS = [
+  { href: "#features", label: "Features" },
+  { href: "#integrate", label: "Integrate" },
+  { href: "#pricing", label: "Plans" },
+  { href: "#technologies", label: "Stack" },
+  { href: "#team", label: "Team" },
+] as const;
+
 export function LayersHome() {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -30,19 +41,30 @@ export function LayersHome() {
   const [noStage, setNoStage] = useState(false);
   const [active, setActive] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const read = () => setScrolled(scrollY > innerHeight * 0.6);
+    const read = () => setScrolled(scrollY > 48);
     read();
     addEventListener("scroll", read, { passive: true });
     return () => removeEventListener("scroll", read);
   }, []);
 
   useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  useEffect(() => {
     const page = root.current;
     const surface = canvas.current;
     if (!page || !surface) return;
     const quiet = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mobile = window.innerWidth < 960;
     let seen = false;
     try {
       seen = sessionStorage.getItem(SEEN) === "1";
@@ -51,7 +73,7 @@ export function LayersHome() {
     let gone = false;
     let raf = 0;
     let undo = () => {};
-    const stay = quiet || seen;
+    const stay = quiet || seen || mobile;
     if (!stay) document.documentElement.classList.add("layers-hold");
     const reveal = () => {
       document.documentElement.classList.remove("layers-hold");
@@ -61,7 +83,7 @@ export function LayersHome() {
       } catch {}
     };
     // Whatever happens to the 3D, the page itself always opens.
-    const fallback = window.setTimeout(reveal, 7000);
+    const fallback = window.setTimeout(reveal, stay ? 0 : 7000);
 
     import("./stage")
       .then(async ({ createStage, clamp, smooth }) => {
@@ -70,7 +92,13 @@ export function LayersHome() {
         if (gone) return;
         const stage = createStage(surface, font, stay);
         const part = (id: string) => page.querySelector<HTMLElement>(`#${id}`)!;
-        const [statement, features, technologies, team, close] = ["statement", "features", "technologies", "team", "close"].map(part);
+        const [statement, features, integrate, team, close] = [
+          "statement",
+          "features",
+          "integrate",
+          "team",
+          "close",
+        ].map(part);
         let last = performance.now();
         let opened = false;
         let shown = -1;
@@ -98,28 +126,35 @@ export function LayersHome() {
           }
           const y = scrollY;
           const vh = innerHeight;
-          const travel = features.offsetHeight - vh;
+          const narrow = innerWidth < 960;
+          const travel = Math.max(1, features.offsetHeight - vh);
           const inside = clamp((y - features.offsetTop) / travel);
           const index = Math.min(FEATURES.length - 1, Math.floor(inside * FEATURES.length));
-          if (index !== shown) {
+          if (!narrow && index !== shown) {
             shown = index;
             setActive(index);
           }
 
+          const read = clamp((y - statement.offsetTop + vh * 0.2) / Math.max(1, statement.offsetHeight - vh));
+          statement.style.setProperty("--lit", String(read * (WORDS.length + 1)));
+
+          if (narrow) {
+            wasHidden = true;
+            return;
+          }
+
           let goal: Pose;
-          if (y < technologies.offsetTop + vh * 0.1) {
+          if (y < integrate.offsetTop + vh * 0.1) {
             const start = statement.offsetTop - vh * 0.1;
-            const entering = smooth(clamp((y - start) / (features.offsetTop - start)));
+            const entering = smooth(clamp((y - start) / Math.max(1, features.offsetTop - start)));
             goal = mix(HERO, { ...APART, active: entering > 0.92 ? index : -1 }, entering);
-            const read = clamp((y - statement.offsetTop + vh * 0.2) / (statement.offsetHeight - vh));
-            statement.style.setProperty("--lit", String(read * (WORDS.length + 1)));
           } else {
             const leaving = smooth(clamp((y - (close.offsetTop - vh)) / vh));
             goal = mix(BACK, CLOSE, leaving);
             team.style.setProperty("--fade", String(1 - clamp(leaving * 3)));
           }
-          // The technologies section is solid, so there is nothing to draw behind it.
-          const hidden = y > technologies.offsetTop + 2 && y + vh < team.offsetTop - 2;
+          // Integrate, Pricing, and Technologies are solid, so nothing is drawn behind them.
+          const hidden = y > integrate.offsetTop + 2 && y + vh < team.offsetTop - 2;
           if (hidden) {
             wasHidden = true;
             return;
@@ -153,8 +188,9 @@ export function LayersHome() {
   }, []);
 
   const go = (index: number) => {
+    setActive(index);
     const section = document.getElementById("features");
-    if (!section) return;
+    if (!section || innerWidth < 960) return;
     const travel = section.offsetHeight - innerHeight;
     scrollTo({ top: section.offsetTop + (travel * (index + 0.5)) / FEATURES.length, behavior: "smooth" });
   };
@@ -168,33 +204,91 @@ export function LayersHome() {
       <Image className="lx-mark" src="/brand/lockup.png" alt="" width={1680} height={320} priority />
 
       <header className="lx-top">
-        <Link href="/" aria-label="Exhibit home">
+        <Link href="/" className="lx-brand" aria-label="Exhibit home">
           <Image src="/brand/lockup.png" alt="Exhibit" width={1680} height={320} priority />
         </Link>
-        <nav aria-label="Main">
-          <a href="#features">Features</a>
-          <a href="#technologies">Technologies</a>
-          <a href="#team">Team</a>
+
+        <nav className="lx-desktop-nav" aria-label="Main">
+          {NAV_LINKS.map((link) => (
+            <a key={link.href} href={link.href}>
+              {link.label}
+            </a>
+          ))}
         </nav>
-        <Link className="lx-top-button" href="/overview" tabIndex={scrolled ? undefined : -1}>Open the workspace</Link>
+
+        <div className="lx-top-actions">
+          <Link className="lx-top-button" href="/overview">
+            <span>Open workspace</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            className="lx-menu-btn"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={menuOpen}
+            aria-controls="lx-mobile-nav"
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
+        </div>
       </header>
+
+      {menuOpen && (
+        <nav id="lx-mobile-nav" className="lx-mobile-nav" aria-label="Mobile navigation">
+          {NAV_LINKS.map((link) => (
+            <a key={link.href} href={link.href} onClick={() => setMenuOpen(false)}>
+              {link.label}
+            </a>
+          ))}
+          <Link href="/overview" className="lx-mobile-cta" onClick={() => setMenuOpen(false)}>
+            <span>Open the workspace</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </nav>
+      )}
 
       <main>
         <section className="lx-hero">
           <div className="lx-hero-text">
+            <span className="lx-hero-pill">
+              <span className="lx-dot" aria-hidden="true" />
+              Evidence-backed incident investigation
+            </span>
             <h1>See how it knows.</h1>
-            <p>AI that investigates cloud failures and shows its evidence.</p>
-            <Link className="lx-button" href="/overview">Open the workspace</Link>
+            <p>
+              AI that investigates cloud failures, anchors every claim to telemetry evidence, and
+              deploys proven fixes within the limits you set.
+            </p>
+            <div className="lx-hero-ctas">
+              <Link className="lx-button" href="/overview">
+                <span>Open the workspace</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              <a className="lx-button-ghost" href="#integrate">
+                How to integrate
+              </a>
+            </div>
+            <dl className="lx-hero-metrics">
+              {HERO_METRICS.map((item) => (
+                <div key={item.value}>
+                  <dt>{item.value}</dt>
+                  <dd>{item.label}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
         <section id="statement" className="lx-say">
           <div>
-          <p>
-            {WORDS.map((word, i) => (
-              <span key={i} style={{ "--i": i } as CSSProperties}>{word} </span>
-            ))}
-          </p>
+            <p>
+              {WORDS.map((word, i) => (
+                <span key={i} style={{ "--i": i } as CSSProperties}>
+                  {word}{" "}
+                </span>
+              ))}
+            </p>
           </div>
         </section>
 
@@ -203,16 +297,32 @@ export function LayersHome() {
             <div className="lx-panel">
               <figure>
                 {FEATURES.map((feature, i) => (
-                  <Image key={feature.name} data-on={i === active} src={`/layers/${feature.image}.webp`} alt={feature.alt} fill sizes="42vw" loading="eager" />
+                  <Image
+                    key={feature.name}
+                    data-on={i === active}
+                    src={`/layers/${feature.image}.webp`}
+                    alt={feature.alt}
+                    fill
+                    sizes="(max-width: 959px) 100vw, 42vw"
+                    loading="eager"
+                  />
                 ))}
               </figure>
               <ol>
                 {FEATURES.map((feature, i) => (
                   <li key={feature.name} data-on={i === active}>
                     <h2>
-                      <button type="button" aria-current={i === active || undefined} onClick={() => go(i)}>{feature.name}</button>
+                      <button
+                        type="button"
+                        aria-current={i === active || undefined}
+                        onClick={() => go(i)}
+                      >
+                        {feature.name}
+                      </button>
                     </h2>
-                    <div><p>{feature.text}</p></div>
+                    <div>
+                      <p>{feature.text}</p>
+                    </div>
                   </li>
                 ))}
               </ol>
@@ -220,22 +330,32 @@ export function LayersHome() {
           </div>
         </section>
 
+        <IntegrationSection />
+
+        <PricingSection />
+
         <section id="technologies" className="lx-tech">
           <div className="lx-tech-panel">
-          <div className="lx-tech-image">
-            <Image src="/layers/cluster.webp" alt="A field of graphite, copper and glass hexagons, like services in a cluster" fill sizes="100vw" />
-          </div>
-          <div className="lx-tech-body">
-            <h2>What it’s made of.</h2>
-            <ul>
-              {TECHNOLOGIES.map(([name, role]) => (
-                <li key={name}>
-                  <strong>{name}</strong>
-                  <span>{role}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+            <div className="lx-tech-image">
+              <Image
+                src="/layers/cluster.webp"
+                alt="A field of graphite, copper and glass hexagons, like services in a cluster"
+                fill
+                sizes="100vw"
+              />
+            </div>
+            <div className="lx-tech-body">
+              <p className="lx-eyebrow lx-eyebrow-dark">Architecture stack</p>
+              <h2>What it’s made of.</h2>
+              <ul>
+                {TECHNOLOGIES.map(([name, role]) => (
+                  <li key={name}>
+                    <strong>{name}</strong>
+                    <span>{role}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 
@@ -253,10 +373,51 @@ export function LayersHome() {
         <section id="close" className="lx-close">
           <div>
             <h2>Look inside.</h2>
-            <Link className="lx-button" href="/overview">Open the workspace</Link>
+            <p className="lx-close-sub">
+              Inspect a live case, check your telemetry compatibility, or start in Shadow Mode with
+              zero production writes.
+            </p>
+            <div className="lx-hero-ctas">
+              <Link className="lx-button" href="/overview">
+                <span>Open the workspace</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+              <a className="lx-button-ghost" href="#pricing">
+                Compare plans
+              </a>
+            </div>
           </div>
         </section>
       </main>
+
+      <footer className="lx-footer">
+        <div className="lx-wrap lx-footer-inner">
+          <div className="lx-footer-brand">
+            <Image src="/brand/lockup-dark.png" alt="Exhibit" width={1680} height={320} />
+            <p>Every diagnosis comes with its evidence.</p>
+          </div>
+          <div className="lx-footer-cols">
+            <div>
+              <h3>Product</h3>
+              <a href="#features">Features</a>
+              <a href="#integrate">Integration guide</a>
+              <a href="#pricing">Plans &amp; tiers</a>
+              <a href="#technologies">Stack</a>
+            </div>
+            <div>
+              <h3>Workspace</h3>
+              <Link href="/overview">Overview</Link>
+              <Link href="/incidents">Incidents</Link>
+              <Link href="/fault-dna">Fault DNA</Link>
+              <Link href="/integrations">Data sources</Link>
+            </div>
+          </div>
+        </div>
+        <div className="lx-wrap lx-footer-bottom">
+          <span>Built in Bengaluru by Team Telepath</span>
+          <span>MIT License</span>
+        </div>
+      </footer>
     </div>
   );
 }

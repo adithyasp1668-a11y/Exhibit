@@ -6,7 +6,7 @@ from types import SimpleNamespace
 SIM = "http://127.0.0.1:19900"
 if (os.environ.get("EXHIBIT_SIMULATOR_URL") != SIM or
         any(os.environ.get(k) != SIM for k in ("LOKI_URL", "PROMETHEUS_URL", "JAEGER_URL")) or
-        os.environ.get("GEMINI_API_KEY") or os.environ.get("PYTHON_DOTENV_DISABLED") != "1"):
+        os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("PYTHON_DOTENV_DISABLED") != "1"):
     raise RuntimeError("Start only via demo/api.sh")
 
 from fastapi import Request
@@ -27,6 +27,11 @@ def local_stats():
 
 
 class OfflineInvestigation(InvestigationOrchestrator):
+    def __init__(self, store, gemini_factory):
+        super().__init__(store, gemini_factory)
+        self.compact = False
+        self.max_attempts = 1
+
     def _opening(self, incident, evidence):
         if incident.data_source != "simulated":
             raise ValueError("Simulator required")
@@ -98,7 +103,7 @@ class OfflineCopilot(Copilot):
 
 
 def offline_config():
-    return {**get_config(), "models": ["Offline demo · local rules"], "offline_demo": True}
+    return {**get_config(), "models": ["Offline demo · local rules"], "offline_demo": True, "ai_provider": None, "ai_providers": {}}
 
 
 store = CaseStore()

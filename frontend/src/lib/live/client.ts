@@ -2,6 +2,7 @@ import type { SessionInfo } from "@/types/contracts";
 import { explain, OFFLINE } from "@/lib/messages";
 import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
 import type {
+  Autopilot,
   Case,
   Config,
   CorrectedCause,
@@ -171,11 +172,11 @@ export const api = {
   cases: () => request<Case[]>("/api/incidents"),
   case: (caseId: string) => request<Case>(`/api/incidents/${id(caseId)}`),
   createAlert: (alert: NewAlert) => post<Case>("/api/alerts", alert),
-  investigate: (caseId: string) =>
-    post<Case>(`/api/incidents/${id(caseId)}/investigate`),
-  ask: (caseId: string, question: string) =>
+  investigate: (caseId: string, provider?: string) =>
+    post<Case>(`/api/incidents/${id(caseId)}/investigate${provider ? "?provider=" + encodeURIComponent(provider) : ""}`),
+  ask: (caseId: string, question: string, provider?: string) =>
     post<{ answer: string; cited_exhibits: string[] }>(
-      `/api/incidents/${id(caseId)}/ask`,
+      `/api/incidents/${id(caseId)}/ask${provider ? "?provider=" + encodeURIComponent(provider) : ""}`,
       { question },
       90_000,
     ),
@@ -218,6 +219,9 @@ export const api = {
     request<EvidenceRecord>(`/api/exhibits/${id(evidenceId)}`),
   health: (service: string) => request<Health>(`/api/health/${id(service)}`),
   evaluation: () => request<Evaluation>("/api/eval/latest"),
+  autopilot: () => request<Autopilot>("/api/autopilot"),
+  stopAutopilot: () => post<Autopilot>("/api/autopilot/stop", {}),
+  resumeAutopilot: () => post<Autopilot>("/api/autopilot/resume/review", {}),
   lab: () => request<LabState>("/api/lab"),
   startLab: (choice: string) =>
     post<{ incident: string }>(`/api/lab/start/${id(choice)}`),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
+from ..gemini_client import provider_models, selected_provider
 from pathlib import Path
 from typing import Any, Dict
 
@@ -28,7 +28,7 @@ def latest_evaluation(results_dir: Path = RESULTS_DIR) -> Dict[str, Any]:
         return json.loads(summaries[0].read_text(encoding="utf-8"))
     return {
         "run_id": "no-eval-run-yet",
-        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        "model": provider_models()[selected_provider()][0],
         "scenarios_count": 0,
         "runs_per_scenario": 0,
         "summary": {"exhibit": dict(_NOT_MEASURED), "baseline": dict(_NOT_MEASURED)},

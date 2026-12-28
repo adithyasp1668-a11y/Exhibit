@@ -18,7 +18,7 @@ from sqlalchemy import func, literal_column, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .db import AuditRow, ExhibitCounterRow, ExhibitRow, IncidentRow, LabAnswerRow, TransactionRow, open_database
+from .db import AutopilotSwitchRow, AuditRow, ExhibitCounterRow, ExhibitRow, IncidentLinkRow, IncidentRow, LabAnswerRow, TransactionRow, open_database
 from .schemas import Incident, SimilarIncidentRef, Transaction, TransactionKind, TransactionStatus
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "exhibit.db"
@@ -58,6 +58,13 @@ class Unit:
 
     def audit(self, incident_id: str, event_type: str, payload: Dict[str, Any]) -> None:
         self._session.add(AuditRow(incident_id=incident_id, event_type=event_type, payload=json.dumps(payload), created_at=_now()))
+
+    def decide_link(self, incident_id: str, other_id: str, state: str, actor: str, reason: str) -> None:
+        """Replace the decision about this pair. Both audit trails keep every earlier one."""
+        first, second = sorted((incident_id, other_id))
+        self._session.merge(IncidentLinkRow(first=first, second=second, state=state, actor=actor, reason=reason, decided_at=_now()))
+        for case, other in ((incident_id, other_id), (other_id, incident_id)):
+            self.audit(case, "incident_link_decided", {"actor": actor, "other": other, "state": state, "reason": reason})
 
     def running_transactions(self, incident_id: Optional[str] = None) -> List[Transaction]:
         query = select(TransactionRow).where(TransactionRow.status == "running").order_by(TransactionRow.id)
@@ -191,6 +198,38 @@ class CaseStore:
             if len(matches) >= limit:
                 break
         return matches
+
+    def link_decisions(self, incident_id: str) -> Dict[str, Dict[str, str]]:
+        """What reviewers decided about this incident and others, by the other's ID."""
+        here = (IncidentLinkRow.first == incident_id) | (IncidentLinkRow.second == incident_id)
+        with self._read() as session:
+            rows = session.scalars(select(IncidentLinkRow).where(here)).all()
+            return {r.second if r.first == incident_id else r.first: {"state": r.state, "actor": r.actor, "reason": r.reason} for r in rows}
+
+    # -- automatic fixes --------------------------------------------------------
+
+    def autopilot_switch(self) -> Optional[Dict[str, Any]]:
+        with self._read() as session:
+            row = session.scalar(select(AutopilotSwitchRow).order_by(AutopilotSwitchRow.id.desc()).limit(1))
+            return dict(running=row.running, changed_by=row.changed_by, changed_at=row.changed_at, reason=row.reason) if row else None
+
+    def switch_autopilot(self, running: bool, actor: str, reason: str) -> None:
+        with self._write() as session:
+            session.add(AutopilotSwitchRow(running=running, changed_by=actor, changed_at=_now(), reason=reason))
+
+    def new_incidents(self) -> List[str]:
+        """IDs of incidents from monitoring that nobody has started on, oldest first. A person's own reports are left out."""
+        field = lambda name: func.json_extract(IncidentRow.data, "$." + name)  # noqa: E731
+        query = select(IncidentRow.id).where(
+            field("status") == "new", field("alert_fingerprint").is_not(None), field("submitted_by").is_(None)
+        ).order_by(IncidentRow.created_at)
+        with self._read() as session:
+            return list(session.scalars(query))
+
+    def automated_incidents(self, status: str) -> List[Incident]:
+        query = select(IncidentRow.data).where(func.json_extract(IncidentRow.data, "$.automation.status") == status)
+        with self._read() as session:
+            return [Incident.model_validate_json(data) for data in session.scalars(query)]
 
     # -- Fault Lab ------------------------------------------------------------
 

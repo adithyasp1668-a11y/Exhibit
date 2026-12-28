@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 lab = Path(__file__).resolve().parent
 os.environ.update(
-    EXHIBIT_SIMULATOR_URL="", GEMINI_API_KEY="", GOOGLE_API_KEY="", EXHIBIT_REVIEWERS="",
+    EXHIBIT_SIMULATOR_URL="", EXHIBIT_AI_PROVIDER="gemini", OPENAI_API_KEY="", GEMINI_API_KEY="", GOOGLE_API_KEY="", EXHIBIT_REVIEWERS="",
     EXHIBIT_DB_PATH=str(lab / ".local/lab.db"), K8S_NAMESPACE="default",
     KUBECONFIG=str(lab / ".local/reader"), PYTHON_DOTENV_DISABLED="1",
     PROMETHEUS_URL="http://127.0.0.1:19090", LOKI_URL="http://127.0.0.1:13100",

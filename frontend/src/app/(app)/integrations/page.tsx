@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import {
   Activity,
   BellRing,
@@ -11,9 +12,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { LinkBadge, Problem, Tag } from "@/components/live/bits";
-import { useAction, useLive } from "@/components/live/provider";
+import { useAction, useLive, useLoad, useSignIn } from "@/components/live/provider";
 import { useLedger } from "@/components/live/purchases";
-import { Heading } from "@/components/workspace/common";
+import { request } from "@/lib/live/client";
+import { formatUtcTimestamp } from "@/lib/format";
+import { Heading, Panel } from "@/components/workspace/common";
 import {
   SOURCES,
   sourceStatus,
@@ -21,6 +24,63 @@ import {
   type SourceName,
   type Tone,
 } from "@/lib/live/cases";
+
+type Snapshot = {
+  source: string;
+  sampled_at: string;
+  stale: boolean;
+  services: {
+    service: string;
+    requests_per_second: number | null;
+    error_percent: number | null;
+    p95_ms: number | null;
+    unavailable?: boolean;
+  }[];
+};
+
+function ServiceMetrics() {
+  const { reviewer } = useSignIn();
+  const { data, error, reload } = useLoad(reviewer?.name ?? null, () =>
+    request<{ sources: Snapshot[] }>("/api/v2/service-snapshots"),
+  );
+  useEffect(() => {
+    if (!reviewer) return;
+    const timer = setInterval(reload, 30_000);
+    return () => clearInterval(timer);
+  }, [reviewer, reload]);
+  if (!reviewer) return null;
+  const value = (n: number | null) => n == null ? "—" : n.toFixed(2);
+  return (
+    <Panel title="Connected services">
+      <Problem>{error}</Problem>
+      {data?.sources.length === 0 && <p>No service metrics received yet.</p>}
+      {data?.sources.map((report) => (
+        <section key={report.source}>
+          <h3>{report.source} · {formatUtcTimestamp(report.sampled_at)}</h3>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Service</th><th>Sample</th><th>Requests/s</th><th>Errors (%)</th><th>p95 (ms)</th></tr>
+              </thead>
+              <tbody>
+                {report.services.map((row) => (
+                  <tr key={row.service}>
+                    <td>{row.service}</td>
+                    <td>{report.stale ? "Stale" : row.unavailable ? "Unavailable" :
+                      row.requests_per_second == null ? "No data" : row.requests_per_second === 0 ? "No traffic" : "Current"}</td>
+                    <td>{value(row.requests_per_second)}</td>
+                    <td>{value(row.error_percent)}</td>
+                    <td>{value(row.p95_ms)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </Panel>
+  );
+}
 
 const ABOUT: Record<SourceName, { icon: LucideIcon; description: string }> = {
   Prometheus: {
@@ -91,6 +151,9 @@ export default function IntegrationsPage() {
     };
   });
   const online = link === "online" && config;
+  const models = config?.offline_demo
+    ? config.models
+    : Object.values(config?.ai_providers ?? {}).flat();
   const byAlert = cases?.find((item) => !item.submitted_by);
   cards.push(
     {
@@ -104,13 +167,14 @@ export default function IntegrationsPage() {
     },
     {
       name: "AI model",
-      type: online ? config.models[0] : "Investigator",
+      type: online && models.length ? models.join(", ") : "Investigator",
       icon: ScanLine,
       description: online
-        ? `Reads the evidence and suggests a cause. Set up: ${config.models.join(", ")}.`
+        ? `Reads the evidence and suggests a cause. ${models.length ? "Default: " + config.models[0] + "." : "No API key configured."}`
         : "Reads the evidence and suggests a cause.",
-      tone: online && config.models.length ? "good" : "quiet",
-      state: online && config.models.length ? "Set up" : "Not known",
+      tone: online && models.length ? "good" : "quiet",
+      state: !online ? "Not known" : config.offline_demo ? "Local rules" :
+        models.length ? "Configured" : "Missing key",
       seen: "",
     },
     {
@@ -155,6 +219,7 @@ export default function IntegrationsPage() {
         <Problem>Can’t connect to Exhibit. We’ll retry automatically.</Problem>
       )}
       <LinkBadge />
+      {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ServiceMetrics />}
       <div className="source-grid">
         {cards.map(
           ({ name, type, icon: Icon, description, tone, state, seen }) => (

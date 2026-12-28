@@ -13,6 +13,11 @@ Use `NEXT_PUBLIC_API_URL` pointing at FastAPI. Restart the frontend after changi
 | POST CASE/investigate | Launches background work. Do not launch twice on reconnect. |
 | GET CASE/stream | EventSource JSON messages. Deduplicate replayed steps by step number. Close on complete or error and refresh CASE. A complete event can also mean no investigation is running. |
 | GET /api/exhibits/{exhibit_id}, GET CASE/audit | Evidence payload or case audit list. Missing IDs return 404. |
+| GET CASE/links | Incidents that share this one's root cause: `linked`, `suggested` or `unlinked`, with the shared change and the records from both cases. |
+| POST CASE/links/{other_id}/review | Reviewer decision, `{"decision": "link" or "unlink", "reason": "..."}`. A reason is required. It overrides the automatic result and is audited in both cases. While incidents are linked, approving a fix answers 409 if another one's fix is running or has no confirmed result, or if it would repeat the same rollback. |
+| GET /api/autopilot | Whether automatic fixes are set up (`available`) and on (`running`), who changed that last, and the limits. A case that Exhibit handled by itself carries `automation`: status `working`, `watching`, `fixed` or `handed_over`, the reason, and each limit checked. |
+| POST /api/autopilot/stop | Operator. No further automatic step starts. A command that is already running finishes, and its recovery is still checked. |
+| POST /api/autopilot/resume/review | Reviewer. Covers alerts that arrive from now on. Both answer 409 without `EXHIBIT_AUTOPILOT=1`. |
 | POST CASE/ask | Send question and render answer with cited_exhibits. |
 | POST CASE/review | Reviewer required. Send decision (accept, correct or reject) and reason. For correct include corrected_cause with service, cause_type and summary. |
 | POST CASE/actions/{action_id}/dry-run, /approve or /block | Each suffix follows the action ID. Reviewer required. Approval executes after a passing preview and an accepted diagnosis (409 until then), and requires reason when the latest trial run failed. Accepting a diagnosis never approves its action, and a rerun needs a new review. Blocking requires reason. Refresh the case and audit after changes. |

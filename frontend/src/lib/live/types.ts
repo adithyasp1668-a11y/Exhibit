@@ -126,7 +126,26 @@ export interface ServiceImpact {
   total_requests: number | null;
   error_rate_pct: number | null;
 }
+/** What Exhibit did with an incident by itself. */
+export interface Automation {
+  status: "working" | "watching" | "fixed" | "handed_over";
+  step: string;
+  started_at: string;
+  finished_at: string | null;
+  reason: string | null;
+  checks: { label: string; ok: boolean; detail: string }[];
+}
+export interface Autopilot {
+  available: boolean;
+  running: boolean;
+  changed_by: string | null;
+  changed_at: string | null;
+  reason: string | null;
+  limits: string[];
+}
 export interface Case {
+  automation?: Automation | null;
+  review_before_dry_run?: boolean;
   id: string;
   alert_name: string;
   service: string;
@@ -190,7 +209,10 @@ export interface OpenStep {
   next_step: string;
 }
 export type Settlement = "ran" | "did_not_run" | "recovered" | "not_recovered";
+export type AIProvider = "gemini" | "openai";
 export interface Config {
+  ai_provider?: AIProvider;
+  ai_providers?: Partial<Record<AIProvider, string[]>>;
   data_source: "cluster" | "simulated";
   models: string[];
   reviewers_configured: boolean;

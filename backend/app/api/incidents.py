@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 
 from ..auth import require_reviewer
 from ..cases import CaseService, NotFound
+from ..gemini_client import available_providers
 from ..orchestrator import InvestigationOrchestrator, subscribe, unsubscribe
 from ..schemas import AskIn, AskOut, AuditEntry, Impact, Incident, IncidentStatus, ReviewIn
 from ..services.copilot import Copilot
@@ -19,6 +20,12 @@ from .errors import REVIEWER_ERRORS, errors
 router = APIRouter(prefix="/api", tags=["incidents"])
 
 KEEPALIVE_S = 15.0
+
+
+def requested_provider(provider: Optional[Literal["gemini", "openai"]] = None) -> Optional[str]:
+    if provider and provider not in available_providers():
+        raise HTTPException(503, "The selected AI provider is not configured on this backend.")
+    return provider
 
 
 @router.get("/incidents", response_model=List[Incident])
@@ -54,9 +61,13 @@ def start_investigation(
     background_tasks: BackgroundTasks,
     cases: CaseService = Depends(get_cases),
     orchestrator: InvestigationOrchestrator = Depends(get_orchestrator),
+    provider: Optional[str] = Depends(requested_provider),
 ) -> Incident:
     inc = cases.start_investigation(incident_id)
-    background_tasks.add_task(orchestrator.investigate, incident_id)
+    if provider:
+        background_tasks.add_task(orchestrator.investigate, incident_id, provider)
+    else:
+        background_tasks.add_task(orchestrator.investigate, incident_id)
     background_tasks.add_task(cases.refresh_impact, incident_id)
     return inc
 
@@ -125,7 +136,10 @@ def measure_impact(
 
 
 @router.post("/incidents/{incident_id}/ask", response_model=AskOut, responses=errors(404, 500, 503))
-def ask_about_incident(incident_id: str, payload: AskIn, copilot: Copilot = Depends(get_copilot)) -> AskOut:
+def ask_about_incident(incident_id: str, payload: AskIn, copilot: Copilot = Depends(get_copilot),
+                       provider: Optional[str] = Depends(requested_provider)) -> AskOut:
+    if provider:
+        return copilot.ask(incident_id, payload.question, provider)
     return copilot.ask(incident_id, payload.question)
 
 

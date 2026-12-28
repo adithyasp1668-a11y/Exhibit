@@ -2,11 +2,13 @@
 from datetime import datetime
 
 import pytest
-from checkout_lab import REFUSED, connect, shipping_case
+from checkout_lab import REFUSED, connect, now, shipping_case
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_watch import RESTART, Ward
 
-from app import action_api
+from app import action_api, recovery_api
+from app import records as r
 from app.factory import create_app
 from app.schemas import SettleIn
 from app.store import CaseStore
@@ -37,6 +39,7 @@ def test_nothing_happened_yet(lab):
     assert found["items"] == [] and found["exposure"] == [] and found["next_cursor"] is None
     figures = found["statistics"]
     assert figures.pop("average_service_restoration_s") is None and figures.pop("average_business_recovery_s") is None
+    assert figures.pop("average_recovery_gap_s") is None and figures.pop("longest_running_gap_s") is None
     assert set(figures.values()) == {0}
     assert lab.client.get("/api/v1/recovery").status_code == 401
     assert lab.get("recovery/unknown").status_code == 404
@@ -64,6 +67,60 @@ def test_a_healthy_service_does_not_recover_the_order(lab):
 
     confirm(lab)
     assert lab.get("recovery").json()["items"][0] == row  # noted once, with the first time
+
+
+def seconds(start, end):
+    return round((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
+
+
+def test_the_recovery_gap_runs_until_the_last_customer_has_their_order(lab):
+    order = lab.order(ago=300)["transaction_id"]
+    lab.healthy = False
+    confirm(lab)
+    row, = lab.get("recovery").json()["items"]
+    assert (row["recovery_gap_s"], row["recovery_gap_running"], row["orders_open"]) == (None, False, 1)  # not healthy yet
+
+    lab.healthy = True
+    confirm(lab)
+    with lab.client.app.state.store.engine.begin() as db:  # the service has been healthy for two minutes
+        for seq, data in db.execute(select(r.events.c.seq, r.events.c.data).where(r.events.c.name == "verification.updated")).all():
+            db.execute(r.events.update().where(r.events.c.seq == seq).values(data=dict(data, occurred_at=now(120))))
+    found = lab.get("recovery").json()
+    row, = found["items"]
+    assert row["recovery_gap_running"] and 118 <= row["recovery_gap_s"] <= 125
+    assert row["oldest_open_order"]["transaction_id"] == order
+    assert seconds(lab.journal[order][2]["observed_at"], row["oldest_open_order"]["since"]) == 0  # when it was paid
+    assert found["statistics"]["longest_running_gap_s"] == row["recovery_gap_s"]
+    assert found["statistics"]["recovery_gaps"] == 0 and found["statistics"]["average_recovery_gap_s"] is None
+
+    action = lab.prepare(order)
+    lab.decide(action), lab.execute(action), lab.finish_retry(order, ago=20)
+    assert lab.get("recovery").json()["items"][0]["recovery_gap_running"]  # shipped, but nobody verified it
+    assert lab.post(action + "/verify").json()["state"] == "verified"
+    found = lab.get("recovery").json()
+    row, = found["items"]
+    assert not row["recovery_gap_running"] and row["orders_open"] == 0 and row["oldest_open_order"] is None
+    assert row["recovery_gap_s"] == seconds(row["service_restored_at"], row["business_recovered_at"]) and 98 <= row["recovery_gap_s"] <= 102
+    figures = found["statistics"]
+    assert (figures["recovery_gaps"], figures["average_recovery_gap_s"], figures["longest_running_gap_s"]) == (1, row["recovery_gap_s"], None)
+
+
+@pytest.mark.parametrize("restored,state,recovered,seen,gap", [
+    ("10:08", "recovered", "10:37", None, (1740, False)),  # the example in docs/EXHIBIT_V2.md
+    ("10:08", "recovered", "10:05", None, (0, False)),  # customers were first
+    ("10:08", "open", None, "10:20", (720, True)),
+    ("10:08", "manual_review", None, "10:20", (720, True)),
+    ("10:08", "open", None, "10:01", (None, False)),  # nobody looked at customers since the service came back
+    ("10:08", "open", None, None, (None, False)),
+    ("10:08", "unknown", None, "10:20", (None, False)),
+    ("10:08", "not_affected", None, "10:20", (None, False)),
+    (None, "recovered", "10:37", None, (None, False)),
+])
+def test_the_gap_is_never_guessed(restored, state, recovered, seen, gap):
+    def at(clock):
+        return clock and f"2026-12-28T{clock}:00.000Z"
+
+    assert recovery_api._gap(at(restored), state, at(recovered), at(seen)) == gap
 
 
 def test_a_reading_too_soon_after_the_refusal_proves_nothing(lab):
@@ -192,6 +249,7 @@ def test_a_command_that_worked(ward, monkeypatch):
         microsecond=datetime.fromisoformat(watched.healthy_since).microsecond // 1000 * 1000)
     assert found["service_restored_source"] == "recovery_watch" and found["service_restored_after_s"] > 0
     assert found["business_state"] == "recovered" and found["business_recovered_at"] and found["exposure"] == []
+    assert found["recovery_gap_s"] == max(0, seconds(found["service_restored_at"], found["business_recovered_at"])) and not found["recovery_gap_running"]
     assert "Customers' requests stopped failing" in texts(found) and watched.summary in texts(found)
     figures = ask(ward, monkeypatch)["statistics"]
     assert (figures["fixes_run"], figures["fixes_worked"], figures["services_restored"], figures["businesses_recovered"]) == (1, 1, 1, 1)

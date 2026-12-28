@@ -49,7 +49,7 @@ def public_error(status, message, headers=None):
 
 async def http_error(request, exc):
     from fastapi.exception_handlers import http_exception_handler
-    if request.url.path.startswith("/api/v1/"):
+    if request.url.path.startswith(("/api/v1/", "/api/v2/")):
         return public_error(exc.status_code, exc.detail, exc.headers)
     return await http_exception_handler(request, exc)
 
@@ -58,4 +58,7 @@ async def validation_error(request, exc):
     from fastapi.exception_handlers import request_validation_exception_handler
     if request.url.path.startswith("/api/v1/"):
         return public_error(422, "Invalid request fields")
+    if request.url.path.startswith("/api/v2/"):
+        from ..v2.contract import describe
+        return public_error(422, describe(exc.errors()))  # names the fields, never repeats the values
     return await request_validation_exception_handler(request, exc)

@@ -352,3 +352,25 @@ def test_no_key_control(monkeypatch):
     monkeypatch.setattr(e, "gemini", healthy)
     f = asyncio.run(e.investigate(job, [], progress))
     assert f.lead_id is None and f.model_status == "ok"
+
+
+def test_openai_proposal(monkeypatch):
+    import httpx
+    from intelligence import engine
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    async def fake(self, url, **kwargs):
+        assert kwargs["headers"]["Authorization"] == "Bearer test"
+        assert kwargs["json"]["store"] is False
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            "choices": [{"finish_reason": "stop", "message": {
+                "content": '{"unknown":true,"checks":[],"candidates":[]}'
+            }}],
+        })
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    usage = {}
+    result = asyncio.run(engine.openai("gpt-4.1-mini", "{}", usage))
+    assert result.unknown and not result.candidates
+    assert usage == {"input_tokens": 10, "output_tokens": 5}
