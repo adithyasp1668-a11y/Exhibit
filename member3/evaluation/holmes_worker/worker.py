@@ -34,7 +34,13 @@ def start():
         tool_executor=tools, max_steps=1, llm=model, tool_results_dir=None
     )
     answer = agent.call(messages)
-    return dict(text=answer.result, steps=answer.num_llm_calls)
+    return dict(
+        text=answer.result,
+        steps=answer.num_llm_calls,
+        input_tokens=answer.prompt_tokens if answer.prompt_tokens else None,
+        output_tokens=answer.completion_tokens if answer.prompt_tokens else None,
+        rate_limit_retries=answer.llm_rate_limit_retries,
+    )
 
 
 if __name__ == "__main__":

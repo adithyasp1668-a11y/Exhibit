@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import model_validator
 
 from .dna import validate, verdict
+from .ranking import ranked_fields
 from .models import (
     ID,
     Evidence,
@@ -99,7 +100,9 @@ def translate(job, rows, raw, limits=None):
         if f.lead_id
         else "inconclusive"
     )
-    return Finding.model_validate({**f.model_dump(), "outcome": outcome})
+    return Finding.model_validate(
+        {**f.model_dump(), **ranked_fields(f, items, limits or {}), "outcome": outcome}
+    )
 
 
 async def investigate(job, rows, progress, *, alerts=(), limits=None):
