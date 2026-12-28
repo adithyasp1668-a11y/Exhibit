@@ -292,6 +292,36 @@ def test_bad_access_settings_are_refused_without_showing_a_token():
         load_members({"EXHIBIT_V2_MEMBERS": "alice:acme,alice:globex"})
 
 
+@pytest.mark.parametrize("members,shared,expected", [
+    ("", "", {"alice": "default", "bob": "default", "eve": "default"}),
+    ("", "acme", {"alice": "acme", "bob": "acme", "eve": "acme"}),
+    ("alice:acme", "globex", {"alice": "acme"}),
+])
+def test_reviewers_share_a_workspace_only_without_a_member_list(settings, monkeypatch, members, shared, expected):
+    monkeypatch.setenv("EXHIBIT_V2_MEMBERS", members)
+    monkeypatch.setenv("EXHIBIT_WORKSPACE", shared)
+    assert load_members() == expected
+
+
+def test_the_shared_workspace_needs_reviewers_and_a_valid_name():
+    assert load_members({"EXHIBIT_WORKSPACE": "acme"}) == {}
+    with pytest.raises(ConfigError, match="EXHIBIT_WORKSPACE"):
+        load_members({"EXHIBIT_REVIEWERS": f"alice:{ALICE}", "EXHIBIT_WORKSPACE": "Acme Inc"})
+
+
+def test_a_shared_workspace_shows_its_own_transactions_only(start, monkeypatch):
+    workflow = WORKFLOWS[0]
+    monkeypatch.setenv("EXHIBIT_V2_MEMBERS", "")
+    monkeypatch.setenv("EXHIBIT_WORKSPACE", "acme")
+    api = start()
+    assert post(api, event(workflow, 1)).status_code == 202
+    assert post(api, event(workflow, 1, transaction_id="tx-2"), GLOBEX).status_code == 202
+    for token in (ALICE, BOB, EVE):
+        assert read(api, workflow, token=token).status_code == 200
+        assert read(api, workflow, "tx-2", token).status_code == 404
+    assert read(api, workflow, token="nobody-token-0123456789").status_code == 401
+
+
 def test_the_replay_command_shows_both_incomplete_transactions():
     done = subprocess.run([sys.executable, str(EXAMPLES / "replay.py")], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
