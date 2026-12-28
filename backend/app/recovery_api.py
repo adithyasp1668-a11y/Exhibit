@@ -103,7 +103,7 @@ class Restored(NamedTuple):
     source: Optional[ServiceSource] = None
 
 
-def _utc(value):
+def utc(value):
     when = parse_time(value) if value else None
     return stamp(when) if when else None
 
@@ -121,7 +121,7 @@ def _money(purchases):
 
 
 def _row(incident_id, title, service, severity, status, opened, restored, business, recovered, purchases=()):
-    opened, recovered = _utc(opened), _utc(recovered)
+    opened, recovered = utc(opened), utc(recovered)
     return dict(incident_id=incident_id, title=title, service=service, severity=severity, status=status, opened_at=opened,
                 service_restored_at=restored.at, service_restored_source=restored.source,
                 service_restored_after_s=_after(opened, restored.at), business_state=business, business_recovered_at=recovered,
@@ -138,14 +138,14 @@ def _alerts_ended(rows):
         if "fingerprint" not in data:
             continue  # reported by a person, so nothing says when it ended
         key = data["fingerprint"], data["startsAt"]
-        ends[key] = _utc(data.get("endsAt")) if data["status"] == "resolved" else ends.get(key)
+        ends[key] = utc(data.get("endsAt")) if data["status"] == "resolved" else ends.get(key)
     return max(ends.values()) if ends and all(ends.values()) else None
 
 
 def _case_restored(checks, alerts):
     for data in checks:
         if data["payload"]["service_state"] == "healthy":
-            return Restored(_utc(data["occurred_at"]), "shipping_check")
+            return Restored(utc(data["occurred_at"]), "shipping_check")
     ended = _alerts_ended(alerts)
     return Restored(ended, "alerts_ended") if ended else Restored()
 
@@ -191,12 +191,12 @@ def _commands(trail):
             continue
         if event == "recovery_checked":
             seen = payload["observation"]
-            healthy, found = seen["below_limit"], Restored(_utc(seen["checked_at"]), "recovery_check")
+            healthy, found = seen["below_limit"], Restored(utc(seen["checked_at"]), "recovery_check")
         elif event == "recovery_watched" and payload["watch"]["status"] != "unknown":
             seen = payload["watch"]
-            healthy, found = seen["status"] == "recovered", Restored(_utc(seen["healthy_since"]), "recovery_watch")
+            healthy, found = seen["status"] == "recovered", Restored(utc(seen["healthy_since"]), "recovery_watch")
         elif event == "step_settled" and payload["result"] in ("recovered", "not_recovered"):
-            healthy, found = payload["result"] == "recovered", Restored(_utc(at), "reviewer")
+            healthy, found = payload["result"] == "recovered", Restored(utc(at), "reviewer")
         else:
             continue
         restored = found if healthy else Restored()
@@ -341,5 +341,5 @@ def detail(incident_id: str, store=Depends(get_store)) -> IncidentRecoveryDetail
     found.append(dict(at=row["business_recovered_at"], kind="business_recovered", text="Customers have what they paid for"
                       if row["exposure"] else "Customers' requests stopped failing"))
     # An event without a usable time cannot be placed, so it is left out. Milestones that were not reached have none.
-    timeline = [dict(entry, occurred_at=_utc(entry["at"])) for entry in found if _utc(entry["at"])]
+    timeline = [dict(entry, occurred_at=utc(entry["at"])) for entry in found if utc(entry["at"])]
     return IncidentRecoveryDetail(**row, timeline=sorted(timeline, key=lambda entry: entry["occurred_at"]))

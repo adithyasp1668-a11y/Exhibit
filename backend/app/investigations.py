@@ -245,6 +245,7 @@ def review(incident_id: str, body: Decision, request: Request, store=Depends(get
             check(case["finding"]["lead_id"], "No diagnosis to confirm")
         record = dict(**body.model_dump(), review_id=r.uid(), actor_id=request.state.actor, created_at=r.now())
         db.execute(r.reviews.insert().values(id=record["review_id"], incident=incident_id, data=record))
+        r.trail(db, incident_id, "cause_reviewed", record, record["created_at"])
         r.invalidate(db, case)
         case.update(review=record, status="reviewed")
         r.save(db, case, "review.saved", {"review_id": record["review_id"]})

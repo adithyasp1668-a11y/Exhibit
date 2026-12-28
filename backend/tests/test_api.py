@@ -84,6 +84,7 @@ CONTRACT = {
     "GET /api/eval/latest",
     "GET /api/v1/recovery",
     "GET /api/v1/recovery/{incident_id}",
+    "GET /api/v1/recovery/audit",
 }
 
 

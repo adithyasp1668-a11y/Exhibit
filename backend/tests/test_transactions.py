@@ -181,7 +181,7 @@ def test_unknown_outcome_needs_a_new_dry_run(svc, cluster, error, raised):
     assert inc.proposed_action.status == "pending" and "Outcome unknown" in inc.action_log[-1].note
     with pytest.raises(Conflict, match="dry run"):
         svc.approve(case, ACTION, "bob")
-    assert svc.audit(case)[-1]["event"] == "action_interrupted"
+    assert [row["event"] for row in svc.audit(case)[-2:]] == ["action_interrupted", "action_refused"]
 
 
 CRASH = """

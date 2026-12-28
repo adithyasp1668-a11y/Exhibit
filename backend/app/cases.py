@@ -26,8 +26,9 @@ import logging
 import os
 import re
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
 
 from . import comparison, impact, incomplete, recovery, simulation, watch
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
@@ -367,6 +368,18 @@ class CaseService:
         except CommandRejected as exc:
             raise Forbidden(str(exc)) from exc
 
+    @contextmanager
+    def _keep_refusals(self, incident_id: str, action_id: str, actor: str, step: str) -> Iterator[None]:
+        """An attempt that Exhibit stops belongs in the audit trail too. Its own changes are undone before this row is added."""
+        try:
+            yield
+        except NotFound:
+            raise
+        except CaseError as refusal:
+            given = {"actor": actor, "action_id": action_id, "step": step, "error": str(refusal)}
+            self.store.append_audit(incident_id, "action_refused", given)
+            raise
+
     def _log(self, inc: Incident, event: str, actor: str, note: Optional[str] = None) -> None:
         inc.action_log.append(ActionLogEntry(event=event, actor=actor, timestamp=self.now(), note=note))
 
@@ -390,7 +403,8 @@ class CaseService:
     def _interrupt(self, unit: Unit, tx: Transaction, reason: str) -> None:
         """Close a transaction whose outcome is unknown."""
         unit.finish_transaction(tx.id, "interrupted", reason)
-        unit.audit(tx.incident_id, "action_interrupted", {"actor": tx.actor, "transaction_id": tx.id, "kind": tx.kind, "error": reason})
+        about = {"actor": tx.actor, "action_id": tx.action_id, "transaction_id": tx.id, "kind": tx.kind, "command": tx.command}
+        unit.audit(tx.incident_id, "action_interrupted", {**about, "error": reason})
         inc = unit.get_incident(tx.incident_id)
         action = inc.proposed_action if inc else None
         if tx.kind != "execute" or not action or action.id != tx.action_id:
@@ -591,7 +605,7 @@ class CaseService:
     def approve(self, incident_id: str, action_id: str, actor: str, reason: str = "") -> ProposedAction:
         self._close_stuck(incident_id)
         reason = reason.strip()
-        with self.store.unit() as unit:
+        with self._keep_refusals(incident_id, action_id, actor, "approve"), self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status != "dry_run_ready":
                 raise Conflict("Run a passing dry run before approving this action")
@@ -605,8 +619,10 @@ class CaseService:
                 raise CaseError(f"{trial.summary} Say why you are approving it anyway")
             cmd = self._command(action)
             tx = self._open(unit, inc, action, "execute", actor)
+            # Saved before the command starts, so that nothing that happens to it can lose who approved it and why.
+            approval = {"actor": actor, "action_id": action_id, "transaction_id": tx.id, "command": action.command, "reason": reason}
+            unit.audit(incident_id, "approval_given", approval)
             if reason:
-                # Saved before the command starts, so that nothing that happens to it can lose the reason.
                 given = {"actor": actor, "transaction_id": tx.id, "reason": reason, "trial_run": trial.verdict if trial else None}
                 unit.audit(incident_id, "approval_reason", given)
 
@@ -619,7 +635,8 @@ class CaseService:
                 inc, action = self._action(unit, incident_id, action_id)
                 if failure:
                     self._log(inc, "failed", actor, f"Execution failed: {failure}")
-                    unit.audit(incident_id, "action_failed", {"actor": actor, "transaction_id": tx.id, "error": str(failure)})
+                    given = {"actor": actor, "action_id": action_id, "transaction_id": tx.id, "command": action.command, "error": str(failure)}
+                    unit.audit(incident_id, "action_failed", given)
                     unit.finish_transaction(tx.id, "failed", str(failure))
                 else:
                     inc.proposed_action = action.model_copy(
@@ -725,6 +742,8 @@ class CaseService:
 
         with self.store.unit() as unit:
             if failure:
+                given = {"actor": actor, "action_id": action_id, "transaction_id": tx.id, "error": str(failure)}
+                unit.audit(incident_id, "recovery_check_failed", given)
                 unit.finish_transaction(tx.id, "failed", str(failure))
             else:
                 inc, action = self._action(unit, incident_id, action_id)
@@ -784,12 +803,13 @@ class CaseService:
             }[result]
             inc.timeline.append(TimelineEntry(time=self.now(), text=f"{actor} {text}: {note}"))
             unit.save_incident(inc)
-            unit.audit(incident_id, "step_settled", {"actor": actor, "transaction_id": transaction_id, "result": result, "note": note})
+            settled = {"actor": actor, "action_id": tx.action_id, "transaction_id": transaction_id, "command": tx.command}
+            unit.audit(incident_id, "step_settled", {**settled, "result": result, "note": note})
         return inc
 
     def block(self, incident_id: str, action_id: str, actor: str, reason: str) -> ProposedAction:
         self._close_stuck(incident_id)
-        with self.store.unit() as unit:
+        with self._keep_refusals(incident_id, action_id, actor, "block"), self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
             if action.status in ("approved", "blocked"):
                 raise Conflict(f"Action is already {action.status}")
@@ -801,5 +821,5 @@ class CaseService:
             self._log(inc, "blocked", actor, reason)
             inc.timeline.append(TimelineEntry(time=self.now(), text=f"Action blocked by {actor}: {reason}"))
             unit.save_incident(inc)
-            unit.audit(incident_id, "action_blocked", {"actor": actor, "reason": reason})
+            unit.audit(incident_id, "action_blocked", {"actor": actor, "action_id": action_id, "command": action.command, "reason": reason})
         return inc.proposed_action

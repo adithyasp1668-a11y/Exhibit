@@ -138,4 +138,11 @@ def open_database(path: str) -> Engine:
     Base.metadata.create_all(engine)
     for index in ShippingPlan.__table__.indexes:
         index.create(engine, checkfirst=True)  # an older database has the table but not its index
+    with engine.connect() as connection:
+        for change in ("UPDATE", "DELETE"):
+            connection.exec_driver_sql(
+                f"CREATE TRIGGER IF NOT EXISTS audit_log_no_{change.lower()} BEFORE {change} ON audit_log "
+                "BEGIN SELECT RAISE(ABORT, 'The audit trail cannot be changed'); END"
+            )
+        connection.commit()
     return engine
