@@ -66,6 +66,8 @@ function PlanCard({
   const { busy, error, run } = useAction();
   const [decisionReason, setDecisionReason] = useState("");
   const [confirmExecute, setConfirmExecute] = useState(false);
+  // Once sent from here, the button stays away until the server says that nothing was sent.
+  const [sent, setSent] = useState(false);
   const [reconcileOutcome, setReconcileOutcome] =
     useState<V2SettlementOutcome>(plan.state === "applied" ? "not_recovered" : "applied");
   const [reconcileEvidence, setReconcileEvidence] = useState("");
@@ -87,11 +89,23 @@ function PlanCard({
     });
   };
 
+  const readSent = async () => {
+    const now = await v2Api.plan(plan.plan_id);
+    if (now.state === "approved" && !now.dispatched_at) setSent(false);
+    onUpdated();
+  };
   const executeOnce = () => {
+    setSent(true);
+    setConfirmExecute(false);
     void run("execute", async () => {
-      await v2Api.executePlan(plan.plan_id, { plan_digest: plan.plan_digest });
-      setConfirmExecute(false);
-      onUpdated();
+      try {
+        await v2Api.executePlan(plan.plan_id, { plan_digest: plan.plan_digest });
+        onUpdated();
+      } catch (reason) {
+        // The answer may be lost although the change was sent, so ask instead of offering it again.
+        await readSent().catch(() => undefined);
+        throw reason;
+      }
     });
   };
 
@@ -160,6 +174,12 @@ function PlanCard({
             <dd>{plan.approved_by}</dd>
           </div>
         )}
+        {plan.applied_at && (
+          <div>
+            <dt>Applied (UTC)</dt>
+            <dd><time dateTime={plan.applied_at}>{formatUtcTimestamp(plan.applied_at)}</time></dd>
+          </div>
+        )}
         {plan.dispatched_by && (
           <div>
             <dt>Dispatched by</dt>
@@ -187,7 +207,7 @@ function PlanCard({
 
         {plan.tests.length > 0 && (
           <div className="trial">
-            <strong>Isolated pre-approval tests</strong>
+            <strong>Test results in an isolated copy</strong>
             <table>
               <thead>
                 <tr>
@@ -242,7 +262,7 @@ function PlanCard({
                   : "Waiting for fresh readings"}
             </strong>
             <small>
-              Checked {formatUtcTimestamp(plan.verification.checked_at)} UTC
+              Checked {formatUtcTimestamp(plan.verification.checked_at)}
             </small>
             <ul className="plain-list" style={{ marginTop: 6 }}>
               {plan.verification.checks.map((item) => (
@@ -325,7 +345,23 @@ function PlanCard({
         {plan.state === "approved" && (
           <div className="confirm">
             <strong>Execution (sends once to executor)</strong>
-            {!actions.canExecute ? (
+            {sent ? (
+              <div className="start">
+                <p className="quiet-note" role="status">
+                  {busy === "execute"
+                    ? "Sending this change once…"
+                    : "You already asked to send this change, and its result is not known here yet. Check it first, so it is never sent twice."}
+                </p>
+                <button
+                  type="button"
+                  className="control"
+                  disabled={Boolean(busy)}
+                  onClick={() => void run("check", readSent)}
+                >
+                  {busy === "check" ? "Checking…" : "Check what happened"}
+                </button>
+              </div>
+            ) : !actions.canExecute ? (
               <p className="quiet-note">{actions.executeReason}</p>
             ) : confirmExecute ? (
               <div className="stack">
@@ -341,7 +377,7 @@ function PlanCard({
                     disabled={Boolean(busy)}
                     onClick={executeOnce}
                   >
-                    {busy === "execute" ? "Sending…" : "Confirm & execute once"}
+                    Confirm &amp; execute once
                   </button>
                   <button
                     type="button"
@@ -393,8 +429,8 @@ function PlanCard({
               <form className="stack" onSubmit={submitReconcile}>
                 <p className="quiet-note">
                   Use only an observation of <code>{plan.service}</code> or{" "}
-                  <code>{plan.check_service}</code> recorded after dispatch. The
-                  backend strictly enforces <code>received_at &gt; dispatched_at</code>.
+                  <code>{plan.check_service}</code> that was made and
+                  received after the change was sent.
                 </p>
                 <div className="field-pair">
                   <label className="field">

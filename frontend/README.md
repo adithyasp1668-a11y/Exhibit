@@ -1,6 +1,6 @@
 # Exhibit operator workspace
 
-Member 1 owns the Next.js frontend. The nine operator sections, public landing page and Curious Eye intro run without a backend. The frontend consumes no live data until Member 2 confirms and publishes the versioned contract. A dash or an unavailable state means there is no authoritative reading. See the [pre-integration handoff](HANDOFF.md) for endpoints, screenshots, coverage and outstanding decisions.
+Member 1 owns this Next.js website: the landing page, login, sign-up request and the dashboard. It shows only what the backend answers. A dash, "unknown" or an empty page means there is no reading. The [handoff](HANDOFF.md) is an early record and describes the state before V2.
 
 ## Run from a clone
 
@@ -16,7 +16,32 @@ Open [the landing page](http://localhost:3000) or [the dashboard](http://localho
 
 ## Configuration
 
-No environment file is required for disconnected use. The only application setting is the server-side `API_INTERNAL_URL`. Copy `.env.example` to `.env.local` to override the proxy origin. Set it before building or starting development. The loopback default assumes Next and FastAPI share a host. On separate machines use the approved protected origin reachable from Next. Setting the origin alone does not enable any live controls. Browser code uses same-origin paths. Sessions, cluster credentials and model keys are owned by other components.
+| Variable | When it is read | Needed | Meaning |
+|---|---|---|---|
+| `API_INTERNAL_URL` | **Build and run time** | In production | Origin of the FastAPI backend as this server reaches it, without a path. Default `http://127.0.0.1:8000`. The build stores it in the proxy rules; the service metrics route reads it again on each request. Give both the same value |
+| `NEXT_PUBLIC_EXHIBIT_V2` | **Build time only** | For V2 | `1` adds V2 Incidents, Workflows, API keys, service snapshots and the GitHub service map. Anything else leaves them out |
+
+Neither is a secret. Changing either one needs a new build. Put no token, password or model key here: `NEXT_PUBLIC_` values are sent to every visitor. For local work copy `.env.example` to `.env.local`.
+
+### Production build
+
+Node 24 and npm, from `frontend/`:
+
+```sh
+npm ci
+API_INTERNAL_URL=https://YOUR-BACKEND NEXT_PUBLIC_EXHIBIT_V2=1 npm run build
+API_INTERNAL_URL=https://YOUR-BACKEND npm start
+```
+
+On a host such as Vercel, use `frontend` as the root directory and set both variables before the build. A server on the internet cannot reach the `127.0.0.1` default, so the public pages work without a backend but login does not.
+
+### What the backend must have
+
+- `FRONTEND_ORIGIN` is the exact address people open, with scheme and port. Otherwise login and every change is refused. Use HTTPS: for every address except `http://localhost:3000` and `http://127.0.0.1:3000` the session cookie is marked secure.
+- `EXHIBIT_REVIEWERS` and `EXHIBIT_ROLES` decide who can log in, approve and execute.
+- V2 also needs `EXHIBIT_V2=1`, `EXHIBIT_V2_WORKFLOWS` and `EXHIBIT_V2_MEMBERS`. Plans need `EXHIBIT_V2_POLICY` and an executor. If V2 is on here but off there, the V2 pages open and say that they are not available.
+- The browser only talks to this website. The proxy passes on the routes in `next.config.ts`. It does not pass on `/api/v2/events`, `/api/v2/observations` or `POST /api/v2/service-snapshots`, so connected systems must call the backend directly.
+- The proxy waits up to 120 seconds, because a plan is tested before it answers. A load balancer in between must not stop sooner.
 
 ## Verify
 
@@ -27,4 +52,4 @@ npm run typecheck
 npm run build
 ```
 
-The unit tests use synthetic inputs solely to exercise formatting, trace direction, event replay and lifecycle presentation. UI pages do not load these fixtures. Exact dependency versions are in `package-lock.json`. The handoff records the versions used for verification.
+The unit tests use synthetic inputs solely to exercise formatting, trace direction, event replay and lifecycle presentation. UI pages do not load these fixtures. The V2 tests read the samples in `docs/contracts/v2-samples`, so a contract change shows up here. Exact dependency versions are in `package-lock.json`. The handoff records the versions used for verification.

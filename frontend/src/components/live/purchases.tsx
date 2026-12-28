@@ -114,12 +114,13 @@ export function Purchases({incident}:{incident?: string}){
   return <div className="case-body">
     {status}
     {error && <Problem>{error} You’re seeing the last orders received.</Problem>}
-    <dl className="facts">
+    {/* Without orders nothing is known about money, so no zero is shown. */}
+    {data.items.length > 0 && <dl className="facts">
       <div><dt>Orders recorded</dt><dd>{data.items.length}</dd></div>
       <div><dt>Paid and unresolved</dt><dd>{data.affected}</dd></div>
       <div><dt>Outstanding exposure</dt><dd>{money(data.exposure_minor)}</dd></div>
       <div><dt>Verified recovery</dt><dd>{money(data.recovered_minor)}</dd></div>
-    </dl>
+    </dl>}
     <p className="quiet-note">Synthetic USD orders. A restored service does not close an incomplete order.</p>
     {order ? <>
       <div className="filter-row"><select aria-label="Customer order" value={order.transaction_id} onChange={e=>select(e.target.value)}>

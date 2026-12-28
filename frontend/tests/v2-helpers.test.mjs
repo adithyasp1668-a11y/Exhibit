@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   canCloseIncident,
   canProposePlan,
   canReviewIncident,
+  customerImpact,
+  describeAnalysis,
   CUSTOMWORKS_PROBE_NAME,
   describeChange,
   PLAN_STATE_LABEL,
@@ -202,17 +205,98 @@ test("incident review, proposal, and closing obey backend permissions and state"
   );
 });
 
-test("postDispatchEvidence keeps only matching service observations at or after dispatch", () => {
-  const items = [
-    { evidence_id: "event:s/e1", kind: "event", service: null, observed_at: "2026-12-29T10:01:00Z" },
-    { evidence_id: "observation:s/old", kind: "request", service: "catalog", observed_at: "2026-12-29T09:50:00Z" },
-    { evidence_id: "observation:s/other", kind: "request", service: "billing", observed_at: "2026-12-29T10:01:00Z" },
-    { evidence_id: "observation:s/new", kind: "request", service: "catalog", observed_at: "2026-12-29T10:01:00Z" },
-  ];
-  const filtered = postDispatchEvidence(items, {
-    service: "catalog",
-    check_service: "catalog",
-    dispatched_at: "2026-12-29T10:00:00Z",
+test("postDispatchEvidence keeps only readings of the service seen and received after the change was sent", () => {
+  const sent = "2026-12-29T10:00:00+00:00";
+  const later = "2026-12-29T10:01:00Z";
+  const row = (name, changes) => ({
+    evidence_id: name, kind: "request", service: "catalog", observed_at: later, received_at: later, ...changes,
   });
-  assert.deepEqual(filtered.map((item) => item.evidence_id), ["observation:s/new"]);
+  const filtered = postDispatchEvidence(
+    [
+      row("event", { kind: "event", service: null }),
+      row("old", { observed_at: "2026-12-29T09:50:00Z" }),
+      row("fast-clock", { received_at: "2026-12-29T09:59:59Z" }),
+      row("no-receipt", { received_at: null }),
+      row("other", { service: "billing" }),
+      row("new", {}),
+    ],
+    { service: "catalog", check_service: "catalog", dispatched_at: sent },
+  );
+  assert.deepEqual(filtered.map((item) => item.evidence_id), ["new"]);
+});
+
+const sample = (name) =>
+  JSON.parse(readFileSync(new URL(`../../docs/contracts/v2-samples/${name}.json`, import.meta.url), "utf8"));
+
+test("an incident without linked transactions says the impact is unknown, never zero", () => {
+  const impact = customerImpact(sample("web-incident-monitoring"));
+  assert.equal(impact.label, "Business impact unknown");
+  assert.equal(impact.count, null);
+  assert.notEqual(impact.tone, "good");
+  assert.doesNotMatch(impact.note, /\b0\b|settled/);
+
+  assert.equal(customerImpact(sample("web-incident")).label, "1 of 1 unresolved");
+  assert.equal(customerImpact({ affected: 2, unresolved: 0 }).tone, "good");
+});
+
+const finding = {
+  service: "catalog", summary: "x", supporting_ids: ["observation:m/1"], conflicting_ids: [],
+  uncertainty: "Moderate confidence. Evidence supports a hypothesis, not a confirmed cause.", confidence: null,
+};
+const report = (changes) => ({
+  incident_id: "i", model: null, findings: [finding], gaps: [], risk: "medium", proposed_change: null, ...changes,
+});
+
+test("Gemini is named as the source only when the report names it", () => {
+  assert.equal(describeAnalysis(report({ model: "gemini-3-flash" })).source, "gemini");
+  const other = describeAnalysis(sample("web-incident").report);
+  assert.equal(other.source, "other");
+  assert.match(other.sourceNote, /fixture, no model was called/);
+  assert.equal(describeAnalysis(report({})).sourceLabel, "Rule-based analysis");
+
+  for (const [status, words] of [
+    ["quota_exhausted", /quota/], ["timeout", /in time/], ["disabled", /not switched on/],
+    ["invalid_output", /not used/], ["insufficient_or_conflicting", /not asked/], ["brand_new_status", /brand new status/],
+  ]) {
+    const found = describeAnalysis(report({ gaps: [`Local rules only. Gemini status: ${status}.`] }));
+    assert.equal(found.source, "rules");
+    assert.equal(found.sourceLabel, "Rule-based fallback");
+    assert.match(found.sourceNote, words);
+    assert.deepEqual(found.missing, []); // the source is not a missing reading
+  }
+});
+
+test("insufficient, conflicting, competing and missing evidence are told apart", () => {
+  const kind = (changes) => describeAnalysis(report(changes)).evidence;
+  assert.equal(kind({}), "supported");
+  assert.equal(kind({ findings: [] }), "insufficient");
+  assert.equal(kind({ findings: [{ ...finding, conflicting_ids: ["observation:m/2"] }] }), "conflicting");
+  const unsure = { ...finding, uncertainty: "Low confidence. Resolve conflicting or competing evidence first." };
+  assert.equal(kind({ findings: [unsure] }), "conflicting");
+  assert.equal(kind({ findings: [unsure, unsure] }), "competing");
+
+  const found = describeAnalysis(report({ gaps: ["Business impact unknown.", "No DNS reading."] }));
+  assert.deepEqual(found.missing, ["No DNS reading."]);
+  assert.deepEqual(found.impact, ["Business impact unknown."]);
+  // Nothing here may look like a confirmed result.
+  assert.notEqual(found.evidenceTone, "good");
+});
+
+test("the server's allowed_actions has the last word on every button", () => {
+  const boss = { name: "bob", roles: ["viewer", "reviewer", "operator"] };
+  const approved = { ...sample("web-incident").plans[0], policy_revision: "rev-1", expires_at: "2026-12-29T10:15:00Z" };
+  assert.equal(planActions(approved, basePolicy, boss, NOW).canExecute, true);
+  const refused = planActions({ ...approved, allowed_actions: [] }, basePolicy, boss, NOW);
+  assert.deepEqual([refused.canExecute, refused.canReject], [false, false]);
+  assert.match(refused.executeReason, /server/);
+  const unknown = { ...approved, state: "unknown", allowed_actions: [] };
+  assert.deepEqual(planActions(unknown, basePolicy, boss, NOW).reconcileOutcomes, []);
+  const verified = planActions(sample("web-plan-verified"), basePolicy, boss, NOW);
+  assert.deepEqual([verified.canApprove, verified.canReject, verified.canExecute, verified.canVerify], [false, false, false, false]);
+});
+
+test("a service whose requests all fail is not shown as good", () => {
+  const { sources: [source] } = sample("web-service-snapshots");
+  const status = snapshotStatus(source, source.services[0], Date.parse(source.sampled_at) + 1000);
+  assert.deepEqual([status.tone, status.label], ["bad", "Failing"]);
 });
