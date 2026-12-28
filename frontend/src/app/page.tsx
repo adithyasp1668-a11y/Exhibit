@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ParticlePreloader } from "@/components/shared/particle-preloader";
 import { Home } from "@/components/site/home";
 
 export const metadata: Metadata = {
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <Home />;
+  return (
+    <>
+      <ParticlePreloader label="Opening Exhibit…" intro />
+      <Home />
+    </>
+  );
 }
