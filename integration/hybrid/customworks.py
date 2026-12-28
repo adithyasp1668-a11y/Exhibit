@@ -12,6 +12,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1] / "customworks"
 SHA = "a38bf7aae3591c281b5a23caf97e2c5c1e02d7a9"
+CI_SHA = "72d248b434734420a1c0be85112a625a8c1aab4a"
 PROBE = """
 const start = performance.now();
 fetch('http://127.0.0.1:4000/api/products/public', {signal:AbortSignal.timeout(5000), redirect:'error'})
@@ -36,15 +37,18 @@ def invoke(*args, limit=120):
 
 
 @contextmanager
-def catalogue(repo):
+def catalogue(repo, revision=SHA):
+    if revision not in (SHA, CI_SHA):
+        raise ValueError("Unsupported catalogue revision")
     project = "exhibit-cw-" + uuid4().hex[:12]
     with tempfile.TemporaryDirectory(prefix="exhibit-cw-") as folder:
         target = Path(folder)
         for name in ("compose.yaml", "catalog.sql", "prepare.py"):
             shutil.copyfile(ROOT / name, target / name)
-        print("Preparing pinned catalogue", SHA, file=sys.stderr, flush=True)
-        invoke(sys.executable, str(target / "prepare.py"), str(repo.resolve()))
-        source = target / ".local" / SHA
+        print("Preparing pinned catalogue", revision, file=sys.stderr, flush=True)
+        flags = ["--ci-repair"] if revision == CI_SHA else []
+        invoke(sys.executable, str(target / "prepare.py"), str(repo.resolve()), *flags)
+        source = target / ".local" / revision
         if not (source / "package-lock.json").is_file():
             raise RuntimeError("Pinned source unavailable")
         print("Installing locked dependencies without lifecycle scripts", file=sys.stderr, flush=True)

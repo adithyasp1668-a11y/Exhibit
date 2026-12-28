@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
-from integration.hybrid.customworks import catalogue
+from integration.hybrid.customworks import catalogue, CI_SHA
 from integration.hybrid.staging import (BRANCH, FILE, check_revision, confirm, deploy, emit,
                                         manifest, proposal, request, require)
 
@@ -112,7 +112,11 @@ def main():
     parser.add_argument("mode", choices=("preview", "open", "status", "deploy"))
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--pr", type=int)
+    parser.add_argument("--rehearse-base", action="store_true",
+                        help="In disposable staging only, demonstrate the failing PR base before applying the fix")
     args = parser.parse_args()
+    if args.rehearse_base and args.mode != "deploy":
+        parser.error("--rehearse-base requires deploy")
     api = Github()
     if args.mode == "status":
         status = inspect_pr(api, args.pr)
@@ -127,7 +131,7 @@ def main():
     require(args.repo is not None, "Supply a local CustomWorks repo for staging")
     if args.mode == "open":
         confirm("TEST CATALOGUE LOCALLY")
-        with catalogue(args.repo) as (_, compose):
+        with catalogue(args.repo, CI_SHA) as (_, compose):
             require(request(compose, 4000), "Isolated correction test failed")
         expires = time.monotonic() + 180
         confirm("OPEN PR " + digest[:16])
@@ -138,9 +142,17 @@ def main():
         head, content, digest = checked
         emit("staging_preview", head=head, plan=digest, port=4000, target="disposable-compose")
         expires = time.monotonic() + 180
-        confirm("DEPLOY STAGING " + head)
+        confirm(("REHEARSE AND DEPLOY STAGING " if args.rehearse_base else "DEPLOY STAGING ") + head)
         require(time.monotonic() < expires, "Approval expired")
-        with catalogue(args.repo) as (_, compose):
+        with catalogue(args.repo, CI_SHA) as (_, compose):
+            if args.rehearse_base:
+                require(request(compose, 4000), "Staging control failed")
+                base = api.base()
+                original = api.config(base)[0]
+                require(proposal(base, original) == digest and time.monotonic() < expires,
+                        "Staging baseline or approval changed")
+                emit("control", base=base, http_status=200)
+                deploy(compose, base, original, inject=True)
             require(checked_head(api, args.pr) == checked and time.monotonic() < expires,
                     "Approval expired or PR changed")
             deploy(compose, head, content)

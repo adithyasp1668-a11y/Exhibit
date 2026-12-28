@@ -9,10 +9,10 @@ import sys
 import tempfile
 import time
 
-from integration.hybrid.customworks import catalogue, invoke, PROBE, SHA
+from integration.hybrid.customworks import catalogue, invoke, PROBE, CI_SHA as SHA
 
 FILE = "exhibit-staging/catalogue.json"
-BRANCH = "exhibit-staging"
+BRANCH = "exhibit-ci-fixes"
 
 
 def require(ok, reason):
@@ -104,7 +104,7 @@ def rehearse(repo):
             git("commit", "-q", "-m", "Isolated catalogue configuration")
             return git("rev-parse", "HEAD")
 
-        with catalogue(repo) as (project, compose):
+        with catalogue(repo, SHA) as (project, compose):
             require(request(compose, 4000), "Baseline failed")
             emit("baseline", project=project, http_status=200)
             broken = commit(4001)

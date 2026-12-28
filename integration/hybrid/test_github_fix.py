@@ -1,4 +1,6 @@
 import base64
+from contextlib import nullcontext
+import sys
 import time
 
 import pytest
@@ -49,7 +51,7 @@ def test_restricted_scope_and_ci():
     assert first == ("POST", "git/refs", {"ref": "refs/heads/"+BRANCH, "sha": BASE})
     assert edit[:2] == ("PUT", "contents/"+gh.FILE)
     assert base64.b64decode(edit[2]["content"]).decode() == gh.manifest(4000)
-    assert edit[2]["branch"] == BRANCH and pr[2]["base"] == "exhibit-staging"
+    assert edit[2]["branch"] == BRANCH and pr[2]["base"] == "exhibit-ci-fixes"
     assert gh.checked_head(api, 12) == (HEAD, gh.manifest(4000), PLAN)
     assert len(api.writes) == 3
 
@@ -109,3 +111,29 @@ def test_wrong_content_and_target_blocked():
         staging.deploy([], BASE, gh.manifest(4001))
     with pytest.raises(RuntimeError):
         staging.deploy(["docker", "compose", "--project-name", "live"], BASE, gh.manifest(4000))
+
+
+@pytest.mark.parametrize("drift", [False, True])
+def test_rehearsal_checks_again_before_repair(monkeypatch, drift):
+    api = Fixture()
+    steps = []
+    monkeypatch.setattr(sys, "argv", ["github_fix", "deploy", "--pr", "12", "--repo", ".", "--rehearse-base"])
+    monkeypatch.setattr(gh, "Github", lambda: api)
+    monkeypatch.setattr(gh, "catalogue", lambda repo, revision: nullcontext(("sandbox", [])))
+    monkeypatch.setattr(gh, "request", lambda compose, port: port == 4000)
+    monkeypatch.setattr("builtins.input", lambda: "REHEARSE AND DEPLOY STAGING " + HEAD)
+
+    def deploy(compose, revision, content, inject=False):
+        steps.append((revision, inject))
+        if drift:
+            api.run["conclusion"] = "failure"
+
+    monkeypatch.setattr(gh, "deploy", deploy)
+    if drift:
+        with pytest.raises(RuntimeError, match="Security checks"):
+            gh.main()
+        assert steps == [(BASE, True)]
+    else:
+        gh.main()
+        assert steps == [(BASE, True), (HEAD, False)]
+    assert not api.writes
