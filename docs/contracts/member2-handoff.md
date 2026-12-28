@@ -57,6 +57,7 @@ backend/app/safety.py checks six things when a retry is prepared, approved and s
 - When the reply to a sent retry is lost, the action is unknown and the order needs manual_review. The backend keeps asking the lab about the same action and never sends it again.
 - An unknown action becomes failed only when the lab has no record of it, the approval has run out and the lab still shows the order as not shipped. Then a new retry can be prepared.
 - A refused or late attempt is kept in the action's audit as denied or expired, with the person and the reason.
+- Every retry needs a reviewed cause. The older preview, approve and execute routes under /api/v1/orders/{order} skipped the review and are closed. POST /api/v1/orders/{order}/actions/{action}/verify stays for shipments that were sent through them.
 
 ## Recovery audit trail
 

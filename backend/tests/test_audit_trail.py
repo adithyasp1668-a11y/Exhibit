@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import uuid4
 
 import pytest
-from checkout_lab import shipping_case
+from checkout_lab import OLD, old_plan, shipping_case
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -89,27 +89,23 @@ def test_a_lost_reply_and_what_the_lab_said_later(two):
         ("execution", "started", "operator"), ("execution", "unknown", "operator"), ("verification", "recovered", "system")]
 
 
-def test_the_older_order_routes(two):
-    def call(path, body=None, headers=HEADERS, key=""):
-        return two.client.post(f"/api/v1/orders/{order}/{path}", json=body, headers={**headers, "Idempotency-Key": key})
-
+def test_a_shipment_sent_before_every_retry_needed_a_review(two):
     order = two.order()["transaction_id"]
-    plan = call("preview").json()
-    step, key = "actions/" + plan["action_id"], plan["action_id"]
-    decision = dict(preview_ref=plan["preview_ref"], target_revision="rev1", reason="Verified rejection", accept_rejection=True)
-    assert call(step + "/approve", decision, BEN).status_code == 409
-    assert call(step + "/approve", decision).status_code == 200
-    two.refuses = True
-    assert call(step + "/execute", key=key).status_code == 409
-    assert call(step + "/verify").status_code == 404  # the lab never started it
-    two.refuses = False
-    two.sent.append(two.previews[key]), two.finish_retry(order)
-    assert call(step + "/verify", headers=BEN).status_code == 200
-    assert told(rows(two, action_id=key)) == [
-        ("approval", "refused", "ben"), ("approval", "approved", "operator"), ("execution", "started", "operator"),
-        ("execution", "unknown", "operator"), ("verification", "not_confirmed", "operator"), ("verification", "recovered", "ben")]
+    plan = old_plan(two, order, "submitted")
+
+    def check(action=OLD, headers=HEADERS):
+        return two.post(f"orders/{order}/actions/{action}/verify", headers=headers)
+
+    assert check().status_code == 404  # the lab does not know it yet
+    two.sent.append(plan), two.finish_retry(order)
+    assert check(headers=BEN).status_code == 200
+    assert told(rows(two, action_id=OLD)) == [("verification", "not_confirmed", "operator"), ("verification", "recovered", "ben")]
+
     before = len(rows(two))
-    assert call("actions/" + str(uuid4()) + "/verify").status_code == 404 and len(rows(two)) == before  # no such retry
+    assert check(str(uuid4())).status_code == 404 and len(rows(two)) == before  # no such retry
+    order = two.order()["transaction_id"]
+    action = two.prepare(order)
+    assert check(action.split("/")[1]).status_code == 403  # a reviewed one is checked through its case
 
 
 def test_nobody_can_change_the_trail(two):

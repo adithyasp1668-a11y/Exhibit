@@ -1,11 +1,13 @@
 """A checkout lab for tests: sends journal events to the backend and answers its calls like the private adapter."""
 from datetime import datetime, timedelta, timezone
+import json
 from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from app import shipping
+from app.db import ShippingPlan
 from app.records import evidence
 from faults.guard.delivery import STEPS
 
@@ -152,6 +154,20 @@ class CheckoutLab:
 def shipping_case(order):
     from app.purchases import case_id
     return case_id(order)
+
+
+OLD = "00000000-0000-4000-8000-000000000001"
+
+
+def old_plan(lab, order, state):
+    """A retry as the older order route saved it: signed, but without a reviewed cause."""
+    refused = lab.journal[order][4]
+    parameters = dict(transaction_id=order, receipt_ref=refused["receipt_ref"], rejected_event_id=refused["event_id"], order_revision=5)
+    plan = dict(action_id=OLD, target=TARGET, parameters=parameters, expires_at=now(-120), plan_version=1)
+    with lab.client.app.state.store.engine.begin() as db:
+        db.execute(ShippingPlan.__table__.insert().values(id=OLD, purchase=order, state=state, data=json.dumps(
+            dict(preview=plan, reviewer="operator", signed=plan, reason="Verified rejection"))))
+    return plan
 
 
 def connect(monkeypatch, tmp_path, client, headers, sender):

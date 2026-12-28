@@ -1,15 +1,13 @@
 """One human-approved shipping retry, with durable claims and independent reads."""
 import base64
-from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 import json
 import os
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 
 from .api.deps import get_store
@@ -111,50 +109,10 @@ def prepare(order, store):
     return dict(p, safety=checked)
 
 
-@router.post("/{order}/preview")
-def preview(order:UUID, store=Depends(get_store), actor=Depends(require_reviewer)):
-    key = str(order)
-    p = prepare(order, store)
-    action = p["action_id"]
-    with writer(store) as db:
-        check(eligible(db,key)["event_id"] == p["parameters"]["rejected_event_id"])
-        db.execute(Plan.__table__.insert().values(id=action,purchase=key,state="preview",
-                   data=canonical(dict(preview=p,reviewer=actor))))
-    return {k:p[k] for k in ("action_id","preview_ref","target_revision","expires_at","scope","checks","estimated_effect")}
-
-
-class Approval(BaseModel):
-    model_config = ConfigDict(extra="forbid",str_strip_whitespace=True)
-    preview_ref: UUID
-    target_revision: str
-    reason: str = Field(min_length=5,max_length=400)
-    accept_rejection: bool = Field(strict=True)
-
-
-def require_legacy_order(db, key):
-    from .records import get_case
-    from .purchases import case_id
-    case = get_case(db, case_id(key))
-    check(not case["job_id"] and not case["review"] and case["evidence_version"] == 1,
-          "Use the reviewed case workflow", 403)
-
-
-def trail(db, key, aid, actor, state, reason="", step=None):
+def trail(db, key, aid, actor, state, reason=""):
     from . import records
     records.trail(db, case_id(key), "retry_"+state,
-                  dict(actor_id=actor, action_id=aid, transaction_id=key, reason=reason, step=step))
-
-
-@contextmanager
-def keep_refusals(store, key, aid, actor, step):
-    """An attempt that is stopped belongs in the audit trail too."""
-    try:
-        yield
-    except HTTPException as refusal:
-        if refusal.status_code not in (404, 422):
-            with writer(store) as db:
-                trail(db, key, aid, actor, "denied", refusal.detail, step)
-        raise
+                  dict(actor_id=actor, action_id=aid, transaction_id=key, reason=reason))
 
 
 def sign_plan(plan, actor):
@@ -174,67 +132,12 @@ def record(db, key, aid):
     return row.state,json.loads(row.data)
 
 
-@router.post("/{order}/actions/{action}/approve")
-def approve(order:UUID, action:UUID, approval:Approval, actor=Depends(require_reviewer),store=Depends(get_store)):
-    key, aid = str(order),str(action)
-    seen = look(key)
-    with keep_refusals(store, key, aid, actor, "approve"), writer(store) as db:
-        last = eligible(db,key)
-        state, doc = record(db,key,aid)
-        check("binding" not in doc, "Use the case action route", 403)
-        require_legacy_order(db, key)
-        p = doc["preview"]
-        p["safety"] = safety.judge(db, key, seen, doc)
-        safety.require(p["safety"])
-        now = datetime.now(timezone.utc)
-        check(state=="preview" and actor==doc["reviewer"] and approval.accept_rejection and
-              str(approval.preview_ref)==p["preview_ref"] and approval.target_revision==p["target_revision"]
-              and last["event_id"]==p["parameters"]["rejected_event_id"] and
-              now < datetime.fromisoformat(p["expires_at"]) <= now+timedelta(seconds=180))
-        payload = sign_plan(p, actor)
-        doc.update(signed=payload, reason=approval.reason)
-        db.execute(update(Plan).where(Plan.id==aid).values(state="approved",data=canonical(doc)))
-        trail(db, key, aid, actor, "approved", approval.reason)
-    return dict(action_id=aid,state="approved")
-
-
-@router.post("/{order}/actions/{action}/execute",status_code=202)
-def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
-            actor=Depends(require_reviewer),store=Depends(get_store)):
-    key, aid = str(order),str(action)
-    check(idempotency_key==aid,"Use the action ID as the idempotency key",422)
-    seen = look(key)
-    with keep_refusals(store, key, aid, actor, "execute"), writer(store) as db:
-        state, doc = record(db,key,aid)
-        check("binding" not in doc, "Use the case action route", 403)
-        require_legacy_order(db, key)
-        check(doc["reviewer"]==actor and state in ("approved","submitted","verified"),"Approval required",403)
-        if state!="approved":
-            return dict(action_id=aid,state=state)
-        safety.require(safety.judge(db, key, seen, doc))
-        rows, view = current(db,key)
-        check(view["action_id"]==aid)
-        signed = doc["signed"]
-        check(view["state"]=="awaiting_verification" and len(rows)==5 and
-              rows[-1]["event_id"]==signed["parameters"]["rejected_event_id"] and
-              datetime.now(timezone.utc)<datetime.fromisoformat(signed["expires_at"]))
-        db.execute(update(Plan).where(Plan.id==aid).values(state="submitted"))
-        trail(db, key, aid, actor, "executing")
-    # Never resend after an uncertain response, including a process crash.
-    try:
-        lab("/execute",signed)
-    except HTTPException as answer:
-        with writer(store) as db:
-            trail(db, key, aid, actor, "unknown", answer.detail)
-        raise
-    # The sender delivers the final three events asynchronously. Verification is read-only.
-    return dict(action_id=aid,state="submitted")
-
-
 @router.post("/{order}/actions/{action}/verify", name="verify")
 def check_result(order:UUID,action:UUID,actor=Depends(require_reviewer),store=Depends(get_store)):
+    """Only for shipments sent before every retry needed a reviewed cause. New ones go through /actions."""
     with store.engine.connect() as db:
-        record(db, str(order), str(action))
+        _, doc = record(db, str(order), str(action))
+    check("binding" not in doc, "Use the case action route", 403)
     try:
         return verify(order, action, actor, store)
     except HTTPException as answer:
