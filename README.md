@@ -43,9 +43,8 @@ Built in Bengaluru by **Team Telepath**.
 - [Core Capabilities](#core-capabilities)
 - [Repository Layout](#repository-layout)
 - [Quick Start](#quick-start)
-  - [Option 1: Offline Demo (No API Key or Cluster Required)](#option-1-offline-demo-no-api-key-or-cluster-required)
-  - [Option 2: Local Development](#option-2-local-development)
-  - [Option 3: Local Kubernetes Cluster (kind + Online Boutique)](#option-3-local-kubernetes-cluster-kind--online-boutique)
+  - [Option 1: Local Development](#option-1-local-development)
+  - [Option 2: Local Kubernetes Cluster (kind + Online Boutique)](#option-2-local-kubernetes-cluster-kind--online-boutique)
 - [Application Routes](#application-routes)
 - [Backend & Safety Model](#backend--safety-model)
 - [Investigation & Fault DNA](#investigation--fault-dna)
@@ -158,6 +157,8 @@ flowchart TB
 
 ### Option 1: Local Development
 
+Needs Python 3.12 and Node.js 22 or newer. For Windows, WSL2, V2 and start errors see [Start Exhibit](docs/STARTUP.md).
+
 1. **Install dependencies:**
    ```bash
    python3 -m venv backend/.venv
@@ -172,7 +173,7 @@ flowchart TB
    Set the provider keys and `EXHIBIT_REVIEWERS` on the backend (see [Configuration](#configuration)).
    When both keys are configured, select the provider on the incident report, investigation or Ask form. Each selection applies only to that request. Order investigations use the backend default. The browser receives model names and configuration status only. To check the default model using a single test prompt, run `python -m app.preflight` from `backend/`.
 
-3. **Start backend and frontend together:**
+3. **Check the settings and start backend and frontend together:**
    ```bash
    ./run.sh
    ```
@@ -365,6 +366,7 @@ The backend command also runs the investigation tests in `backend/intelligence/t
   - [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) — REST & SSE API contracts
   - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Visual and UI conventions
   - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — What is built and what is planned, with diagrams
+  - [`docs/STARTUP.md`](docs/STARTUP.md) — Install, settings, start and start errors, on Windows and Ubuntu
   - [`docs/LOCAL_DEMO.md`](docs/LOCAL_DEMO.md) — Walkthrough of the local demo
   - [`docs/LIVE_CHECK.md`](docs/LIVE_CHECK.md) — Live environment verification checklist
   - [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) — Roadmap and milestones

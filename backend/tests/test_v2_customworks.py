@@ -11,12 +11,14 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from dotenv import dotenv_values
 from fastapi import HTTPException
 
 from app.v2 import base, executor, incidents
@@ -138,30 +140,73 @@ def test_a_lost_repair_stays_unknown_and_is_not_repeated(target):
     assert target.project.repairs == 1
 
 
-def test_a_refused_catalogue_is_repaired_without_any_order(monkeypatch):
-    """Member 4's readings alone, without the synthetic order that its lab sends as well."""
+@pytest.fixture
+def lab(monkeypatch):
+    """The V2 routes with the settings of the rehearsal: Member 3's plugin and the two bound sources."""
     monkeypatch.setattr(incidents, "SETTLE", timedelta(0))
     project = Project()
-    with cw_lab.isolated(project, lambda: True) as (call, source, reviewer, work, _):
-        for _ in range(2):
-            evidence = cw_lab.publish(call, source, project("read"), event=False)
-        found, = call("/incidents")["items"]
-        assert (found["service"], found["workflow"], call("/transactions")["total"]) == (SERVICE, None, 0)
-        path = f"/incidents/{found['incident_id']}"
-        assert work["v2-investigations"]() == 1
-        seen = call(path)
-        assert (seen["investigation"]["status"], seen["report"]["findings"]) == ("done", []) and seen["report"]["gaps"]
-        reason = "4000 is refused and 4001 serves the product"
-        call(f"{path}/review", {"decision": "correct", "reason": reason,
-                                "cause": {"service": SERVICE, "summary": reason, "evidence_ids": [evidence]}})
-        plan = call(f"{path}/plans", {"service": SERVICE, "base_revision": BASE, "change": FIX, "evidence_ids": [evidence],
-                                      "reason": reason})
-        route, digest = f"/plans/{plan['plan_id']}", {"plan_digest": plan["plan_digest"]}
-        assert call(f"{route}/review", {**digest, "decision": "approve", "reason": reason}, reviewer)["state"] == "approved"
-        assert (call(f"{route}/execute", digest)["state"], project.repairs) == ("applied", 1)
-        for _ in range(2):
-            cw_lab.publish(call, source, project("read"), event=False)
-        work["v2-changes"]()
-        assert call(route)["state"] == "verified"
-        closed = call(f"{path}/close", {"reason": "The catalogue answers on 4000"})
-        assert (closed["status"], closed["service_state"], closed["transactions"]) == ("closed", "healthy", [])
+    with cw_lab.isolated(project, lambda: True) as (call, sources, reviewer, work, _):
+        def investigated():
+            found, = call("/incidents")["items"]
+            assert work["v2-investigations"]() == 1
+            return call(f"/incidents/{found['incident_id']}")
+        yield SimpleNamespace(call=call, sources=sources, reviewer=reviewer, work=work, project=project,
+                              read=lambda: cw_lab.publish(call, sources, project("read")), investigated=investigated)
+
+
+def test_a_refused_catalogue_is_repaired_without_any_order(lab):
+    call, project = lab.call, lab.project
+    lab.read()
+    assert call("/incidents")["items"] == []  # one lost answer is no outage
+    evidence = lab.read()
+    seen = lab.investigated()
+    assert (seen["service"], seen["workflow"], call("/transactions")["total"]) == (SERVICE, None, 0)
+    finding, = seen["report"]["findings"]
+    assert (finding["service"], finding["conflicting_ids"], seen["report"]["model"]) == (SERVICE, [], None)
+    assert evidence in finding["supporting_ids"] and len(finding["supporting_ids"]) == 3
+    path, reason = f"/incidents/{seen['incident_id']}", "4000 is refused and 4001 serves the product"
+    call(f"{path}/review", {"decision": "accept", "reason": reason})
+    plan = call(f"{path}/plans", {"service": SERVICE, "base_revision": BASE, "change": FIX,
+                                  "evidence_ids": finding["supporting_ids"], "reason": reason})
+    route, digest = f"/plans/{plan['plan_id']}", {"plan_digest": plan["plan_digest"]}
+    with pytest.raises(RuntimeError, match="HTTP 403"):
+        call(f"{route}/review", {**digest, "decision": "approve", "reason": reason})  # by the person who proposed it
+    assert call(f"{route}/review", {**digest, "decision": "approve", "reason": reason}, lab.reviewer)["state"] == "approved"
+    assert project.repairs == 0  # approving sends nothing
+    assert [call(f"{route}/execute", digest)["state"] for _ in range(2)] == ["applied"] * 2 and project.repairs == 1
+    lab.read()
+    assert call(f"{route}/verify", {})["state"] == "applied"  # one good answer proves nothing
+    lab.read()
+    lab.work["v2-changes"]()
+    assert call(route)["state"] == "verified"
+    closed = call(f"{path}/close", {"reason": "The catalogue answers on 4000"})
+    assert (closed["status"], closed["service_state"], closed["transactions"]) == ("closed", "healthy", [])
+
+
+def test_a_real_order_that_failed_joins_the_same_finding(lab):
+    cw_lab.publish(lab.call, lab.sources, lab.project("read"), event=True)
+    lab.read()
+    seen = lab.investigated()
+    assert (seen["workflow"], len(seen["transactions"]), len(seen["report"]["findings"])) == ("synthetic-catalogue", 1, 1)
+
+
+@pytest.mark.parametrize("wrong", ["one credential", "no health target", "targets disagree", "unbound"])
+def test_no_port_is_compared_without_both_sources(lab, monkeypatch, wrong):
+    probe, target = lab.sources
+    if wrong == "one credential":
+        lab.sources = (probe, probe)
+    elif wrong == "unbound":
+        monkeypatch.setenv("EXHIBIT_V2_PORT_BINDING", "")
+    for number in range(2):
+        if wrong == "targets disagree":
+            monkeypatch.setattr(cw_lab, "HEALTH_TARGET", "4000" if number else "4002")
+        call = lab.call if wrong != "no health target" else (
+            lambda path, body, who: None if who == target else lab.call(path, body, who))
+        cw_lab.publish(call, lab.sources, lab.project("read"))
+    report = lab.investigated()["report"]
+    assert report["findings"] == [] and report["gaps"]
+
+
+def test_the_example_settings_are_those_of_the_rehearsal():
+    example = dotenv_values(ROOT / "integration" / "hybrid" / "staging.env.example")
+    assert example["EXHIBIT_V2_PORT_BINDING"] == cw_lab.PORT_BINDING and example["EXHIBIT_V2_INVESTIGATOR"] == cw_lab.INVESTIGATOR

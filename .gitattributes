@@ -1,0 +1,2 @@
+# Shell scripts must keep Unix line endings, or Bash, WSL and Docker cannot run a Windows checkout.
+*.sh text eol=lf
