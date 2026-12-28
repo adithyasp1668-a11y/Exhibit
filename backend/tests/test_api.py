@@ -60,6 +60,8 @@ CONTRACT = {
     "GET /api/incidents",
     "GET /api/incidents/{incident_id}",
     "GET /api/incidents/{incident_id}/audit",
+    "GET /api/incidents/{incident_id}/links",
+    "POST /api/incidents/{incident_id}/links/{other_id}/review",
     "POST /api/incidents/{incident_id}/investigate",
     "GET /api/incidents/{incident_id}/stream",
     "POST /api/incidents/{incident_id}/review",

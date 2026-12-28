@@ -11,6 +11,7 @@ directly and every endpoint gets them the same way:
           none | pending | dry_run_ready --choose a compared fix--> another action, pending
           no trial run, comparison, dry run or approval while its diagnosis stands rejected or corrected
           approving after a failed trial run needs a reason
+          one approved command at a time across incidents linked to the same cause, see linking.py
           back to pending if the outcome of an approved command is unknown,
           then approved if a reviewer records that it ran
           approved: Exhibit checks the service for a few minutes, see watch.py
@@ -30,7 +31,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
 
-from . import comparison, impact, incomplete, recovery, simulation, watch
+from . import comparison, impact, incomplete, linking, recovery, simulation, watch
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -620,6 +621,9 @@ class CaseService:
             if against_trial and not reason:
                 raise CaseError(f"{trial.summary} Say why you are approving it anyway")
             cmd = self._command(action)
+            blocker = linking.blocker(self.store, unit, inc, action.command)
+            if blocker:
+                raise Conflict(blocker)
             tx = self._open(unit, inc, action, "execute", actor)
             # Saved before the command starts, so that nothing that happens to it can lose who approved it and why.
             approval = {"actor": actor, "action_id": action_id, "transaction_id": tx.id, "command": action.command, "reason": reason}

@@ -60,6 +60,19 @@ class IncidentRow(Base):
     data: Mapped[str] = mapped_column(Text)
 
 
+class IncidentLinkRow(Base):
+    """A reviewer's latest decision about two incidents. `first` sorts before `second`, so a pair has one row."""
+
+    __tablename__ = "incident_links"
+
+    first: Mapped[str] = mapped_column(Text, primary_key=True)
+    second: Mapped[str] = mapped_column(Text, primary_key=True)
+    state: Mapped[str] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    decided_at: Mapped[str] = mapped_column(Text)
+
+
 class LabAnswerRow(Base):
     __tablename__ = "lab_answers"
 
