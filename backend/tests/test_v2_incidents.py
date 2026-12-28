@@ -165,11 +165,57 @@ def test_a_source_that_moved_brings_no_failure_along(lab, monkeypatch):
 
 
 def test_a_service_snapshot_opens_nothing(lab):
-    """It has no evidence ID, no environment and no revision, and only the newest one is kept."""
+    """It has no evidence ID and no revision, and only the newest one is kept."""
     for age in (20, 10, 0):
         assert lab.post("/service-snapshots", {"sampled_at": ago(age), "services": [
             {"service": "catalog", "requests_per_second": 2, "error_percent": 100, "p95_ms": 9}]}, "monitor").status_code == 202
     assert incidents(lab) == []
+
+
+def test_a_snapshot_says_where_it_is_from_and_what_its_source_checked(lab):
+    numbers = {"service": "catalog", "requests_per_second": None, "error_percent": 0, "p95_ms": 9, "unavailable": False}
+    send = lambda source, *names: lab.post("/service-snapshots", {  # noqa: E731
+        "sampled_at": ago(0), "services": [{**numbers, "service": name} for name in names]}, source)
+    assert {send(source, "catalog", "cart").status_code for source in ("monitor", "production")} == {202}
+    lab.reading(healthy=True)
+    newest = lab.reading(healthy=True, probe={"dependency": "database", "check": "call_ok", "trace_id": "c" * 32})
+    lab.reading(source="billing", healthy=True)
+    lab.reading(service="search", healthy=True)
+    live, monitor = lab.get("/service-snapshots").json()["sources"]
+    assert (live["source"], live["environment"], live["observations"]) == ("live", "production", [])
+    assert (monitor["source"], monitor["environment"]) == ("monitor", "staging")
+    assert monitor["services"] == [numbers, {**numbers, "service": "cart"}]
+    check, = monitor["observations"]
+    assert (check["evidence_id"], check["kind"], check["deployed_sha"]) == (newest, "request", OLD)
+    assert (check["probe"]["dependency"], check["stale"]) == ("database", False)
+    assert lab.get("/service-snapshots", "bob").json() == {"sources": []}
+    assert send("monitor", "catalog").json()["stored"]
+    refused = lab.post("/service-snapshots", {"sampled_at": ago(0), "environment": "production", "services": [numbers]}, "monitor")
+    assert refused.status_code == 422
+
+
+def test_a_snapshot_from_before_the_environment_was_kept_is_still_shown(lab):
+    lab.post("/service-snapshots", {"sampled_at": ago(0), "services": [
+        {"service": "catalog", "requests_per_second": 2, "error_percent": 0, "p95_ms": 9}]}, "monitor")
+    lab.reading()
+    with lab.api.app.state.store.engine.begin() as db:
+        db.exec_driver_sql("UPDATE v2_service_snapshots SET data = json_remove(data, '$.environment')")
+    shown, = lab.get("/service-snapshots").json()["sources"]
+    assert (shown["environment"], shown["observations"], len(shown["services"])) == (None, [], 1)
+
+
+def test_the_environments_of_a_workspace_are_listed(lab):
+    listed = lambda who="alice": lab.get("/environments", who)  # noqa: E731
+    assert listed().json() == {"workspace": "acme", "items": ["production", "staging"]}
+    assert listed("bob").json() == {"workspace": "globex", "items": ["staging"]}
+    assert (listed("eve").status_code, listed("monitor").status_code) == (403, 401)
+    lab.policy(environment="canary")
+    assert listed().json()["items"] == ["canary", "production", "staging"]
+    (lab.folder / "policy.yaml").write_text("- [")
+    lab.event(1)
+    with lab.api.app.state.store.engine.begin() as db:  # as if its source had been removed since
+        db.exec_driver_sql("UPDATE v2_transactions SET environment = 'retired'")
+    assert listed().json()["items"] == ["production", "retired", "staging"]
 
 
 def test_a_monitoring_incident_closes_when_requests_work_and_opens_again_later(lab):
@@ -354,6 +400,27 @@ def test_only_a_grounded_report_is_kept(lab, ask, status, words):
     if ask is not later:
         accepted = lab.post(f"/incidents/{incident}/review", {"decision": "accept", "reason": "It fits"})
         assert accepted.status_code == 409  # nothing was found, so there is nothing to accept
+
+
+def test_confidence_is_the_investigators_own_word_or_nothing(lab):
+    finding = {"service": "catalog", "summary": "The port is closed"}
+    ask = lab.api.app.state.v2_incidents
+    seen = []
+    for tx, said in (("tx-1", {}), ("tx-2", {"confidence": "low"}), ("tx-3", {"confidence": 0.9})):
+        lab.event(1, tx=tx), lab.event(2, "rejected", tx=tx)
+        incident = lab.get("/incidents?status=open").json()["items"][0]["incident_id"]
+        lab.reading(healthy=True)
+        ask.investigator = Investigator()
+        ask.investigator.changes = {"findings": [{**finding, "supporting_ids": [f"event:billing/{tx}-2"], **said}]}
+        lab.ahead += SETTLED
+        assert ask.investigate() == 1
+        found = lab.get(f"/incidents/{incident}").json()
+        seen.append((found["investigation"]["status"], found["report"] and found["report"]["findings"][0]["confidence"]))
+        updated = lab.get(f"/transactions/checkout/{tx}").json()["updated_at"]
+        lab.post(f"/transactions/checkout/{tx}/review", {"outcome": "completed", "evidence_ref": "receipt://1", "reason": "It was sent",
+                                                         "seen_updated_at": updated})
+        assert lab.post(f"/incidents/{incident}/close", {"reason": "It was sent"}).status_code == 200
+    assert seen == [("done", None), ("done", "low"), ("failed", None)]
 
 
 def test_a_restart_does_not_investigate_twice(lab):

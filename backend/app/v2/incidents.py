@@ -58,11 +58,12 @@ def load_investigator(name: Optional[str] = None) -> Optional[Investigator]:
 
 
 def observations(db: Any, workspace: str, environment: str, since: str, until: Optional[str] = None,
-                 service: Optional[str] = None, kind: Optional[str] = None, keep: Collection[str] = ()) -> List[Dict[str, Any]]:
+                 service: Optional[str] = None, kind: Optional[str] = None, keep: Collection[str] = (),
+                 source: Optional[str] = None, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     """Newest first. Every reading says whether it is too old to act on. `keep` names some that newer ones never push out."""
     row = ObservationRow
     wanted = (row.workspace == workspace) & (row.environment == environment) & (row.observed_at >= since)
-    for column, value in ((row.service, service), (row.kind, kind)):
+    for column, value in ((row.service, service), (row.kind, kind), (row.source, source)):
         if value:
             wanted &= column == value
     if until:
@@ -73,7 +74,7 @@ def observations(db: Any, workspace: str, environment: str, since: str, until: O
         first = ("observation:" + row.source + "/" + row.evidence_id).in_(keep)
         wanted &= tuple_(row.source, row.evidence_id).in_(
             select(row.source, row.evidence_id).where(wanted).order_by(first.desc(), *newest).limit(SHOWN))
-    for item in db.execute(select(row).where(wanted).order_by(*newest).limit(SHOWN)):
+    for item in db.execute(select(row).where(wanted).order_by(*newest).limit(limit or SHOWN)):
         said = json.loads(item.data)
         found.append({
             "evidence_id": f"observation:{item.source}/{item.evidence_id}", "kind": item.kind, "source": item.source,
@@ -190,7 +191,8 @@ class Incidents:
             said = json.loads(item.data)
             found.append({
                 "evidence_id": f"event:{item.source}/{item.event_id}", "kind": "event", "source": item.source, "service": None,
-                "observed_at": said["occurred_at"], "stale": False, "healthy": said["status"] == "succeeded",
+                "observed_at": said["occurred_at"], "received_at": item.received_at, "stale": False,
+                "healthy": said["status"] == "succeeded",
                 "deployed_sha": None, "config": {}, "probe": None, "evidence_ref": said["evidence_ref"],
                 "summary": f"{item.workflow} {item.transaction_id}: {said['operation']} {said['status'].replace('_', ' ')}",
             })
@@ -264,6 +266,14 @@ class Incidents:
                 "close_checks": self._closable(db, row),
                 "transactions": self.ledger.list(workspace, SHOWN, 0, incident_id=incident_id)["items"],
             }
+
+    def snapshots(self, workspace: str) -> List[Dict[str, Any]]:
+        """The numbers of each source, and what it last observed about the same services: the revision and the check."""
+        with self._engine.connect() as db:
+            return [{**item, "observations": [
+                reading for sample in item["services"] if item["environment"]
+                for reading in observations(db, workspace, item["environment"], "", service=sample["service"],
+                                            source=item["source"], limit=1)]} for item in self.ledger.snapshots(workspace)]
 
     # -- a person decides ---------------------------------------------------------------------
 
@@ -382,7 +392,7 @@ class Incidents:
         at = base.now().isoformat()
         changed = db.execute(update(IncidentRow).where(IncidentRow.id == row.id, IncidentRow.job == "running").values(
             job=state, job_detail=detail, updated_at=at,
-            report=base.canonical(report.model_dump(mode="json")) if report else None))
+            report=base.canonical(report.model_dump(mode="json", exclude_none=True)) if report else None))
         if changed.rowcount:
             base.note(db, row.workspace, row.environment, base.SYSTEM, "investigation", state, detail, incident_id=row.id,
                       model=report.model if report else None, findings=len(report.findings) if report else 0)

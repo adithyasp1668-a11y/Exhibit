@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import func, insert, select, update
 
+from ..sessions import roles_for
 from ..shipping import signature
 from . import base, executor
 from .contract import Decision, Execution, PlanIn, Settlement
@@ -80,7 +81,7 @@ class Plans:
                 state=state, created_at=at.isoformat(), expires_at=doc["expires_at"], data=base.canonical(doc)))
             self._note(db, doc, actor, "proposal", state, given.reason, change=doc["change"], base_revision=doc["base_revision"],
                        plan_digest=doc["digest"], evidence_ids=doc["evidence_ids"], policy_revision=doc["policy_revision"])
-        return self.get(workspace, doc["plan_id"])
+        return self.get(workspace, doc["plan_id"], actor)
 
     # -- the limits ---------------------------------------------------------------------------
 
@@ -200,7 +201,7 @@ class Plans:
             self._note(db, doc, actor, "approval", "approved", given.reason, plan_digest=doc["digest"], checks=checks)
 
         self._attempt(workspace, plan_id, actor, "approval" if approve else "rejection", step)
-        return self.get(workspace, plan_id)
+        return self.get(workspace, plan_id, actor)
 
     @staticmethod
     def _sign(doc: Dict[str, Any], actor: str, at: str) -> Dict[str, Any]:
@@ -228,7 +229,7 @@ class Plans:
         claimed = self._attempt(workspace, plan_id, actor, "execution", claim)
         if claimed:
             self._answered(workspace, plan_id, executor.execute(*claimed), actor)
-        return self.get(workspace, plan_id)
+        return self.get(workspace, plan_id, actor)
 
     def _answered(self, workspace: str, plan_id: str, answer: executor.Operation, actor: str) -> None:
         state = {"applied": "applied", "refused": "failed", "unknown": "unknown", "in_progress": "executing"}[answer.state]
@@ -292,7 +293,7 @@ class Plans:
                                base.failed(found["checks"]), evidence_ids=found["evidence_ids"])
             else:
                 base.need(doc.get("applied_at"), "This change was not applied, so there is nothing to verify.")
-        return self.get(workspace, plan_id)
+        return self.get(workspace, plan_id, actor)
 
     def reconcile(self, workspace: str, plan_id: str, given: Settlement, actor: str) -> Dict[str, Any]:
         """For what neither the executor nor the readings can answer. A person decides, with evidence from afterwards."""
@@ -311,7 +312,20 @@ class Plans:
             self._note(db, doc, actor, "reconciliation", given.outcome, given.reason, evidence_ids=[given.evidence_id])
 
         self._attempt(workspace, plan_id, actor, "reconciliation", step)
-        return self.get(workspace, plan_id)
+        return self.get(workspace, plan_id, actor)
+
+    def _over(self, row: Any, doc: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+        """Why an open plan can't go on: its time, policy or approver is gone."""
+        if base.now() >= datetime.fromisoformat(row.expires_at):
+            return "expired", "The time for this plan ran out. Propose the change again."
+        if row.state == "approved" and not self.may_review(doc["approved_by"], row.workspace):
+            return "invalidated", "The person who approved this may no longer do so."
+        try:
+            if find(row.workspace, row.environment).revision != doc["policy_revision"]:
+                return "invalidated", "The policy changed after this was proposed. Propose the change again."
+        except HTTPException:
+            pass  # an unreadable policy allows nothing anyway, and may be a half-saved file
+        return None
 
     def _lapse(self, db: Any, workspace: Optional[str] = None) -> None:
         """Ends plans whose time, policy or approver is gone. For good: a policy that is switched back revives nothing."""
@@ -320,18 +334,9 @@ class Plans:
             wanted &= PlanRow.workspace == workspace
         for row in db.execute(select(PlanRow).where(wanted)).all():
             doc = json.loads(row.data)
-            state = why = ""
-            if base.now() >= datetime.fromisoformat(row.expires_at):
-                state, why = "expired", "The time for this plan ran out. Propose the change again."
-            elif row.state == "approved" and not self.may_review(doc["approved_by"], row.workspace):
-                state, why = "invalidated", "The person who approved this may no longer do so."
-            else:
-                try:
-                    if find(row.workspace, row.environment).revision != doc["policy_revision"]:
-                        state, why = "invalidated", "The policy changed after this was proposed. Propose the change again."
-                except HTTPException:
-                    pass  # an unreadable policy allows nothing anyway, and may be a half-saved file
-            if state:
+            over = self._over(row, doc)
+            if over:
+                state, why = over
                 doc["detail"] = why
                 self._save(db, row, doc, state)
                 self._note(db, doc, base.SYSTEM, "rejection", state, why)
@@ -364,34 +369,47 @@ class Plans:
 
     # -- reading ------------------------------------------------------------------------------
 
-    def _view(self, db: Any, row: Any) -> Dict[str, Any]:
+    @staticmethod
+    def _allowed(state: str, ready: bool, own: bool, actor: str) -> List[str]:
+        """What this person could do right now, for showing only. Every step above checks again for itself."""
+        roles = [] if actor == base.SYSTEM else roles_for(actor)
+        return [action for action, role, possible in (
+            ("approve", "reviewer", state == "proposed" and ready and not own),
+            ("reject", "reviewer", state in OPEN),
+            ("execute", "operator", state == "approved" and ready),
+            ("verify", "operator", state == "applied"),
+            ("reconcile", "operator", state in ("unknown", "applied")),
+        ) if possible and role in roles]
+
+    def _view(self, db: Any, row: Any, actor: str) -> Dict[str, Any]:
         doc = json.loads(row.data)
-        state, checks, detail = row.state, [], doc["detail"]
+        state, checks, detail, own = row.state, [], doc["detail"], False
         if state in OPEN:
             try:
-                checks = self._checks(db, row, doc, find(row.workspace, row.environment))
+                policy = find(row.workspace, row.environment)
+                checks, own = self._checks(db, row, doc, policy), policy.separate_approver and actor == doc["proposed_by"]
             except HTTPException as error:
                 checks = [base.check("policy", False, "", str(error.detail))]
-            if base.now() >= datetime.fromisoformat(row.expires_at):
-                state, detail = "expired", "The time for this plan ran out. Propose the change again."
+            state, detail = self._over(row, doc) or (state, detail)
         return {
             **{key: doc.get(key) for key in (
                 "plan_id", "incident_id", "environment", "service", "check_service", "base_revision", "change", "evidence_ids",
                 "reason", "tests", "rollback", "policy_revision", "expires_at", "proposed_by", "proposed_at", "approved_by",
                 "approved_at", "dispatched_by", "dispatched_at", "applied_at", "verification")},
             "state": state, "plan_digest": doc["digest"], "detail": detail, "checks": checks,
+            "allowed_actions": self._allowed(state, all(item["ok"] for item in checks), own, actor),
         }
 
-    def get(self, workspace: str, plan_id: str) -> Dict[str, Any]:
+    def get(self, workspace: str, plan_id: str, actor: str) -> Dict[str, Any]:
         with self._engine.connect() as db:
-            return self._view(db, self._row(db, workspace, plan_id))
+            return self._view(db, self._row(db, workspace, plan_id), actor)
 
-    def list(self, workspace: str, limit: int, offset: int, incident_id: Optional[str] = None) -> Dict[str, Any]:
+    def list(self, workspace: str, limit: int, offset: int, actor: str, incident_id: Optional[str] = None) -> Dict[str, Any]:
         """Newest first."""
         mine = PlanRow.workspace == workspace
         if incident_id:
             mine &= PlanRow.incident_id == incident_id
         with self._engine.connect() as db:
             rows = db.execute(select(PlanRow).where(mine).order_by(PlanRow.created_at.desc(), PlanRow.id).limit(limit).offset(offset))
-            return {"items": [self._view(db, row) for row in rows.all()],
+            return {"items": [self._view(db, row, actor) for row in rows.all()],
                     "total": db.scalar(select(func.count()).select_from(PlanRow).where(mine))}

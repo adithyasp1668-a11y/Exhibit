@@ -235,6 +235,7 @@ class Evidence(BaseModel):
     source: str
     service: Optional[str]
     observed_at: str
+    received_at: Optional[str] = None  # when Exhibit stored it, by Exhibit's own clock. Always set by Exhibit
     stale: bool
     healthy: Optional[bool]
     deployed_sha: Optional[str]
@@ -264,6 +265,8 @@ class Finding(_In):
     supporting_ids: List[EvidenceId] = Field(min_length=1, max_length=20)
     conflicting_ids: List[EvidenceId] = Field(default_factory=list, max_length=20)
     uncertainty: str = Field(default="", max_length=300)
+    # The investigator's own word for how sure it is. null: it did not say. No number, because none was ever measured.
+    confidence: Optional[Literal["low", "medium", "high"]] = None
 
 
 class Report(_In):
@@ -480,6 +483,9 @@ class Verification(BaseModel):
     evidence_ids: List[str]
 
 
+PlanAction = Literal["approve", "reject", "execute", "verify", "reconcile"]
+
+
 class PlanOut(BaseModel):
     plan_id: str
     incident_id: str
@@ -505,6 +511,7 @@ class PlanOut(BaseModel):
     applied_at: Optional[str]
     detail: str  # why it is in this state
     checks: List[Check]  # right now, while it can still be approved or sent
+    allowed_actions: List[PlanAction]  # what the server would let the signed-in person do right now
     verification: Optional[Verification]
 
 
@@ -542,6 +549,25 @@ class AuditPage(BaseModel):
     workspace: str
     items: List[AuditOut]
     total: int
+
+
+class SnapshotOut(BaseModel):
+    source: str
+    environment: Optional[str]  # from the credential. null: stored before Exhibit kept it
+    sampled_at: str
+    received_at: str
+    stale: bool
+    services: List[ServiceSample]
+    observations: List[Evidence]  # the newest one that this source sent about each of these services, if any
+
+
+class SnapshotList(BaseModel):
+    sources: List[SnapshotOut]
+
+
+class EnvironmentList(BaseModel):
+    workspace: str
+    items: List[str]
 
 
 class PolicyOut(BaseModel):
