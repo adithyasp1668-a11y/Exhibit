@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   ChartNoAxesCombined,
   Cable,
+  HeartPulse,
   Settings2,
 } from "lucide-react";
 
@@ -18,6 +19,14 @@ export const destinations = [
     keywords:
       "home dashboard report a problem new incident create alert failure start",
     icon: LayoutDashboard,
+  },
+  {
+    href: "/business-recovery",
+    label: "Business recovery",
+    hint: "See if customers have recovered, not only the services",
+    keywords:
+      "dashboard money exposure orders transactions pending recovered percentage timeline health",
+    icon: HeartPulse,
   },
   {
     href: "/incidents",
@@ -78,9 +87,12 @@ export const destinations = [
   },
 ] as const;
 
+const at = (href: (typeof destinations)[number]["href"]) =>
+  destinations.find((item) => item.href === href)!;
+
 export function currentSection(path: string) {
-  if (path === "/transactions" || path === "/approvals") return destinations[5];
-  if (path === "/evaluation") return destinations[6];
-  if (path.startsWith("/incidents/")) return destinations[1];
+  if (path === "/transactions" || path === "/approvals") return at("/recovery");
+  if (path === "/evaluation") return at("/reports");
+  if (path.startsWith("/incidents/")) return at("/incidents");
   return destinations.find((item) => item.href === path) ?? destinations[0];
 }

@@ -18,9 +18,12 @@ import { CaseSummary } from "@/components/live/case-summary";
 import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
 import { FixPanel } from "@/components/live/fix-panel";
 import { useAction, useCase, useLive } from "@/components/live/provider";
+import { Freshness } from "@/components/live/freshness";
+import { IncidentTimeline } from "@/components/live/incident-timeline";
 import { ReviewForm } from "@/components/live/review-form";
 import {
   alertTitle,
+  caseState,
   edgesNear,
   evidenceIds,
   evidenceKind,
@@ -297,6 +300,14 @@ export function Investigation({ id }: { id: string }) {
         {item.data_source === "simulated" && (
           <Tag tone="quiet">Practice data</Tag>
         )}
+        {link === "offline" ? (
+          <Freshness kind="stale">Not connected</Freshness>
+        ) : item.alert_name === "CheckoutShipmentRejected" ? null : // This API doesn't follow a refused order's recovery. Its timeline says if it is over.
+        caseState(item).open ? (
+          <Freshness kind="live">Updates by itself</Freshness>
+        ) : (
+          <Freshness kind="history">This incident is closed</Freshness>
+        )}
         <Link
           className="text-link"
           href={`/fault-dna?incident=${encodeURIComponent(id)}`}
@@ -344,7 +355,18 @@ export function Investigation({ id }: { id: string }) {
             />
           )}
           {view === "Map" && <ServiceView item={item} />}
-          {view === "Timeline" && <Timeline item={item} onOpen={show} />}
+          {view === "Timeline" && (
+            <div className="case-body">
+              <section>
+                <h2>From failure to recovery</h2>
+                <IncidentTimeline key={item.id} id={item.id} />
+              </section>
+              <section>
+                <h2>Investigation notes and their evidence</h2>
+                <Timeline item={item} onOpen={show} />
+              </section>
+            </div>
+          )}
           {view === "Ask" && (
             <div className="case-body">
               <AskBox item={item} onOpen={show} />

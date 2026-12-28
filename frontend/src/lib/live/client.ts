@@ -1,4 +1,5 @@
 import type { SessionInfo } from "@/types/contracts";
+import { explain, OFFLINE } from "@/lib/messages";
 import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
 import type {
   Case,
@@ -29,36 +30,7 @@ export class ApiError extends Error {
   }
 }
 
-const OFFLINE = "The backend is not answering. Check that it is running.";
-
-/** What the sign-in rules answer, in words that say what to do next. */
-const REFUSED: Record<string, string> = {
-  "Sign in required": "You’re signed out. Sign in and try again.",
-  "Invalid credentials":
-    "That name and code don’t match. Check both and try again.",
-  "Insufficient role":
-    "Your account can’t do this. Ask your administrator for the right role.",
-  "No authorized role":
-    "Your account has no role yet. Ask your administrator to add one.",
-  "Untrusted origin":
-    "The backend doesn’t accept changes from this address. Open the website at the address set as FRONTEND_ORIGIN.",
-  "Lab unavailable. Reconcile by action ID before proceeding.":
-    "The lab isn’t confirming anything right now. Check again in a moment.",
-};
 const STALE_SESSION = "Invalid CSRF token";
-
-function explain(detail: unknown, status: number): string {
-  if (typeof detail === "string" && detail) return REFUSED[detail] ?? detail;
-  if (Array.isArray(detail))
-    return detail
-      .map((item: { loc?: unknown[]; msg?: string }) => {
-        const field = String(item.loc?.at(-1) ?? "").replaceAll("_", " ");
-        const text = (item.msg ?? "is not valid").replace(/^Value error, /, "");
-        return field ? `${field}: ${text}` : text;
-      })
-      .join(". ");
-  return status >= 500 ? OFFLINE : `The request failed (${status}).`;
-}
 
 async function send(path: string, init: RequestInit, timeout: number) {
   const headers = new Headers(init.headers);
@@ -112,7 +84,7 @@ export async function request<T>(
       throw new ApiError(
         now
           ? `This browser is now signed in as ${now.name}. Check that’s right, then try again.`
-          : REFUSED["Sign in required"],
+          : explain("Sign in required", 401),
         403,
       );
     answer = await send(path, init, timeout);

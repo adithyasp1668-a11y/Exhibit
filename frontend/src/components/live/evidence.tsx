@@ -7,6 +7,7 @@ import type {
   TraceRecord,
 } from "@/lib/live/types";
 import { Problem } from "./bits";
+import { Freshness } from "./freshness";
 import { MetricChart } from "./metric-chart";
 import { useLoad } from "./provider";
 
@@ -134,7 +135,14 @@ export function EvidenceCard({ id, step }: { id: string; step?: Step }) {
           </button>
         </>
       )}
-      {data && <RecordBody record={data} />}
+      {data && (
+        <>
+          <Freshness kind="history">
+            Saved during the investigation. It doesn’t show the system now.
+          </Freshness>
+          <RecordBody record={data} />
+        </>
+      )}
     </article>
   );
 }

@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:
-          "/api/v1/:section(session|orders|services|incidents|evidence|traces|actions)/:path*",
+          "/api/v1/:section(session|orders|services|incidents|evidence|traces|actions|recovery)/:path*",
         destination: `${apiInternalUrl}/api/v1/:section/:path*`,
       },
       // The API that runs today. Only what the screens use is passed on, so
