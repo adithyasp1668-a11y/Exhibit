@@ -296,7 +296,7 @@ function Plans() {
       <div className="wrap">
         <Reveal className="head">
           <h2 id="plans-title">Start small and grow</h2>
-          <p>Exhibit is in its pilot stage, so nobody pays yet. Limits may change with what we learn.</p>
+          <p>Exhibit is in its pilot stage, so nobody pays yet. These are the planned prices for after the pilot, and they may change.</p>
         </Reveal>
         <div className="plans">
           {PLANS.map((plan) => (
