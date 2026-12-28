@@ -31,7 +31,7 @@ The test checks a healthy read, changes only the temporary listener to 4001, con
 
 ## GitHub handoff
 
-The remote integration targets only arnavpaniya/CustomWorks and a dedicated exhibit-staging branch. At initial inspection that branch was absent and this laptop's Git push dry run returned 403. No remote changes were made. Do not repurpose main. The repository owner must confirm that staging branches cannot trigger production deployments, set up the branch with the existing security.yml workflow, and provide a scoped, short-lived GitHub credential locally via EXHIBIT_GITHUB_TOKEN. Read access needs repository contents, actions and pull requests. Opening PRs also needs contents and pull request write access. No automatic merge, workflow modification or production credentials.
+The remote integration targets only arnavpaniya/CustomWorks and a dedicated exhibit-staging branch. Keep main separate. Staging pushes may trigger provider previews. Confirm the allowed target and provide a scoped, short-lived GitHub credential locally via EXHIBIT_GITHUB_TOKEN. Read access needs repository contents, actions and pull requests. Opening PRs also needs contents and pull request write access. No automatic merge, workflow modification or production credentials.
 
 The sole supported staging configuration is exhibit-staging/catalogue.json, in the exact format below with a final newline. The example is healthy and intentionally produces no fix.
 
@@ -47,13 +47,18 @@ Only a verified staging mismatch of 4001 against the 4000 catalogue contract is 
 ```bash
 python3 -B -m integration.hybrid.github_fix preview
 python3 -B -m integration.hybrid.github_fix open --repo ../CustomWorks
+python3 -B -m integration.hybrid.github_fix status --pr "$REVIEWED_PR_NUMBER"
 python3 -B -m integration.hybrid.github_fix deploy --pr "$REVIEWED_PR_NUMBER" --repo ../CustomWorks
 ```
 
 1. Preview reads staging by immutable revision and prints the single allowed difference. Missing files, unexpected content and healthy settings stop the proposal.
 2. Open requires local test permission and plan-specific authorization. It checks the pinned application in Docker, rechecks the base and creates a deterministic fix branch and PR to staging. No retries after uncertain writes. Inspect GitHub for the exact branch and PR before doing anything else.
 3. Deploy requires the open PR, one changed file, matching repository, current base, expected manifest and a successful security.yml PR run linked to the same head and base. A human must approve the full head SHA. The tool checks it again after preparing Compose and deploys only the approved configuration into disposable staging. Approval expires after 180 seconds. A changed head requires another review.
-4. The staging deployment verifies the running label and catalogue content then removes itself. The PR remains under owner control. There is no live-service deployment, unattended merge, persistent reviewer ledger or automatic GitHub webhook listener. The remote path has offline contract tests only until GitHub access and a staging target exist.
+4. The staging deployment verifies the running label and catalogue content then removes itself. The PR remains under owner control. There is no live-service deployment, unattended merge, persistent reviewer ledger or automatic GitHub webhook listener. The read-only status command returns exit code 1 while blocked and 0 when eligible for review. It never grants approval.
+
+## Live GitHub rehearsal, 28 December 2026 UTC
+
+[PR #45](https://github.com/arnavpaniya/CustomWorks/pull/45) changed only the isolated manifest from 4001 to 4000 against exhibit-staging. The pinned local catalogue preflight passed with zero orders. [Security checks](https://github.com/arnavpaniya/CustomWorks/actions/runs/52352331666) reported failures on client and admin lint and all three production dependency audits. The gate blocked deployment of head 170783bd82192c13ae6f2561535bf3fd68a4b272. No merge or production change occurred. The earlier local Git exercise was separate. Recheck the live PR status before any later decision. Never bypass failed checks.
 
 ## Regression check
 

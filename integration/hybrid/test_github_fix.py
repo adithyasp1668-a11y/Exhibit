@@ -87,6 +87,21 @@ def test_stale_authorization_never_creates_branch():
     assert not api.writes
 
 
+@pytest.mark.parametrize("state", ["pending", "failed", "stale", "success"])
+def test_status_read_only(state):
+    api = Fixture()
+    if state == "pending":
+        api.run.update(status="in_progress", conclusion=None)
+    if state == "failed":
+        api.run["conclusion"] = "failure"
+    if state == "stale":
+        api.run["pull_requests"] = []
+    status = gh.inspect_pr(api, 12)
+    assert status["eligible_for_review"] == (state == "success")
+    assert (status["status"] == "missing_or_stale") == (state == "stale")
+    assert not api.writes
+
+
 def test_wrong_content_and_target_blocked():
     with pytest.raises(RuntimeError):
         gh.proposal(BASE, gh.manifest(4000))

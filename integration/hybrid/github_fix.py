@@ -75,7 +75,7 @@ def create_pr(api, base, digest, expires):
     return pr["number"], head
 
 
-def checked_head(api, number):
+def inspect_pr(api, number):
     require(type(number) is int and number > 0, "Invalid PR")
     pr = api.call(f"pulls/{number}")
     base = api.base()
@@ -91,20 +91,33 @@ def checked_head(api, number):
             and files[0]["sha"] == blob and content == manifest(4000), "Unexpected diff")
     query = urlencode({"head_sha": head, "event": "pull_request", "per_page": 1})
     runs = api.call("actions/workflows/security.yml/runs?" + query)["workflow_runs"]
-    require(len(runs) == 1 and runs[0]["head_sha"] == head and runs[0]["status"] == "completed"
-            and runs[0]["conclusion"] == "success" and runs[0]["head_branch"] == branch_name(digest)
-            and any(p["number"] == number and p["base"]["sha"] == base for p in runs[0]["pull_requests"]),
-            "Required Security checks missing, stale, pending or failed")
-    return head, content, digest
+    run = runs[0] if len(runs) == 1 else None
+    linked = bool(run and run["head_sha"] == head and run["head_branch"] == branch_name(digest)
+                  and any(p["number"] == number and p["base"]["sha"] == base for p in run["pull_requests"]))
+    ready = linked and run["status"] == "completed" and run["conclusion"] == "success"
+    return {"number": number, "base": base, "head": head, "plan": digest,
+            "run_id": run.get("id") if linked else None,
+            "status": run["status"] if linked else "missing_or_stale",
+            "conclusion": run["conclusion"] if linked else None, "eligible_for_review": ready}
+
+
+def checked_head(api, number):
+    status = inspect_pr(api, number)
+    require(status["eligible_for_review"], "Required Security checks missing, stale, pending or failed")
+    return status["head"], manifest(4000), status["plan"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("preview", "open", "deploy"))
+    parser.add_argument("mode", choices=("preview", "open", "status", "deploy"))
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--pr", type=int)
     args = parser.parse_args()
     api = Github()
+    if args.mode == "status":
+        status = inspect_pr(api, args.pr)
+        emit("ci", **status)
+        raise SystemExit(0 if status["eligible_for_review"] else 1)
     if args.mode != "deploy":
         base = api.base()
         digest = proposal(base, api.config(base)[0])
