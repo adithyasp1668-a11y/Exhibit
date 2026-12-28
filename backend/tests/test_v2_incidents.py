@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import timedelta
 from pathlib import Path
 
@@ -18,6 +20,7 @@ from app.v2.incidents import load_investigator
 from app.v2.ledger import Ledger
 from v2_lab import OLD, SOURCES, Lab
 
+ROOT = Path(__file__).resolve().parents[2]
 SETTLED = timedelta(seconds=20)
 PROBE = {"dependency": "database", "check": "connection_refused", "trace_id": "1" * 32}
 
@@ -92,6 +95,152 @@ def test_environments_and_workspaces_stay_apart(lab):
     assert sorted(i["environment"] for i in incidents(lab)) == ["production", "staging"]
     assert len(incidents(lab, query="?environment=production")) == 1
     assert incidents(lab, "bob") == []
+
+
+# --- opened by monitoring ---
+
+
+def ago(seconds):
+    return (base.now() - timedelta(seconds=seconds)).isoformat()
+
+
+def test_two_failed_checks_in_a_row_open_one_incident_without_a_transaction(lab):
+    first = lab.reading()
+    assert incidents(lab) == []
+    second = lab.reading()
+    lab.reading(), lab.reading()
+    found, = incidents(lab)
+    assert (found["title"], found["service"], found["workflow"], found["step"]) == ("catalog: requests fail", "catalog", None, None)
+    assert (found["problem"], found["environment"], found["service_state"]) == ("request_failed", "staging", "failing")
+    assert (found["business_state"], found["affected"]) == ("open", 0)  # nobody invents an order for it
+    assert lab.get("/transactions").json()["total"] == 0
+    opened, = lab.get("/audit").json()["items"]
+    assert (opened["actor"], opened["result"], set(opened["data"]["evidence_ids"])) == ("Exhibit", "opened", {first, second})
+
+
+@pytest.mark.parametrize("readings", [
+    [{}],
+    [{}, dict(healthy=True), {}],
+    [{}, dict(source="billing")],  # one each from two sources
+    [dict(kind="log"), dict(kind="metric"), dict(kind="trace")],  # none of them repeats what a customer does
+    [dict(age=400), dict(age=390)],  # an outage from before the connection was back
+    [dict(healthy=True), dict(age=20), dict(age=10)],  # delivered late, and it works again
+], ids=["once", "not in a row", "two sources", "other kinds", "stale", "late"])
+def test_one_lost_answer_or_old_news_opens_nothing(lab, readings):
+    for given in readings:
+        given = dict(given)
+        lab.reading(observed_at=ago(given.pop("age", 0)), **given)
+    assert incidents(lab) == []
+
+
+def test_a_healthy_check_from_elsewhere_does_not_hide_an_outage(lab):
+    for _ in range(2):
+        lab.reading(), lab.reading(source="billing", healthy=True)
+    assert len(incidents(lab)) == 1
+
+
+def test_simultaneous_checks_open_one_incident_per_service(lab):
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda n: lab.reading(service=("catalog", "cart")[n % 2]), range(8)))
+    assert sorted(i["service"] for i in incidents(lab)) == ["cart", "catalog"]
+
+
+def test_a_monitored_service_belongs_to_its_environment_and_workspace(lab):
+    lab.reading(), lab.reading(source="production")
+    assert incidents(lab) == []
+    lab.reading(source="production"), lab.reading(source="foreign"), lab.reading(source="foreign")
+    assert [i["environment"] for i in incidents(lab)] == ["production"]
+    theirs, = incidents(lab, "bob")
+    assert [lab.get(f"/incidents/{theirs['incident_id']}", who).status_code for who in ("alice", "bob")] == [404, 200]
+
+
+def test_a_source_that_moved_brings_no_failure_along(lab, monkeypatch):
+    lab.reading()
+    monkeypatch.setenv("EXHIBIT_V2_SOURCES", f"acme/monitor@production:{SOURCES['monitor']}")
+    lab.start()
+    lab.reading()
+    assert incidents(lab) == []  # one failure in each environment
+    lab.reading()
+    assert [i["environment"] for i in incidents(lab)] == ["production"]
+
+
+def test_a_service_snapshot_opens_nothing(lab):
+    """It has no evidence ID, no environment and no revision, and only the newest one is kept."""
+    for age in (20, 10, 0):
+        assert lab.post("/service-snapshots", {"sampled_at": ago(age), "services": [
+            {"service": "catalog", "requests_per_second": 2, "error_percent": 100, "p95_ms": 9}]}, "monitor").status_code == 202
+    assert incidents(lab) == []
+
+
+def test_a_monitoring_incident_closes_when_requests_work_and_opens_again_later(lab):
+    lab.reading(), lab.reading()
+    first, = incidents(lab)
+    close = lambda: lab.post(f"/incidents/{first['incident_id']}/close", {"reason": "The catalogue answers"})  # noqa: E731
+    assert close().status_code == 409
+    lab.reading(healthy=True)
+    closed = close().json()
+    assert (closed["status"], closed["service_state"], closed["business_state"]) == ("closed", "healthy", "open")
+    lab.reading(), lab.reading()
+    assert [i["status"] for i in incidents(lab)] == ["open", "closed"]
+
+
+def test_failed_orders_stay_an_incident_of_their_own(lab):
+    lab.incident(), lab.reading()
+    assert sorted((i["title"], i["affected"]) for i in incidents(lab)) == [("catalog: requests fail", 0), ("checkout: shipping rejected", 1)]
+
+
+def test_an_order_with_the_trace_of_the_check_is_the_same_failure(lab):
+    """As Member 4's CustomWorks lab reports it: one refused request, sent as a reading and as a receipt."""
+    trace = {**PROBE, "trace_id": "2" * 32}
+    lab.reading(probe=trace), lab.event(1, "rejected", evidence_ref=f"trace://{trace['trace_id']}")
+    lab.reading(probe=PROBE), lab.reading()
+    assert [i["title"] for i in incidents(lab)] == ["checkout: payment rejected"]
+    for _ in range(2):  # another service is not part of it, nor another environment or workspace with the same trace
+        lab.reading(service="cart"), lab.reading(source="production", probe=trace), lab.reading(source="foreign", probe=trace)
+    assert sorted(i["environment"] for i in incidents(lab)) == ["production", "staging", "staging"]
+    assert [i["service"] for i in incidents(lab, "bob")] == ["catalog"]
+
+
+def test_a_closed_order_hides_no_later_failure(lab):
+    trace = {**PROBE, "trace_id": "2" * 32}
+    lab.evidence = lab.reading(probe=trace)
+    lab.event(1, "rejected", evidence_ref=f"trace://{trace['trace_id']}")
+    incident = incidents(lab)[0]["incident_id"]
+    assert lab.review(incident).status_code == 200
+    seen = lab.get("/transactions/checkout/tx-1").json()["updated_at"]
+    assert lab.post("/transactions/checkout/tx-1/review", {"outcome": "refunded", "evidence_ref": "refund://tx-1", "reason": "Paid back",
+                                                           "seen_updated_at": seen}).status_code == 200
+    lab.reading(healthy=True)
+    assert lab.post(f"/incidents/{incident}/close", {"reason": "All done"}).json()["status"] == "closed"
+    lab.reading(), lab.reading()
+    assert [(i["title"], i["status"]) for i in incidents(lab)] == [("catalog: requests fail", "open"), ("checkout: payment rejected", "closed")]
+
+
+def test_what_was_cited_stays_when_a_monitor_fills_the_list(lab, monkeypatch):
+    lab.evidence = lab.reading()
+    lab.reading()
+    incident = incidents(lab)[0]["incident_id"]
+    monkeypatch.setattr("app.v2.incidents.SHOWN", 5)
+    newer = [lab.reading() for _ in range(6)]
+    shown = lambda: [e["evidence_id"] for e in lab.get(f"/incidents/{incident}").json()["evidence"]]  # noqa: E731
+    assert shown() == newer[:0:-1]
+    assert lab.review(incident).status_code == 200
+    assert shown() == [*newer[:1:-1], lab.evidence]
+
+
+def test_member_4s_catalogue_watch_opens_an_incident(lab, monkeypatch, capsys):
+    """Its own producer, mapping and delivery. Only the Docker project is replaced, because the test has none."""
+    monkeypatch.syspath_prepend(str(ROOT))
+    watch = pytest.importorskip("integration.hybrid.watch")
+    results = iter([(200, True, 12), (500, False, 30), (None, None, None), (None, False, 4000)])  # the third could not look
+    monkeypatch.setattr(watch, "catalogue", lambda repo: nullcontext(("exhibit-cw-test", [])))
+    monkeypatch.setattr(watch, "read", lambda *_: next(results))
+    watch.produce(None, 4, 0)
+    for line in capsys.readouterr().out.splitlines():
+        assert incidents(lab) == []
+        assert watch.submit(lab.api, watch.request_evidence(json.loads(line)), headers={"Authorization": f"Bearer {SOURCES['monitor']}"})
+    found, = incidents(lab)
+    assert (found["service"], found["environment"]) == ("customworks-catalog-probe", "staging")
 
 
 # --- observations ---
@@ -229,12 +378,12 @@ def probe(lab, check, **changes):
                        deployed_sha=changes.pop("deployed_sha", OLD), probe={**PROBE, "check": check, **changes})
 
 
-def ask_member3(lab):
+def ask_member3(lab, opened=Lab.incident):
     """Member 3's own rules, as EXHIBIT_V2_INVESTIGATOR=app.v2.investigator:member3 runs them."""
-    if not (Path(__file__).resolve().parents[2] / "member3" / "v2_investigation").is_dir():
+    if not (ROOT / "member3" / "v2_investigation").is_dir():
         pytest.skip("member3/v2_investigation is not in this checkout")
     lab.api.app.state.v2_incidents.investigator = load_investigator("app.v2.investigator:member3")
-    incident = lab.incident()
+    incident = opened(lab)
 
     def answer():
         lab.ahead = SETTLED
@@ -253,6 +402,24 @@ def test_member_3_finds_the_cause_in_the_probes(lab, check, service):
     finding, = seen["report"]["findings"]
     assert finding["service"] == service and set(finding["supporting_ids"]) == cited
     assert lab.post(f"/incidents/{seen['incident_id']}/review", {"decision": "accept", "reason": "It fits"}).status_code == 200
+
+
+def monitored(lab):
+    lab.reading(), lab.reading()
+    return incidents(lab)[0]["incident_id"]
+
+
+def test_member_3_looks_into_a_monitoring_incident(lab):
+    answer = ask_member3(lab, monitored)
+    rules, jobs = lab.api.app.state.v2_incidents.investigator, []
+    lab.api.app.state.v2_incidents.investigator = lambda job: jobs.append(job) or rules(job)
+    cited = {probe(lab, "connection_refused"), probe(lab, "endpoints_ready", value=0)}
+    seen = answer()
+    job, = jobs
+    assert (job.service, job.workflow, job.step, job.problem) == ("catalog", None, None, "request_failed")
+    assert {e.evidence_id for e in job.evidence} == {e["evidence_id"] for e in seen["evidence"]} > cited  # what sources sent
+    finding, = seen["report"]["findings"]
+    assert (finding["service"], set(finding["supporting_ids"]), seen["report"]["model"]) == ("database", cited, None)
 
 
 def test_member_3_keeps_what_speaks_against_a_cause(lab):
@@ -274,6 +441,15 @@ def test_member_3_names_no_cause_without_enough_evidence(lab, readings):
 
 
 # --- people ---
+
+
+def test_readings_from_elsewhere_are_neither_shown_nor_accepted(lab):
+    elsewhere = [lab.reading(source="foreign"), lab.reading(source="production")]  # another workspace, another environment
+    incident = lab.incident()
+    seen = lab.get(f"/incidents/{incident}").json()["evidence"]
+    assert [e["evidence_id"] for e in seen if e["kind"] != "event"] == [lab.evidence]
+    for lab.evidence in elsewhere:
+        assert lab.review(incident).status_code == 422
 
 
 def test_a_correction_needs_evidence_of_this_incident(lab):
@@ -371,6 +547,25 @@ def test_an_older_database_is_upgraded_and_still_works_with_older_code(tmp_path)
     db.close()
     with pytest.raises(tables.NewerSchema):
         Ledger(CaseStore(path).engine)
+
+
+def test_a_version_2_database_keeps_its_incidents_and_takes_monitoring(lab):
+    old = lab.incident()
+    lab.api.app.state.store.engine.dispose()
+    with sqlite3.connect(lab.folder / "v2.db") as db:  # back to how version 2 looked
+        db.executescript("""
+            DROP INDEX v2_one_open_incident;
+            ALTER TABLE v2_incidents DROP COLUMN service;
+            CREATE UNIQUE INDEX v2_one_open_incident ON v2_incidents (workspace, environment, workflow, step) WHERE closed_at IS NULL;
+            UPDATE v2_schema SET version = 2;""")
+    db.close()
+    lab.start(), lab.start()  # a second start has nothing left to do
+    for service in ("catalog", "cart"):
+        lab.reading(service=service), lab.reading(service=service)
+    lab.event(1, tx="tx-2"), lab.event(2, "rejected", tx="tx-2")
+    assert sorted((i["title"], i["affected"]) for i in incidents(lab)) == [
+        ("cart: requests fail", 0), ("catalog: requests fail", 0), ("checkout: shipping rejected", 2)]
+    assert lab.get(f"/incidents/{old}").json()["service"] is None
 
 
 def test_v2_and_automatic_fixes_do_not_run_together(lab, monkeypatch):

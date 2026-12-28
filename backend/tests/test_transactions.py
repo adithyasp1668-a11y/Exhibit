@@ -310,7 +310,7 @@ def test_simulator_silence_is_not_a_failure(monkeypatch, error, unknown):
     def post(*_, **__):
         raise error
 
-    monkeypatch.setattr(action_gate.httpx, "post", post)
+    monkeypatch.setattr(action_gate.httpx.Client, "post", post)
     with pytest.raises(RuntimeError) as caught:
         action_gate.simulator_executor(["kubectl"], 1)
     assert isinstance(caught.value, OutcomeUnknown) is unknown

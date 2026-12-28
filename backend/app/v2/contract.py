@@ -249,8 +249,9 @@ class Job(BaseModel):
     incident_id: str
     workspace: str
     environment: str
-    workflow: str
-    step: str
+    workflow: Optional[str]  # null when monitoring opened the incident. Then only service is known
+    step: Optional[str]
+    service: Optional[str] = None
     problem: str
     opened_at: str
     deadline_at: str
@@ -436,9 +437,10 @@ class ReviewOut(BaseModel):
 class IncidentOut(BaseModel):
     incident_id: str
     environment: str
-    workflow: str
-    step: str
-    problem: Literal["rejected", "timed_out", "conflicting"]
+    workflow: Optional[str]  # with step: a transaction opened it. With service: monitoring did
+    step: Optional[str]
+    service: Optional[str]
+    problem: Literal["rejected", "timed_out", "conflicting", "request_failed"]
     title: str
     status: Literal["open", "closed"]
     opened_at: str
@@ -447,7 +449,7 @@ class IncidentOut(BaseModel):
     affected: int
     unresolved: int
     service_state: Literal["unknown", "failing", "healthy"]
-    business_state: Literal["open", "settled"]
+    business_state: Literal["open", "settled"]  # stays open when monitoring opened it, because no transaction is known
     investigation: Investigation
 
 

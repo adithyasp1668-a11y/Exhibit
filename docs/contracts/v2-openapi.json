@@ -889,7 +889,8 @@
       "enum": [
        "rejected",
        "timed_out",
-       "conflicting"
+       "conflicting",
+       "request_failed"
       ],
       "title": "Problem",
       "type": "string"
@@ -914,6 +915,17 @@
        }
       ]
      },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service"
+     },
      "service_state": {
       "enum": [
        "unknown",
@@ -932,8 +944,15 @@
       "type": "string"
      },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "title": {
       "title": "Title",
@@ -955,8 +974,15 @@
       "type": "string"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      }
     },
     "required": [
@@ -964,6 +990,7 @@
      "environment",
      "workflow",
      "step",
+     "service",
      "problem",
      "title",
      "status",
@@ -1029,10 +1056,22 @@
       "enum": [
        "rejected",
        "timed_out",
-       "conflicting"
+       "conflicting",
+       "request_failed"
       ],
       "title": "Problem",
       "type": "string"
+     },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service"
      },
      "service_state": {
       "enum": [
@@ -1052,8 +1091,15 @@
       "type": "string"
      },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "title": {
       "title": "Title",
@@ -1068,8 +1114,15 @@
       "type": "string"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      }
     },
     "required": [
@@ -1077,6 +1130,7 @@
      "environment",
      "workflow",
      "step",
+     "service",
      "problem",
      "title",
      "status",
@@ -1186,13 +1240,39 @@
       "title": "Problem",
       "type": "string"
      },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Service"
+     },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      },
      "workspace": {
       "title": "Workspace",
@@ -3007,7 +3087,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Audit",
@@ -3092,7 +3172,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Receive",
@@ -3679,7 +3759,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Incidents",
@@ -3767,7 +3847,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Incident",
@@ -3875,7 +3955,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -3993,7 +4073,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4111,7 +4191,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4210,7 +4290,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Api Keys",
@@ -4308,7 +4388,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Create Key",
@@ -4406,7 +4486,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Revoke Key",
@@ -4489,7 +4569,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Observe",
@@ -4608,7 +4688,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Plans",
@@ -4696,7 +4776,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Plan",
@@ -4805,7 +4885,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4923,7 +5003,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5041,7 +5121,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5149,7 +5229,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5248,7 +5328,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5335,7 +5415,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Service Snapshots",
@@ -5414,7 +5494,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Receive Snapshot",
@@ -5559,7 +5639,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Transactions",
@@ -5656,7 +5736,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Transaction",
@@ -5773,7 +5853,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {

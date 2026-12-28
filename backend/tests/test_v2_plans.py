@@ -60,6 +60,31 @@ def test_the_whole_way_from_a_refused_order_to_a_closed_incident(lab):
         ("alice", "verification", "verified"), ("alice", "transaction", "completed"), ("alice", "incident", "closed")]
 
 
+def test_the_whole_way_from_a_failing_monitor_to_a_closed_incident(lab):
+    """Without any order: nobody invents one, and nobody claims that customers are fine."""
+    lab.evidence = lab.reading()
+    lab.reading()
+    found, = lab.get("/incidents").json()["items"]
+    incident = found["incident_id"]
+    assert lab.review(incident).status_code == 200
+    plan = lab.propose(incident).json()
+    assert lab.decide(plan).json()["state"] == "approved"
+    with ThreadPoolExecutor(6) as pool:
+        assert {a.status_code for a in pool.map(lambda _: lab.execute(plan, who="alice"), range(6))} == {202}
+    assert len(lab.sent) == 1 and lab.sent[0]["service"] == "catalog"
+    refused(lab.post(f"/incidents/{incident}/close", {"reason": "It is applied"}), "still under way")
+    for _ in range(2):
+        later(lab, 5)
+        lab.reading(healthy=True, config={"DB_PORT": "5432"})
+    lab.api.app.state.v2_plans.follow_up()
+    assert lab.plan(plan)["state"] == "verified"
+    seen = lab.get(f"/incidents/{incident}").json()
+    assert (seen["service_state"], seen["business_state"], seen["transactions"]) == ("healthy", "open", [])
+    assert "not known" in next(c["detail"] for c in seen["close_checks"] if c["check"] == "customers")
+    assert lab.post(f"/incidents/{incident}/close", {"reason": "Requests work again"}).json()["status"] == "closed"
+    assert lab.get("/transactions").json()["total"] == 0
+
+
 def test_a_tested_revision_can_be_deployed(lab):
     incident = lab.incident()
     lab.review(incident)

@@ -3,6 +3,9 @@
 An incident opens when a transaction reports a rejected, timed out or contradictory step. While it is open, every
 other transaction that fails at the same step of the same workflow and environment joins it. Silence and missing
 events open nothing, because they may only be late.
+
+It also opens when one source reports two failed request checks of a service in a row. Such an incident names the
+service and no transaction, because a failed check does not say which customers were hit.
 """
 
 from __future__ import annotations
@@ -15,11 +18,11 @@ import os
 import threading
 from datetime import datetime, timedelta
 from importlib import import_module
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, Iterable, List, Optional
 from uuid import uuid4
 
 from pydantic import ValidationError
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, select, tuple_, update
 
 from . import base
 from .access import ConfigError
@@ -34,6 +37,7 @@ log = logging.getLogger("exhibit")
 LOOK_BACK = timedelta(minutes=30)  # evidence from before the first failure may explain it
 SETTLE = timedelta(seconds=15)  # readings and events of the same failure need a moment to arrive
 DEADLINE = timedelta(seconds=90)
+FAILURES = 2  # failed request checks in a row, so that one lost answer opens nothing
 SHOWN = 200
 Investigator = Callable[[Job], Any]  # returns a Report, a dict of one, or an awaitable of either
 
@@ -54,8 +58,8 @@ def load_investigator(name: Optional[str] = None) -> Optional[Investigator]:
 
 
 def observations(db: Any, workspace: str, environment: str, since: str, until: Optional[str] = None,
-                 service: Optional[str] = None, kind: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Newest first. Every reading says whether it is too old to act on."""
+                 service: Optional[str] = None, kind: Optional[str] = None, keep: Collection[str] = ()) -> List[Dict[str, Any]]:
+    """Newest first. Every reading says whether it is too old to act on. `keep` names some that newer ones never push out."""
     row = ObservationRow
     wanted = (row.workspace == workspace) & (row.environment == environment) & (row.observed_at >= since)
     for column, value in ((row.service, service), (row.kind, kind)):
@@ -64,7 +68,12 @@ def observations(db: Any, workspace: str, environment: str, since: str, until: O
     if until:
         wanted &= row.observed_at <= until
     now, found = base.now(), []
-    for item in db.execute(select(row).where(wanted).order_by(row.observed_at.desc(), row.received_at.desc()).limit(SHOWN)):
+    newest = (row.observed_at.desc(), row.received_at.desc())
+    if keep:
+        first = ("observation:" + row.source + "/" + row.evidence_id).in_(keep)
+        wanted &= tuple_(row.source, row.evidence_id).in_(
+            select(row.source, row.evidence_id).where(wanted).order_by(first.desc(), *newest).limit(SHOWN))
+    for item in db.execute(select(row).where(wanted).order_by(*newest).limit(SHOWN)):
         said = json.loads(item.data)
         found.append({
             "evidence_id": f"observation:{item.source}/{item.evidence_id}", "kind": item.kind, "source": item.source,
@@ -76,11 +85,20 @@ def observations(db: Any, workspace: str, environment: str, since: str, until: O
     return found
 
 
+def _subject(row: Any) -> Dict[str, Optional[str]]:
+    """What failed: a step of a workflow, or a service."""
+    return {"workflow": row.workflow or None, "step": row.step or None, "service": row.service or None}
+
+
+def _title(workflow: str, step: str, service: str, problem: str, **_: Any) -> str:
+    return f"{service}: requests fail" if service else f"{workflow}: {step} {problem.replace('_', ' ')}"
+
+
 class Incidents:
     def __init__(self, ledger: Ledger, investigator: Optional[Investigator] = None) -> None:
         self.ledger, self.investigator = ledger, investigator
         self._engine, self._write = ledger._engine, ledger._write
-        ledger.on_change = self._changed
+        ledger.on_change, ledger.on_failure = self._changed, self._failed
         with self._write() as db:  # one investigation per incident, so an interrupted one is not started again
             for row in db.execute(select(IncidentRow).where(IncidentRow.job == "running")).all():
                 self._finish(db, row, "failed", "The backend restarted during the investigation.")
@@ -99,18 +117,51 @@ class Incidents:
         if already:
             db.execute(update(IncidentRow).where(IncidentRow.id == already).values(updated_at=at))
             return
-        same = dict(workspace=workspace, environment=summary["environment"], workflow=summary["workflow"], step=step)
-        incident = db.scalar(select(IncidentRow.id).filter_by(**same).where(IncidentRow.closed_at.is_(None)))
-        if incident is None:
-            incident = str(uuid4())
-            db.execute(insert(IncidentRow).values(
-                id=incident, **same, problem=problem, opened_at=at, updated_at=at, job="waiting", job_detail=""))
-            base.note(db, workspace, summary["environment"], base.SYSTEM, "incident", "opened",
-                      f"{summary['workflow']}: {step} {problem.replace('_', ' ')}", incident_id=incident)
-        else:
-            db.execute(update(IncidentRow).where(IncidentRow.id == incident).values(updated_at=at))
+        incident = self._open(db, at, problem, workspace=workspace, environment=summary["environment"],
+                              workflow=summary["workflow"], step=step, service="")
         db.execute(insert(AffectedRow).values(
             incident_id=incident, workspace=workspace, workflow=here[1], transaction_id=here[2], joined_at=at))
+
+    def _failed(self, db: Any, workspace: str, environment: str, source: str, service: str) -> None:
+        """Counts per source, so a healthy check from elsewhere does not hide an outage that this source sees."""
+        since = (base.now() - timedelta(hours=1)).isoformat()  # nothing older is still fresh
+        last = [item for item in observations(db, workspace, environment, since, None, service, "request")
+                if item["source"] == source][:FAILURES]
+        # Late deliveries of an old outage are stale, or a newer healthy check comes before them.
+        if (len(last) == FAILURES and not any(item["healthy"] or item["stale"] for item in last)
+                and not self._reported(db, workspace, environment, service)):
+            self._open(db, base.now().isoformat(), "request_failed", [item["evidence_id"] for item in last],
+                       workspace=workspace, environment=environment, workflow="", step="", service=service)
+
+    @staticmethod
+    def _reported(db: Any, workspace: str, environment: str, service: str) -> bool:
+        """Whether an open incident of a transaction is about the same request: its receipt is the trace of such a check."""
+        said = func.json_extract(EventRow.data, "$.evidence_ref")
+        receipts = db.scalars(select(said).join(
+            AffectedRow, (AffectedRow.workspace == EventRow.workspace) & (AffectedRow.workflow == EventRow.workflow)
+            & (AffectedRow.transaction_id == EventRow.transaction_id),
+        ).join(IncidentRow, IncidentRow.id == AffectedRow.incident_id).where(
+            IncidentRow.workspace == workspace, IncidentRow.environment == environment, IncidentRow.closed_at.is_(None),
+            said.like("trace://%")).limit(SHOWN)).all()
+        row = ObservationRow
+        return bool(receipts) and db.scalar(select(row.evidence_id).where(
+            row.workspace == workspace, row.environment == environment, row.service == service, row.kind == "request",
+            func.json_extract(row.data, "$.probe.trace_id").in_([ref.removeprefix("trace://") for ref in receipts]),
+        ).limit(1)) is not None
+
+    @staticmethod
+    def _open(db: Any, at: str, problem: str, seen: Iterable[str] = (), **same: str) -> str:
+        """The incident that is already open for the same failure, or a new one."""
+        incident = db.scalar(select(IncidentRow.id).filter_by(**same).where(IncidentRow.closed_at.is_(None)))
+        if incident:
+            db.execute(update(IncidentRow).where(IncidentRow.id == incident).values(updated_at=at))
+            return incident
+        incident = str(uuid4())
+        db.execute(insert(IncidentRow).values(
+            id=incident, **same, problem=problem, opened_at=at, updated_at=at, job="waiting", job_detail=""))
+        base.note(db, same["workspace"], same["environment"], base.SYSTEM, "incident", "opened",
+                  _title(problem=problem, **same), incident_id=incident, **({"evidence_ids": list(seen)} if seen else {}))
+        return incident
 
     # -- reading ------------------------------------------------------------------------------
 
@@ -120,13 +171,20 @@ class Incidents:
         base.need(row, "Unknown incident", 404)
         return row
 
-    def evidence(self, db: Any, row: Any) -> List[Dict[str, Any]]:
-        """Everything that may be cited: the events of its transactions and what sources saw around it."""
+    def evidence(self, db: Any, row: Any, wanted: Iterable[str] = ()) -> List[Dict[str, Any]]:
+        """Everything that may be cited: the events of its transactions and what sources saw around it.
+
+        The newest ones, and always those that the report, the review or `wanted` cite. A monitor fills the list in minutes.
+        """
         since = (datetime.fromisoformat(row.opened_at) - LOOK_BACK).isoformat()
+        report, review = (json.loads(text) if text else None for text in (row.report, row.review))
+        keep = {*wanted, *(Report.model_validate(report).cited() if report else ()),
+                *(review["cause"]["evidence_ids"] if review and review["cause"] else ())}
         events = db.execute(select(EventRow).join(
             AffectedRow, (AffectedRow.workspace == EventRow.workspace) & (AffectedRow.workflow == EventRow.workflow)
             & (AffectedRow.transaction_id == EventRow.transaction_id),
-        ).where(AffectedRow.incident_id == row.id).order_by(EventRow.received_at.desc()).limit(SHOWN)).all()
+        ).where(AffectedRow.incident_id == row.id).order_by(
+            ("event:" + EventRow.source + "/" + EventRow.event_id).in_(keep).desc(), EventRow.received_at.desc()).limit(SHOWN)).all()
         found = []
         for item in events:
             said = json.loads(item.data)
@@ -136,7 +194,7 @@ class Incidents:
                 "deployed_sha": None, "config": {}, "probe": None, "evidence_ref": said["evidence_ref"],
                 "summary": f"{item.workflow} {item.transaction_id}: {said['operation']} {said['status'].replace('_', ' ')}",
             })
-        return found + observations(db, row.workspace, row.environment, since, row.closed_at)
+        return found + observations(db, row.workspace, row.environment, since, row.closed_at, keep=keep)
 
     def cause(self, row: Any) -> Optional[Dict[str, Any]]:
         """The cause that a person accepted or gave. A model's finding alone is not one."""
@@ -156,23 +214,27 @@ class Incidents:
         unresolved = db.scalar(affected.where(unsettled))
         waiting = "" if self.investigator else "No investigator is connected, so nobody has looked yet."
         return {
-            "incident_id": row.id, "environment": row.environment, "workflow": row.workflow, "step": row.step,
-            "problem": row.problem, "title": f"{row.workflow}: {row.step} {row.problem.replace('_', ' ')}",
+            "incident_id": row.id, "environment": row.environment, **_subject(row),
+            "problem": row.problem, "title": _title(**row._mapping),
             "status": "closed" if row.closed_at else "open", "opened_at": row.opened_at, "updated_at": row.updated_at,
             "closed_at": row.closed_at, "affected": db.scalar(affected), "unresolved": unresolved,
-            "service_state": self._service_state(db, row), "business_state": "open" if unresolved else "settled",
+            "service_state": self._service_state(db, row),
+            # Without a transaction nobody knows which customers were hit, so nothing is settled either.
+            "business_state": "open" if unresolved or row.service else "settled",
             "investigation": {"status": row.job, "detail": row.job_detail or (waiting if row.job == "waiting" else "")},
         }
 
     def _service_state(self, db: Any, row: Any) -> str:
         """From the newest request check of each service concerned. Old good news is not health, old bad news still counts."""
         cause = self.cause(row)
-        services = {cause["service"]} if cause else set()
+        services = {row.service} - {""} | ({cause["service"]} if cause else set())
         services |= {json.loads(data)["check_service"] for data in db.scalars(
             select(PlanRow.data).where(PlanRow.incident_id == row.id, PlanRow.state.in_(("applied", "verified", "not_recovered"))))}
         states = []
         for service in services:
-            seen = observations(db, row.workspace, row.environment, row.opened_at, row.closed_at, service, "request")
+            # The checks that opened a monitoring incident are from just before it.
+            since = "" if service == row.service else row.opened_at
+            seen = observations(db, row.workspace, row.environment, since, row.closed_at, service, "request")
             newest = seen[0] if seen else None
             states.append("unknown" if newest is None else "failing" if not newest["healthy"]
                           else "unknown" if newest["stale"] and not row.closed_at else "healthy")
@@ -223,7 +285,7 @@ class Incidents:
                       incident_id=row.id, cause=review["cause"])
 
     def cited(self, db: Any, row: Any, ids: List[str]) -> List[Dict[str, Any]]:
-        known = {item["evidence_id"]: item for item in self.evidence(db, row)}
+        known = {item["evidence_id"]: item for item in self.evidence(db, row, ids)}
         base.need(set(ids) <= known.keys(), "Some of the cited evidence does not belong to this incident.", 422)
         return [known[i] for i in ids]
 
@@ -232,7 +294,9 @@ class Incidents:
         live = db.scalar(select(func.count()).select_from(PlanRow).where(
             PlanRow.incident_id == row.id, PlanRow.state.in_(("approved", "executing", "unknown", "applied"))))
         return [
-            base.check("customers", not found["unresolved"], "Every affected transaction is settled.",
+            base.check("customers", not found["unresolved"],
+                       "No transaction is linked to this incident, so whether customers were hit is not known."
+                       if row.service else "Every affected transaction is settled.",
                        f"{found['unresolved']} of {found['affected']} affected transactions are not settled."),
             base.check("service", found["service_state"] != "failing", "No request check of the service is failing.",
                        "The newest request check of the service still fails."),
@@ -273,8 +337,8 @@ class Incidents:
             evidence = [Evidence.model_validate(item) for item in self.evidence(db, row)]
             base.note(db, row.workspace, row.environment, base.SYSTEM, "investigation", "started", incident_id=row.id,
                       evidence_ids=[item.evidence_id for item in evidence])
-        return row, Job(incident_id=row.id, workspace=row.workspace, environment=row.environment, workflow=row.workflow,
-                        step=row.step, problem=row.problem, opened_at=row.opened_at, deadline_at=(now + DEADLINE).isoformat(), evidence=evidence)
+        return row, Job(incident_id=row.id, workspace=row.workspace, environment=row.environment, **_subject(row),
+                        problem=row.problem, opened_at=row.opened_at, deadline_at=(now + DEADLINE).isoformat(), evidence=evidence)
 
     def _look_into(self, row: Any, job: Job) -> None:
         answer: Dict[str, Any] = {}

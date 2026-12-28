@@ -4,6 +4,7 @@
   "environment": "staging",
   "workflow": "checkout",
   "step": "shipping",
+  "service": null,
   "problem": "rejected",
   "opened_at": "2026-12-28T18:07:42.931541+00:00",
   "deadline_at": "2026-12-28T18:09:33.058455+00:00",
