@@ -23,7 +23,7 @@ def samples() -> Dict[str, Type[BaseModel]]:
         "source-observation-after-fix.json": contract.Observation, "source-observation-probe.json": contract.Observation,
         "investigator-job.json": contract.Job, "investigator-report.json": contract.Report,
         "web-incident.json": contract.IncidentDetail, "web-incident-monitoring.json": contract.IncidentDetail,
-        "web-transaction.json": contract.TransactionDetail,
+        "web-transaction.json": contract.TransactionDetail, "web-service-snapshots.json": contract.SnapshotList,
         "web-review-request.json": contract.Review, "web-plan-request.json": contract.PlanIn, "web-plan.json": contract.PlanOut,
         "web-approval-request.json": contract.Decision, "web-execute-request.json": contract.Execution,
         "web-plan-verified.json": contract.PlanOut, "web-error-409.json": contract.Problem, "web-error-422.json": contract.Problem,

@@ -66,7 +66,7 @@ class Ledger:
         data = db.scalar(select(WorkflowRow.data).where(WorkflowRow.id == name, WorkflowRow.version == version))
         return Workflow.model_validate_json(data) if data else None
 
-    def record_snapshot(self, workspace: str, source: str, snapshot: ServiceSnapshot) -> bool:
+    def record_snapshot(self, workspace: str, source: str, snapshot: ServiceSnapshot, environment: str = "default") -> bool:
         """A delayed delivery must never replace a newer sample."""
         sampled = snapshot.sampled_at.astimezone(timezone.utc)
         with self._write() as db:
@@ -79,7 +79,7 @@ class Ledger:
             if previous and sampled <= datetime.fromisoformat(previous):
                 return False
             values = dict(sampled_at=sampled.isoformat(), received_at=now.isoformat(),
-                          data=snapshot.model_dump_json())
+                          data=base.canonical({**snapshot.model_dump(mode="json"), "environment": environment}))
             if previous:
                 db.execute(update(target).where(*scope).values(**values))
             else:
@@ -94,8 +94,8 @@ class Ledger:
         return [
             {"source": row.source, "sampled_at": row.sampled_at, "received_at": row.received_at,
              "stale": (now - datetime.fromisoformat(row.sampled_at)).total_seconds() > 90,
-             "services": json.loads(row.data)["services"]}
-            for row in rows
+             "services": said["services"], "environment": said.get("environment")}
+            for row in rows for said in [json.loads(row.data)]
         ]
 
     def record(self, workspace: str, source: str, event: Event, environment: str = "default") -> bool:

@@ -26,6 +26,15 @@ def later(lab, seconds):
     lab.ahead += timedelta(seconds=seconds)
 
 
+def allowed(lab, plan, who="carol"):
+    """The same in all three places that show a plan."""
+    one = lab.get(f"/plans/{plan['plan_id']}", who).json()
+    listed, = [p for p in lab.get("/plans", who).json()["items"] if p["plan_id"] == plan["plan_id"]]
+    shown, = [p for p in lab.get(f"/incidents/{plan['incident_id']}", who).json()["plans"] if p["plan_id"] == plan["plan_id"]]
+    assert one["allowed_actions"] == listed["allowed_actions"] == shown["allowed_actions"]
+    return one["allowed_actions"]
+
+
 def test_the_whole_way_from_a_refused_order_to_a_closed_incident(lab):
     plan = lab.proposed()
     assert (plan["state"], plan["tests"][0]["ok"], lab.sent) == ("proposed", True, [])
@@ -187,7 +196,9 @@ CHANGES = ["expired", "paused", "policy", "revision", "setting", "stale", "old r
 def test_an_approval_needs_the_world_as_it_was_tested(lab, name):
     plan = lab.proposed()
     change, words = world(name)
+    assert "approve" in allowed(lab, plan)
     change(lab)
+    assert "approve" not in allowed(lab, plan)
     refused(lab.decide(plan), words, 503 if name == "unreadable" else 409)
     assert lab.plan(plan)["approved_by"] is None
 
@@ -196,7 +207,9 @@ def test_an_approval_needs_the_world_as_it_was_tested(lab, name):
 def test_a_dispatch_checks_everything_again(lab, name):
     plan = lab.approved()
     change, words = world(name)
+    assert "execute" in allowed(lab, plan)
     change(lab)
+    assert "execute" not in allowed(lab, plan)
     refused(lab.execute(plan), words, 503 if name == "unreadable" else 409)
     assert lab.sent == [] and ("carol", "execution", "refused") in lab.audit()
 
@@ -213,6 +226,7 @@ def test_a_paused_policy_that_returns_does_not_revive_an_approval(lab):
 def test_a_revoked_approver_takes_the_approval_along(lab, monkeypatch):
     plan = lab.approved()
     monkeypatch.setenv("EXHIBIT_ROLES", "alice:operator,alice:reviewer,carol:viewer")
+    assert (lab.plan(plan)["state"], allowed(lab, plan, "alice")) == ("invalidated", [])
     refused(lab.execute(plan, who="alice"), "no longer")
     monkeypatch.setenv("EXHIBIT_ROLES", "")
     refused(lab.execute(plan, who="alice"), "no longer")
@@ -243,6 +257,33 @@ def test_ids_of_another_workspace_are_unknown(lab):
     for step in (lab.decide(plan, who="bob"), lab.execute(plan, who="bob"), lab.post(f"/plans/{plan['plan_id']}/verify", who="bob")):
         assert step.status_code == 404
     assert lab.sent == []
+
+
+def test_a_plan_names_only_what_the_person_may_do_now(lab, monkeypatch):
+    plan = lab.proposed()
+    assert (plan["allowed_actions"], allowed(lab, plan, "alice"), allowed(lab, plan)) == (["reject"], ["reject"], ["approve", "reject"])
+    lab.policy(separate_approver=False)
+    assert allowed(lab, plan, "alice") == []  # the policy changed, so this plan is over
+    lab.policy()
+    monkeypatch.setenv("EXHIBIT_ROLES", "alice:operator,carol:reviewer")
+    assert (allowed(lab, plan, "alice"), allowed(lab, plan)) == ([], ["approve", "reject"])
+    lab.decide(plan)
+    assert (allowed(lab, plan, "alice"), allowed(lab, plan)) == (["execute"], ["reject"])
+    lab.answers = "lost"
+    assert lab.execute(plan, who="alice").json()["allowed_actions"] == ["reconcile"] and allowed(lab, plan) == []
+    lab.record[plan["plan_id"]] = "applied"
+    lab.api.app.state.v2_plans.follow_up()
+    assert (lab.plan(plan)["state"], allowed(lab, plan, "alice"), allowed(lab, plan)) == ("applied", ["verify", "reconcile"], [])
+    for _ in range(2):
+        later(lab, 5)
+        lab.reading(healthy=True, config={"DB_PORT": "5432"})
+    assert lab.post(f"/plans/{plan['plan_id']}/verify").json()["allowed_actions"] == []
+
+
+def test_one_person_may_do_both_when_the_policy_says_so(lab):
+    lab.policy(separate_approver=False)
+    plan = lab.proposed()
+    assert plan["allowed_actions"] == ["approve", "reject"] and lab.decide(plan, who="alice").status_code == 200
 
 
 def test_roles_are_enforced(lab, monkeypatch):
@@ -300,8 +341,14 @@ def test_a_person_settles_an_unknown_change_with_later_evidence(lab):
         f"/plans/{plan['plan_id']}/reconcile", {"outcome": outcome, "evidence_id": proof, "reason": "Seen on the server"})
     refused(settle(lab.evidence), "after the change was sent", 422)
     refused(settle("observation:monitor/invented"), "after the change was sent", 422)
+    before = lab.plan(plan)["dispatched_at"]
+    ahead = lab.reading(observed_at=(base.now() + timedelta(seconds=20)).isoformat())
     later(lab, 5)
     proof = lab.reading(healthy=True, config={"DB_PORT": "5432"})
+    seen = {e["evidence_id"]: e for e in lab.get(f"/incidents/{plan['incident_id']}").json()["evidence"]}
+    # What the page can offer: received after it was sent, whatever the source's own clock says.
+    assert {i for i, e in seen.items() if e["kind"] != "event" and e["received_at"] > before} == {ahead, proof}
+    assert seen[ahead]["received_at"] < seen[ahead]["observed_at"] and all(e["received_at"] for e in seen.values())
     refused(settle(proof, "not_recovered"), "can't be settled")
     assert settle(proof).json()["state"] == "applied"
     refused(settle(proof), "can't be settled")

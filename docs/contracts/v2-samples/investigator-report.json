@@ -1,5 +1,5 @@
 {
-  "incident_id": "a2628e67-0ebc-4fed-ac6c-2608ec6b9bdf",
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
   "model": "fixture, no model was called",
   "findings": [
     {
@@ -9,7 +9,8 @@
         "observation:monitor/r-1"
       ],
       "conflicting_ids": [],
-      "uncertainty": "The database itself was not checked."
+      "uncertainty": "The database itself was not checked.",
+      "confidence": "medium"
     }
   ],
   "gaps": [

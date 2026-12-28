@@ -23,15 +23,16 @@ from ..store import CaseStore
 from . import base, github_map, policy
 from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
 from .contract import (
-    Accepted, AuditPage, Closing, Decision, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn, PlanIn, PlanOut,
-    PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, TransactionDetail, TransactionPage, load_workflows,
+    Accepted, AuditPage, Closing, Decision, EnvironmentList, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn,
+    PlanIn, PlanOut, PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, SnapshotList, TransactionDetail,
+    TransactionPage, load_workflows,
 )
 from .incidents import Incidents, load_investigator
 from .github_app import AuthorizationResult, GitHubApps, InstallRequest
 from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 from .plans import Plans
-from .tables import AuditRow
+from .tables import AuditRow, IncidentRow, TransactionRow
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -132,7 +133,7 @@ def observe(observation: Observation, request: Request, source: Source = Depends
 @intake.post("/service-snapshots", status_code=202)
 def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source = Depends(require_source)):
     try:
-        stored = request.app.state.v2.record_snapshot(source.workspace, source.name, snapshot)
+        stored = request.app.state.v2.record_snapshot(source.workspace, source.name, snapshot, source.environment)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
     return {"stored": stored}
@@ -143,9 +144,23 @@ def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source
 Limit, Offset = Query(100, ge=1, le=200), Query(0, ge=0)
 
 
-@reading.get("/service-snapshots")
-def service_snapshots(request: Request, workspace: str = Depends(workspace_of)):
-    return {"sources": request.app.state.v2.snapshots(workspace)}
+@reading.get("/service-snapshots", response_model=SnapshotList)
+def service_snapshots(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return {"sources": request.app.state.v2_incidents.snapshots(workspace)}
+
+
+@reading.get("/environments", response_model=EnvironmentList)
+def environments(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """Those with a policy, a source, a transaction or an incident. GET /policy/{environment} says what is allowed there."""
+    found = {source.environment for source in request.app.state.v2_sources.values() if source.workspace == workspace}
+    try:
+        found |= {entry.environment for entry in policy.read() if entry.workspace == workspace}
+    except ConfigError:
+        pass  # an unreadable policy must not hide the rest
+    with request.app.state.store.engine.connect() as db:
+        for table in (TransactionRow, IncidentRow):
+            found.update(db.scalars(select(table.environment).where(table.workspace == workspace).distinct()))
+    return {"workspace": workspace, "items": sorted(found)}
 
 
 @reading.get("/transactions", response_model=TransactionPage)
@@ -173,7 +188,7 @@ def incidents(request: Request, workspace: str = Depends(workspace_of), limit: i
 
 def _incident(request: Request, workspace: str, incident_id: str) -> Dict[str, Any]:
     return {**request.app.state.v2_incidents.detail(workspace, incident_id),
-            "plans": request.app.state.v2_plans.list(workspace, 200, 0, incident_id)["items"]}
+            "plans": request.app.state.v2_plans.list(workspace, 200, 0, request.state.actor, incident_id)["items"]}
 
 
 @reading.get("/incidents/{incident_id}", response_model=IncidentDetail)
@@ -184,12 +199,12 @@ def incident(incident_id: str, request: Request, workspace: str = Depends(worksp
 @reading.get("/plans", response_model=PlanPage)
 def plans(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
           incident_id: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
-    return {"workspace": workspace, **request.app.state.v2_plans.list(workspace, limit, offset, incident_id)}
+    return {"workspace": workspace, **request.app.state.v2_plans.list(workspace, limit, offset, request.state.actor, incident_id)}
 
 
 @reading.get("/plans/{plan_id}", response_model=PlanOut)
 def plan(plan_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
-    return request.app.state.v2_plans.get(workspace, plan_id)
+    return request.app.state.v2_plans.get(workspace, plan_id, request.state.actor)
 
 
 @reading.get("/policy/{environment}", response_model=PolicyOut, responses=problems(503))

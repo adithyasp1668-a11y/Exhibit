@@ -517,6 +517,27 @@
     "title": "DeployRevision",
     "type": "object"
    },
+   "EnvironmentList": {
+    "properties": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "items"
+    ],
+    "title": "EnvironmentList",
+    "type": "object"
+   },
    "Event": {
     "additionalProperties": false,
     "properties": {
@@ -707,6 +728,17 @@
        }
       ]
      },
+     "received_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Received At"
+     },
      "service": {
       "anyOf": [
        {
@@ -766,6 +798,22 @@
    "Finding": {
     "additionalProperties": false,
     "properties": {
+     "confidence": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confidence"
+     },
      "conflicting_ids": {
       "items": {
        "pattern": "^(event|observation):[a-z][a-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
@@ -1678,6 +1726,20 @@
    },
    "PlanOut": {
     "properties": {
+     "allowed_actions": {
+      "items": {
+       "enum": [
+        "approve",
+        "reject",
+        "execute",
+        "verify",
+        "reconcile"
+       ],
+       "type": "string"
+      },
+      "title": "Allowed Actions",
+      "type": "array"
+     },
      "applied_at": {
       "anyOf": [
        {
@@ -1882,6 +1944,7 @@
      "applied_at",
      "detail",
      "checks",
+     "allowed_actions",
      "verification"
     ],
     "title": "PlanOut",
@@ -2558,6 +2621,78 @@
     "title": "Signed",
     "type": "object"
    },
+   "SnapshotList": {
+    "properties": {
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/SnapshotOut"
+      },
+      "title": "Sources",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sources"
+    ],
+    "title": "SnapshotList",
+    "type": "object"
+   },
+   "SnapshotOut": {
+    "properties": {
+     "environment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Environment"
+     },
+     "observations": {
+      "items": {
+       "$ref": "#/components/schemas/Evidence"
+      },
+      "title": "Observations",
+      "type": "array"
+     },
+     "received_at": {
+      "title": "Received At",
+      "type": "string"
+     },
+     "sampled_at": {
+      "title": "Sampled At",
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceSample"
+      },
+      "title": "Services",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source",
+     "environment",
+     "sampled_at",
+     "received_at",
+     "stale",
+     "services",
+     "observations"
+    ],
+    "title": "SnapshotOut",
+    "type": "object"
+   },
    "StepOut": {
     "properties": {
      "name": {
@@ -3091,6 +3226,86 @@
      }
     },
     "summary": "Audit",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/environments": {
+   "get": {
+    "description": "Those with a policy, a source, a transaction or an incident. GET /policy/{environment} says what is allowed there.",
+    "operationId": "environments_api_v2_environments_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnvironmentList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Environments",
     "tags": [
      "v2"
     ]
@@ -5372,7 +5587,9 @@
      "200": {
       "content": {
        "application/json": {
-        "schema": {}
+        "schema": {
+         "$ref": "#/components/schemas/SnapshotList"
+        }
        }
       },
       "description": "Successful Response"
