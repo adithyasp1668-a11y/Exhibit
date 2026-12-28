@@ -1,24 +1,43 @@
-"""V2 routes. Only event and service snapshot intake can write. Nothing here can approve or run a recovery."""
+"""V2 routes. A source sends evidence with its own credential. Everything else needs a signed-in member of the workspace.
+
+Roles come from sessions.authorize: a route that ends in /review needs a reviewer, any other write needs an operator.
+Only POST /plans/{plan_id}/execute reaches a customer's system, and only with a plan that a person approved.
+"""
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from sqlalchemy import func, select
 
-from .. import sessions
+from .. import autopilot_policy, sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
-from .access import Source, identify_source, load_members, load_sources
-from .contract import Event, ServiceSnapshot, load_workflows
+from . import base, policy
+from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
+from .contract import (
+    Accepted, AuditPage, Closing, Decision, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn, PlanIn, PlanOut,
+    PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, TransactionDetail, TransactionPage, load_workflows,
+)
+from .incidents import Incidents, load_investigator
 from .ledger import EventConflict, Ledger, UnknownWorkflow
+from .plans import Plans
+from .tables import AuditRow
 
 ROOT = Path(__file__).resolve().parents[3]
-intake = APIRouter(prefix="/api/v2", tags=["v2"])
-monitoring = APIRouter(prefix="/api/v2", tags=["v2"])
-reading = APIRouter(prefix="/api/v2/transactions", tags=["v2"])
+
+
+def problems(*codes: int) -> Dict[Any, Any]:
+    return {code: {"model": Problem} for code in codes}
+
+
+intake = APIRouter(prefix="/api/v2", tags=["v2 sources"], responses=problems(401, 409, 422, 503))
+reading = APIRouter(prefix="/api/v2", tags=["v2"], responses=problems(401, 403, 404, 422))
+deciding = APIRouter(prefix="/api/v2", tags=["v2 decisions"], responses=problems(401, 403, 404, 409, 422, 503))
 
 
 def enabled() -> bool:
@@ -27,15 +46,26 @@ def enabled() -> bool:
 
 def mount(app: FastAPI, store: CaseStore) -> None:
     """Reads the V2 settings and adds the routes. A bad setting stops the start instead of losing events later."""
+    if autopilot_policy.enabled():
+        raise ConfigError("V2 needs a person for every change. Unset EXHIBIT_AUTOPILOT to use EXHIBIT_V2")
     app.state.v2_sources = load_sources()
-    app.state.v2_members = load_members()
+    app.state.v2_members = members = load_members()
+    policy.read()
+    investigator = load_investigator()
     app.state.v2 = Ledger(store.engine)
+    app.state.v2_incidents = Incidents(app.state.v2, investigator)
+    app.state.v2_plans = Plans(app.state.v2_incidents, lambda actor, workspace: may_review(members, actor, workspace))
+    app.state.v2_work = {"v2-investigations": app.state.v2_incidents.investigate, "v2-changes": app.state.v2_plans.follow_up}
     directory = os.getenv("EXHIBIT_V2_WORKFLOWS", "")
     if directory:
         app.state.v2.import_workflows(load_workflows(ROOT / directory))
     app.include_router(intake)  # has its own credential, see require_source
-    app.include_router(monitoring, dependencies=[Depends(sessions.authorize)])
-    app.include_router(reading, dependencies=[Depends(sessions.authorize)])
+    for router in (reading, deciding):
+        app.include_router(router, dependencies=[Depends(sessions.authorize), Depends(no_store)])
+
+
+def no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
 
 
 def require_source(request: Request, authorization: str = Header("")) -> Source:
@@ -54,10 +84,13 @@ def workspace_of(request: Request, actor: str = Depends(require_reviewer)) -> st
     return workspace
 
 
+# --- sources ---
+
+
 @intake.post("/events", status_code=202)
 def receive(event: Event, request: Request, source: Source = Depends(require_source)) -> Dict[str, Any]:
     try:
-        stored = request.app.state.v2.record(source.workspace, source.name, event)
+        stored = request.app.state.v2.record(source.workspace, source.name, event, source.environment)
     except UnknownWorkflow as error:
         raise HTTPException(422, str(error)) from None
     except EventConflict as error:
@@ -65,21 +98,15 @@ def receive(event: Event, request: Request, source: Source = Depends(require_sou
     return {"event_id": event.event_id, "duplicate": not stored}
 
 
-@reading.get("")
-def transactions(request: Request, response: Response, workspace: str = Depends(workspace_of),
-                 limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict[str, Any]:
-    response.headers["Cache-Control"] = "no-store"
-    return {"workspace": workspace, **request.app.state.v2.list(workspace, limit, offset)}
-
-
-@reading.get("/{workflow}/{transaction_id}")
-def transaction(workflow: str, transaction_id: str, request: Request, response: Response,
-                workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
-    response.headers["Cache-Control"] = "no-store"
-    found = request.app.state.v2.get(workspace, workflow, transaction_id)
-    if found is None:
-        raise HTTPException(404, "Unknown transaction")
-    return found
+@intake.post("/observations", status_code=202)
+def observe(observation: Observation, request: Request, source: Source = Depends(require_source)) -> Accepted:
+    try:
+        stored = request.app.state.v2.observe(source.workspace, source.name, source.environment, observation)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except EventConflict as error:
+        raise HTTPException(409, f"{error}. The original evidence is unchanged.") from None
+    return Accepted(evidence_id=f"observation:{source.name}/{observation.evidence_id}", duplicate=not stored)
 
 
 @intake.post("/service-snapshots", status_code=202)
@@ -91,7 +118,141 @@ def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source
     return {"stored": stored}
 
 
-@monitoring.get("/service-snapshots")
-def service_snapshots(request: Request, response: Response, workspace: str = Depends(workspace_of)):
-    response.headers["Cache-Control"] = "no-store"
+# --- reading ---
+
+Limit, Offset = Query(100, ge=1, le=200), Query(0, ge=0)
+
+
+@reading.get("/service-snapshots")
+def service_snapshots(request: Request, workspace: str = Depends(workspace_of)):
     return {"sources": request.app.state.v2.snapshots(workspace)}
+
+
+@reading.get("/transactions", response_model=TransactionPage)
+def transactions(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
+                 state: Optional[List[Literal["complete", "incomplete", "in_progress", "uncertain"]]] = Query(None),
+                 environment: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
+    """?state=incomplete&state=uncertain lists the transactions that somebody has to look at."""
+    return {"workspace": workspace, **request.app.state.v2.list(workspace, limit, offset, state, environment)}
+
+
+@reading.get("/transactions/{workflow}/{transaction_id}", response_model=TransactionDetail)
+def transaction(workflow: str, transaction_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    found = request.app.state.v2.get(workspace, workflow, transaction_id)
+    if found is None:
+        raise HTTPException(404, "Unknown transaction")
+    return found
+
+
+@reading.get("/incidents", response_model=IncidentPage)
+def incidents(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
+              status: Optional[Literal["open", "closed"]] = None,
+              environment: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
+    return {"workspace": workspace, **request.app.state.v2_incidents.list(workspace, limit, offset, status, environment)}
+
+
+def _incident(request: Request, workspace: str, incident_id: str) -> Dict[str, Any]:
+    return {**request.app.state.v2_incidents.detail(workspace, incident_id),
+            "plans": request.app.state.v2_plans.list(workspace, 200, 0, incident_id)["items"]}
+
+
+@reading.get("/incidents/{incident_id}", response_model=IncidentDetail)
+def incident(incident_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return _incident(request, workspace, incident_id)
+
+
+@reading.get("/plans", response_model=PlanPage)
+def plans(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
+          incident_id: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
+    return {"workspace": workspace, **request.app.state.v2_plans.list(workspace, limit, offset, incident_id)}
+
+
+@reading.get("/plans/{plan_id}", response_model=PlanOut)
+def plan(plan_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_plans.get(workspace, plan_id)
+
+
+@reading.get("/policy/{environment}", response_model=PolicyOut, responses=problems(503))
+def current_policy(environment: str, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """What is allowed right now. An unknown environment is read-only, like one without a policy."""
+    try:
+        found = policy.find(workspace, environment)
+    except ValueError:
+        raise HTTPException(422, "environment: not a valid name") from None
+    return {**found.model_dump(exclude={"workspace", "executor"}), "executor_connected": found.executor is not None,
+            "policy_revision": found.revision}
+
+
+@reading.get("/audit", response_model=AuditPage)
+def audit(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
+          incident_id: Optional[str] = Query(None, max_length=64),
+          plan_id: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
+    """Newest first. Nothing in it can be changed or deleted."""
+    mine = AuditRow.workspace == workspace
+    for column, value in ((AuditRow.incident_id, incident_id), (AuditRow.plan_id, plan_id)):
+        if value:
+            mine &= column == value
+    with request.app.state.store.engine.connect() as db:
+        rows = db.execute(select(AuditRow).where(mine).order_by(AuditRow.id.desc()).limit(limit).offset(offset)).all()
+        total = db.scalar(select(func.count()).select_from(AuditRow).where(mine))
+    return {"workspace": workspace, "total": total, "items": [
+        {**{key: getattr(row, key) for key in (
+            "id", "occurred_at", "environment", "incident_id", "plan_id", "actor", "kind", "result", "reason")},
+         "data": json.loads(row.data),
+         "actor_type": "source" if row.kind == "transaction" and row.result == "refused" else
+         "system" if row.actor == base.SYSTEM else "person"} for row in rows]}
+
+
+# --- a person decides ---
+
+
+@deciding.post("/transactions/{workflow}/{transaction_id}/review", response_model=TransactionDetail)
+def settle_transaction(workflow: str, transaction_id: str, body: OutcomeIn, request: Request,
+                       actor: str = Depends(require_reviewer), workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    request.app.state.v2.settle(workspace, workflow, transaction_id, body, actor)
+    return request.app.state.v2.get(workspace, workflow, transaction_id)
+
+
+@deciding.post("/incidents/{incident_id}/review", response_model=IncidentDetail)
+def review_incident(incident_id: str, body: Review, request: Request, actor: str = Depends(require_reviewer),
+                    workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    request.app.state.v2_incidents.review(workspace, incident_id, body, actor)
+    return _incident(request, workspace, incident_id)
+
+
+@deciding.post("/incidents/{incident_id}/close", response_model=IncidentDetail)
+def close_incident(incident_id: str, body: Closing, request: Request, actor: str = Depends(require_reviewer),
+                   workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    request.app.state.v2_incidents.close(workspace, incident_id, body, actor)
+    return _incident(request, workspace, incident_id)
+
+
+@deciding.post("/incidents/{incident_id}/plans", response_model=PlanOut, status_code=201)
+def propose(incident_id: str, body: PlanIn, request: Request, actor: str = Depends(require_reviewer),
+            workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_plans.propose(workspace, incident_id, body, actor)
+
+
+@deciding.post("/plans/{plan_id}/review", response_model=PlanOut)
+def review_plan(plan_id: str, body: Decision, request: Request, actor: str = Depends(require_reviewer),
+                workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_plans.decide(workspace, plan_id, body, actor)
+
+
+@deciding.post("/plans/{plan_id}/execute", response_model=PlanOut, status_code=202)
+def execute(plan_id: str, body: Execution, request: Request, actor: str = Depends(require_reviewer),
+            workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """Sends an approved plan once. Calling it again only answers where the plan stands."""
+    return request.app.state.v2_plans.execute(workspace, plan_id, body, actor)
+
+
+@deciding.post("/plans/{plan_id}/verify", response_model=PlanOut)
+def verify(plan_id: str, request: Request, actor: str = Depends(require_reviewer),
+           workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_plans.verify(workspace, plan_id, actor)
+
+
+@deciding.post("/plans/{plan_id}/reconcile", response_model=PlanOut)
+def reconcile(plan_id: str, body: Settlement, request: Request, actor: str = Depends(require_reviewer),
+              workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_plans.reconcile(workspace, plan_id, body, actor)

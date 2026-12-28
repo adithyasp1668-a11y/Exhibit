@@ -1,0 +1,13 @@
+{
+  "plan_id": "c7c313de-da84-4087-af3a-be6c93f50a7f",
+  "preview_ref": "run-1",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tests": [
+    {
+      "name": "catalogue",
+      "ok": true,
+      "detail": "Answered 200 in the isolated copy"
+    }
+  ],
+  "rollback": "Set it back."
+}

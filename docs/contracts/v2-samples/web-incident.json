@@ -1,0 +1,222 @@
+{
+  "incident_id": "d6356adb-2e2a-4d5b-bc5a-b35892bbaecb",
+  "environment": "staging",
+  "workflow": "checkout",
+  "step": "shipping",
+  "problem": "rejected",
+  "title": "checkout: shipping rejected",
+  "status": "open",
+  "opened_at": "2026-12-28T17:50:48.233619+00:00",
+  "updated_at": "2026-12-28T17:51:08.505708+00:00",
+  "closed_at": null,
+  "affected": 1,
+  "unresolved": 1,
+  "service_state": "failing",
+  "business_state": "open",
+  "investigation": {
+    "status": "done",
+    "detail": ""
+  },
+  "transactions": [
+    {
+      "transaction_id": "order-201",
+      "environment": "staging",
+      "workflow": "checkout",
+      "workflow_version": 1,
+      "updated_at": "2026-12-28T17:50:48.227619+00:00",
+      "state": "incomplete",
+      "reason": "shipping was explicitly rejected. Already succeeded: payment.",
+      "failed_step": "shipping",
+      "missing_sequences": [],
+      "steps": [
+        {
+          "name": "payment",
+          "status": "succeeded"
+        },
+        {
+          "name": "shipping",
+          "status": "rejected"
+        }
+      ],
+      "recovery_available": false,
+      "outcome": null,
+      "settled": false,
+      "incident_id": "d6356adb-2e2a-4d5b-bc5a-b35892bbaecb"
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "event:billing/order-201-2",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T17:50:48.218654Z",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": null,
+      "config": {},
+      "summary": "checkout order-201: shipping rejected",
+      "evidence_ref": "receipt://order-201/2"
+    },
+    {
+      "evidence_id": "event:billing/order-201-1",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T17:50:48.107479Z",
+      "stale": false,
+      "healthy": true,
+      "deployed_sha": null,
+      "config": {},
+      "summary": "checkout order-201: payment succeeded",
+      "evidence_ref": "receipt://order-201/1"
+    },
+    {
+      "evidence_id": "observation:monitor/r-1",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T17:50:48.248082+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "summary": "GET /products answered 503 after 3 attempts",
+      "evidence_ref": null
+    }
+  ],
+  "report": {
+    "incident_id": "d6356adb-2e2a-4d5b-bc5a-b35892bbaecb",
+    "model": "fixture, no model was called",
+    "findings": [
+      {
+        "service": "catalog",
+        "summary": "The catalogue connects to a port where no database listens.",
+        "supporting_ids": [
+          "observation:monitor/r-1"
+        ],
+        "conflicting_ids": [],
+        "uncertainty": "The database itself was not checked."
+      }
+    ],
+    "gaps": [
+      "No log of the database connection"
+    ],
+    "risk": "low",
+    "proposed_change": {
+      "type": "set_config",
+      "key": "DB_PORT",
+      "from_value": "5433",
+      "to_value": "5432"
+    }
+  },
+  "review": {
+    "decision": "accept",
+    "reason": "The setting and the failing request agree",
+    "cause": null,
+    "reviewed_by": "alice",
+    "reviewed_at": "2026-12-28T17:51:08.505708+00:00"
+  },
+  "plans": [
+    {
+      "plan_id": "c7c313de-da84-4087-af3a-be6c93f50a7f",
+      "incident_id": "d6356adb-2e2a-4d5b-bc5a-b35892bbaecb",
+      "environment": "staging",
+      "service": "catalog",
+      "check_service": "catalog",
+      "state": "approved",
+      "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "change": {
+        "type": "set_config",
+        "key": "DB_PORT",
+        "from_value": "5433",
+        "to_value": "5432"
+      },
+      "evidence_ids": [
+        "observation:monitor/r-1"
+      ],
+      "reason": "Use the port that is open",
+      "tests": [
+        {
+          "name": "catalogue",
+          "ok": true,
+          "detail": "Answered 200 in the isolated copy"
+        }
+      ],
+      "rollback": "Set it back.",
+      "policy_revision": "7222b8761e0324a9",
+      "plan_digest": "dcbcc1d907e03289311578059b3296ac975b24341f6d973efa47b085c67a3bd4",
+      "expires_at": "2026-12-28T18:06:08.576341+00:00",
+      "proposed_by": "alice",
+      "proposed_at": "2026-12-28T17:51:08.576341+00:00",
+      "approved_by": "carol",
+      "approved_at": "2026-12-28T17:51:08.755657+00:00",
+      "dispatched_by": null,
+      "dispatched_at": null,
+      "applied_at": null,
+      "detail": "",
+      "checks": [
+        {
+          "check": "not_expired",
+          "ok": true,
+          "detail": "The test result is still valid."
+        },
+        {
+          "check": "policy",
+          "ok": true,
+          "detail": "The policy allows this change."
+        },
+        {
+          "check": "tests",
+          "ok": true,
+          "detail": "Every test in isolation passed."
+        },
+        {
+          "check": "diagnosis",
+          "ok": true,
+          "detail": "A person confirmed catalog as the cause."
+        },
+        {
+          "check": "one_change",
+          "ok": true,
+          "detail": "No other change of catalog is under way."
+        },
+        {
+          "check": "base_revision",
+          "ok": true,
+          "detail": "catalog runs the revision that this change was made for."
+        },
+        {
+          "check": "running_setting",
+          "ok": true,
+          "detail": "DB_PORT still has the value that this change replaces."
+        },
+        {
+          "check": "still_failing",
+          "ok": true,
+          "detail": "The request check of catalog still fails."
+        }
+      ],
+      "verification": null
+    }
+  ],
+  "close_checks": [
+    {
+      "check": "customers",
+      "ok": false,
+      "detail": "1 of 1 affected transactions are not settled."
+    },
+    {
+      "check": "service",
+      "ok": false,
+      "detail": "The newest request check of the service still fails."
+    },
+    {
+      "check": "changes",
+      "ok": false,
+      "detail": "A change is still under way."
+    }
+  ]
+}

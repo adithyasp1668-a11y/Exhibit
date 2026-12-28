@@ -6,13 +6,15 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone
 from hashlib import sha256
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from sqlalchemy import Engine, func, insert, select, tuple_, update
 
-from .contract import Event, ServiceSnapshot, Workflow, WorkflowError
-from .state import derive
-from .tables import ConflictRow, EventRow, ServiceSnapshotRow, TransactionRow, V2Base, WorkflowRow
+from . import base
+from .contract import Event, Observation, OutcomeIn, ServiceSnapshot, Workflow, WorkflowError
+from .state import derive, retry
+from .tables import (AffectedRow, ConflictRow, EventRow, ObservationRow, ServiceSnapshotRow, TransactionRow,
+                     WorkflowRow, upgrade)
 
 
 class UnknownWorkflow(ValueError):
@@ -24,7 +26,7 @@ class EventConflict(Exception):
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return base.now().isoformat()
 
 
 def _of(table: Any, workspace: str, workflow: str, transaction_id: str) -> Any:
@@ -34,7 +36,12 @@ def _of(table: Any, workspace: str, workflow: str, transaction_id: str) -> Any:
 class Ledger:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        V2Base.metadata.create_all(engine)
+        # Called with (db, workspace, summary) after every stored change of a transaction, in the same database transaction.
+        self.on_change: Callable[[Any, str, Dict[str, Any]], None] = lambda db, workspace, summary: None
+        upgrade(engine)
+        with self._write() as db:  # rows from before version 2, or written by older code since
+            for row in db.execute(select(TransactionRow).where(TransactionRow.state_at != TransactionRow.updated_at)).all():
+                self._save_state(db, self._summaries(db, row.workspace, [row])[0], row.workspace)
 
     def _write(self) -> Any:
         # Takes the write lock first, so a check and the insert that depends on it cannot be separated.
@@ -89,10 +96,10 @@ class Ledger:
             for row in rows
         ]
 
-    def record(self, workspace: str, source: str, event: Event) -> bool:
+    def record(self, workspace: str, source: str, event: Event, environment: str = "default") -> bool:
         """Stores the event and returns True, or returns False for an identical replay."""
         body = event.canonical()
-        conflict = None
+        conflict = foreign = None
         with self._write() as db:
             same_id = db.execute(select(EventRow).where(
                 EventRow.workspace == workspace, EventRow.source == source, EventRow.event_id == event.event_id)).first()
@@ -104,8 +111,14 @@ class Ledger:
             if event.operation not in workflow.steps:
                 raise UnknownWorkflow("Unknown operation for this workflow version")
             here = (workspace, event.workflow, event.transaction_id)
-            pinned = db.scalar(select(TransactionRow.version).where(_of(TransactionRow, *here)))
-            if same_id:
+            row = db.execute(select(TransactionRow.version, TransactionRow.environment).where(_of(TransactionRow, *here))).first()
+            pinned = row.version if row else None
+            if row and row.environment != environment:
+                # Only the audit trail keeps it: a staging system must not cast doubt on a production order.
+                foreign = conflict = "This transaction belongs to another environment"
+                base.note(db, workspace, environment, source, "transaction", "refused", conflict,
+                          workflow=event.workflow, transaction_id=event.transaction_id, event_id=event.event_id)
+            elif same_id:
                 conflict = "This event ID was already used with different content"
             elif pinned not in (None, event.workflow_version):
                 conflict = f"This transaction started with workflow version {pinned}"
@@ -116,12 +129,12 @@ class Ledger:
                 if pinned is None:
                     db.execute(insert(TransactionRow).values(
                         workspace=workspace, workflow=event.workflow, transaction_id=event.transaction_id,
-                        version=event.workflow_version, updated_at=_now()))
+                        version=event.workflow_version, updated_at=_now(), environment=environment))
                 db.execute(insert(EventRow).values(
                     workspace=workspace, source=source, event_id=event.event_id, workflow=event.workflow,
                     transaction_id=event.transaction_id, sequence=event.sequence, data=body, received_at=_now()))
                 self._touch(db, here)
-            else:
+            elif not foreign:
                 # Both the transaction that owns the evidence and the one claimed now need a person's review.
                 affected = {here} if pinned is not None else set()
                 if same_id:
@@ -136,13 +149,73 @@ class Ledger:
             raise EventConflict(conflict)
         return True
 
-    @staticmethod
-    def _touch(db: Any, owner: Any) -> None:
-        db.execute(TransactionRow.__table__.update().where(_of(TransactionRow, *owner)).values(updated_at=_now()))
+    def _touch(self, db: Any, owner: Any) -> None:
+        db.execute(update(TransactionRow).where(_of(TransactionRow, *owner)).values(updated_at=_now()))
+        row = db.execute(select(TransactionRow).where(_of(TransactionRow, *owner))).first()
+        summary = self._summaries(db, owner[0], [row])[0]
+        self._save_state(db, summary, owner[0])
+        self.on_change(db, owner[0], summary)
 
-    def list(self, workspace: str, limit: int, offset: int) -> Dict[str, Any]:
+    @staticmethod
+    def _save_state(db: Any, summary: Dict[str, Any], workspace: str) -> None:
+        db.execute(update(TransactionRow).where(
+            _of(TransactionRow, workspace, summary["workflow"], summary["transaction_id"]),
+        ).values(state=summary["state"], state_at=summary["updated_at"]))
+
+    def observe(self, workspace: str, source: str, environment: str, observation: Observation) -> bool:
+        """Stores one reading and returns True, or returns False for an identical replay. A reading never changes."""
+        body = base.canonical(observation.model_dump(mode="json"))
+        received = base.now()
+        if (observation.observed_at - received).total_seconds() > 30:
+            raise ValueError("observed_at: is ahead of the server clock")
+        with self._write() as db:
+            known = db.scalar(select(ObservationRow.data).where(
+                ObservationRow.workspace == workspace, ObservationRow.source == source,
+                ObservationRow.evidence_id == observation.evidence_id))
+            if known is not None:
+                if known != body:
+                    raise EventConflict("This evidence ID was already used with different content")
+                return False
+            db.execute(insert(ObservationRow).values(
+                workspace=workspace, source=source, evidence_id=observation.evidence_id, environment=environment,
+                service=observation.service, kind=observation.kind, observed_at=observation.observed_at.isoformat(),
+                received_at=received.isoformat(), data=body))
+        return True
+
+    def settle(self, workspace: str, workflow: str, transaction_id: str, given: OutcomeIn, actor: str) -> None:
+        """A person records what became of a transaction that its events leave open. It lapses with the next event."""
+        here = (workspace, workflow, transaction_id)
+        with self._write() as db:
+            row = db.execute(select(TransactionRow).where(_of(TransactionRow, *here))).first()
+            base.need(row, "Unknown transaction", 404)
+            base.need(row.state in ("incomplete", "uncertain"), "Its events do not leave the outcome of this transaction open.")
+            base.need(row.updated_at == given.seen_updated_at, "New events arrived since you looked. Read the transaction again.")
+            at = base.now().isoformat()
+            outcome = {**given.model_dump(exclude={"seen_updated_at"}), "recorded_by": actor, "recorded_at": at}
+            db.execute(update(TransactionRow).where(_of(TransactionRow, *here)).values(
+                outcome=base.canonical(outcome), outcome_at=row.updated_at))
+            base.note(db, workspace, row.environment, actor, "transaction", given.outcome, given.reason,
+                      incident_id=self._incident(db, *here), workflow=workflow, transaction_id=transaction_id,
+                      evidence_ref=given.evidence_ref)
+
+    @staticmethod
+    def _incident(db: Any, workspace: str, workflow: str, transaction_id: str) -> Optional[str]:
+        """The incident it was last part of."""
+        return db.scalar(select(AffectedRow.incident_id).where(
+            _of(AffectedRow, workspace, workflow, transaction_id)).order_by(AffectedRow.joined_at.desc()).limit(1))
+
+    def list(self, workspace: str, limit: int, offset: int, state: Optional[List[str]] = None,
+             environment: Optional[str] = None, incident_id: Optional[str] = None) -> Dict[str, Any]:
         """The most recently changed transactions first."""
         mine = TransactionRow.workspace == workspace
+        if state:
+            mine &= TransactionRow.state.in_(state)
+        if environment:
+            mine &= TransactionRow.environment == environment
+        if incident_id:
+            mine &= tuple_(TransactionRow.workflow, TransactionRow.transaction_id).in_(
+                select(AffectedRow.workflow, AffectedRow.transaction_id).where(
+                    AffectedRow.workspace == workspace, AffectedRow.incident_id == incident_id))
         with self._engine.connect() as db:
             total = db.scalar(select(func.count()).select_from(TransactionRow).where(mine))
             rows = db.execute(select(TransactionRow).where(mine).order_by(
@@ -158,8 +231,10 @@ class Ledger:
                 return None
             events = db.execute(select(EventRow).where(_of(EventRow, *here)).order_by(EventRow.sequence)).all()
             conflicts = db.execute(select(ConflictRow).where(_of(ConflictRow, *here)).order_by(ConflictRow.received_at)).all()
+            summary = self._summaries(db, workspace, [row])[0]
             return {
-                **self._summaries(db, workspace, [row])[0],
+                **summary,
+                "retry": retry(summary, len(conflicts)),
                 "timeline": [self._entry(event) for event in events],
                 "conflicts": [{**self._entry(item), "reason": item.reason} for item in conflicts],
             }
@@ -174,7 +249,12 @@ class Ledger:
         if not rows:
             return []
         keys = [(row.workflow, row.transaction_id) for row in rows]
-        events, conflicts, workflows = defaultdict(list), defaultdict(int), {}
+        events, conflicts, workflows, incidents = defaultdict(list), defaultdict(int), {}, {}
+        for name, transaction, incident in db.execute(select(
+                AffectedRow.workflow, AffectedRow.transaction_id, AffectedRow.incident_id).where(
+                AffectedRow.workspace == workspace, tuple_(AffectedRow.workflow, AffectedRow.transaction_id).in_(keys),
+        ).order_by(AffectedRow.joined_at)):
+            incidents[name, transaction] = incident  # the newest one stays
         for name, transaction, data in db.execute(select(EventRow.workflow, EventRow.transaction_id, EventRow.data).where(
                 EventRow.workspace == workspace, tuple_(EventRow.workflow, EventRow.transaction_id).in_(keys))):
             events[name, transaction].append(Event.model_validate_json(data))
@@ -183,9 +263,14 @@ class Ledger:
             conflicts[name, transaction] += 1
         for name, version in {(row.workflow, row.version) for row in rows}:
             workflows[name, version] = self._workflow(db, name, version)
-        return [{
-            "transaction_id": row.transaction_id, "workflow": row.workflow, "workflow_version": row.version,
-            "updated_at": row.updated_at,
-            **derive(workflows[row.workflow, row.version], events[row.workflow, row.transaction_id],
-                     conflicts[row.workflow, row.transaction_id]),
-        } for row in rows]
+        summaries = []
+        for row in rows:
+            key = (row.workflow, row.transaction_id)
+            derived = derive(workflows[row.workflow, row.version], events[key], conflicts[key])
+            outcome = json.loads(row.outcome) if row.outcome and row.outcome_at == row.updated_at else None
+            summaries.append({
+                "transaction_id": row.transaction_id, "environment": row.environment, "workflow": row.workflow,
+                "workflow_version": row.version, "updated_at": row.updated_at, **derived, "outcome": outcome,
+                "settled": derived["state"] == "complete" or outcome is not None, "incident_id": incidents.get(key),
+            })
+        return summaries

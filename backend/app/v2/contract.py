@@ -1,14 +1,23 @@
-"""What a customer sends: a versioned workflow file and the events that follow it."""
+"""What goes in and out of V2. The published schema in docs/contracts/v2-openapi.json is generated from this file.
+
+Who sends what:
+    a source (Member 4)        Event, ServiceSnapshot, Observation
+    the investigator (Member 3) reads Job, returns Report
+    a person (Member 1's page) Review, OutcomeIn, PlanIn, Decision, Execution, Settlement, Closing
+    everything else is what Exhibit answers
+"""
 
 from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Any, List, Literal, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 import yaml
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator, model_validator
+
+from ..tools.redact import redact_text
 
 MAX_SEQUENCE = 1000
 Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
@@ -70,7 +79,10 @@ class Event(BaseModel):
 def describe(errors: List[Any]) -> str:
     """Which fields are wrong. Never repeats the value, which may be something that should not have been sent."""
     return "; ".join(
-        ".".join(str(part) for part in error["loc"] if part != "body") + ": " + error["msg"] for error in errors
+        ".".join(str(part) for part in error["loc"] if part != "body") + ": "
+        # The usual text for an unknown "type" repeats what was sent.
+        + (f"type must be one of {error['ctx']['expected_tags']}" if error["type"] == "union_tag_invalid" else error["msg"])
+        for error in errors
     ).lstrip(": ")
 
 
@@ -111,3 +123,413 @@ class ServiceSnapshot(BaseModel):
         if len({sample.service for sample in services}) != len(services):
             raise ValueError("Duplicate service")
         return services
+
+
+# --- what a source reports about a service (Member 4) ---
+
+Revision = Annotated[str, Field(pattern=r"^([0-9a-f]{40}|sha256:[0-9a-f]{64})$")]
+ConfigKey = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")]
+ConfigValue = Annotated[str, Field(pattern=r"^[A-Za-z0-9._:/-]{0,200}$")]
+Reason = Annotated[str, Field(min_length=5, max_length=400)]
+Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+EvidenceId = Annotated[str, Field(pattern=r"^(event|observation):[a-z][a-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+def _not_secret(key: str, value: str) -> None:
+    if redact_text(f"{key}={value}") != f"{key}={value}":
+        raise ValueError(f"{key} looks like a credential, which must never be sent")
+
+
+class Observation(_In):
+    """One permitted reading of one service. The workspace, environment and source come from the credential."""
+    evidence_id: Reference
+    service: Slug
+    # "request" repeats what a customer does and is the only kind that can prove recovery.
+    kind: Literal["request", "metric", "log", "trace", "deployment"]
+    observed_at: AwareDatetime
+    fresh_for_s: Annotated[StrictInt, Field(ge=10, le=3600)]
+    deployed_sha: Optional[Revision] = None
+    healthy: Optional[bool] = None
+    config: Dict[ConfigKey, ConfigValue] = Field(default_factory=dict, max_length=20)
+    summary: str = Field(min_length=1, max_length=500)
+
+    @field_validator("observed_at")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return value.astimezone(timezone.utc)
+
+    @field_validator("summary")
+    @classmethod
+    def _redacted(cls, value: str) -> str:
+        return redact_text(value)  # a second filter. The source has to redact before it sends.
+
+    @model_validator(mode="after")
+    def _complete(self) -> "Observation":
+        if self.kind == "request" and self.healthy is None:
+            raise ValueError("a request check must say whether it was healthy")
+        for key, value in self.config.items():
+            _not_secret(key, value)
+        return self
+
+
+# --- the only changes that exist. No free text, shell or SQL can be proposed. ---
+
+class SetConfig(_In):
+    type: Literal["set_config"]
+    key: ConfigKey
+    from_value: ConfigValue
+    to_value: ConfigValue
+
+    @model_validator(mode="after")
+    def _real(self) -> "SetConfig":
+        _not_secret(self.key, self.from_value + self.to_value)
+        if self.from_value == self.to_value:
+            raise ValueError("nothing would change")
+        return self
+
+
+class DeployRevision(_In):
+    type: Literal["deploy_revision"]
+    revision: Revision
+
+
+Change = Annotated[Union[SetConfig, DeployRevision], Field(discriminator="type")]
+
+
+# --- the investigator's side (Member 3) ---
+
+class Evidence(BaseModel):
+    evidence_id: EvidenceId
+    kind: Literal["event", "request", "metric", "log", "trace", "deployment"]
+    source: str
+    service: Optional[str]
+    observed_at: str
+    stale: bool
+    healthy: Optional[bool]
+    deployed_sha: Optional[str]
+    config: Dict[str, str]
+    summary: str
+    evidence_ref: Optional[str]
+
+
+class Job(BaseModel):
+    """What the investigator gets, once per incident. Only this evidence may be cited."""
+    incident_id: str
+    environment: str
+    workflow: str
+    step: str
+    problem: str
+    opened_at: str
+    deadline_at: str
+    evidence: List[Evidence]
+
+
+class Finding(_In):
+    service: Slug
+    summary: str = Field(min_length=1, max_length=500)
+    supporting_ids: List[EvidenceId] = Field(min_length=1, max_length=20)
+    conflicting_ids: List[EvidenceId] = Field(default_factory=list, max_length=20)
+    uncertainty: str = Field(default="", max_length=300)
+
+
+class Report(_In):
+    """The most likely cause first. No findings means the evidence was not enough, which is a valid answer."""
+    incident_id: str
+    model: Optional[str] = Field(default=None, max_length=100)
+    findings: List[Finding] = Field(default_factory=list, max_length=3)
+    gaps: List[Annotated[str, Field(min_length=1, max_length=300)]] = Field(default_factory=list, max_length=10)
+    risk: Literal["low", "medium", "high", "unknown"] = "unknown"
+    # For the service of the first finding. A suggestion only: a person has to propose the plan.
+    proposed_change: Optional[Change] = None
+
+    @model_validator(mode="after")
+    def _grounded(self) -> "Report":
+        if self.proposed_change and not self.findings:
+            raise ValueError("a change needs a finding")
+        return self
+
+    def cited(self) -> set:
+        return {i for finding in self.findings for i in (*finding.supporting_ids, *finding.conflicting_ids)}
+
+
+# --- what a person sends ---
+
+class Cause(_In):
+    service: Slug
+    summary: str = Field(min_length=5, max_length=500)
+    evidence_ids: List[EvidenceId] = Field(min_length=1, max_length=20)
+
+
+class Review(_In):
+    """accept: the first finding is right. correct: this is the cause instead. reject: none is right."""
+    decision: Literal["accept", "correct", "reject"]
+    reason: Reason
+    cause: Optional[Cause] = None
+
+    @model_validator(mode="after")
+    def _matches(self) -> "Review":
+        if (self.decision == "correct") != (self.cause is not None):
+            raise ValueError("a cause belongs to a correction, and only there")
+        return self
+
+
+class OutcomeIn(_In):
+    """What really became of a customer's transaction, from its receipt. Exhibit records it and does not check it."""
+    outcome: Literal["completed", "refunded", "cancelled"]
+    evidence_ref: EvidenceRef
+    reason: Reason
+    seen_updated_at: str = Field(max_length=40)  # updated_at as the person saw it
+
+
+class PlanIn(_In):
+    service: Slug
+    # The service whose request check must fail now and pass afterwards. The same service unless a caller shows the problem.
+    check_service: Optional[Slug] = None
+    base_revision: Revision
+    change: Change
+    evidence_ids: List[EvidenceId] = Field(min_length=1, max_length=20)
+    reason: Reason
+
+
+class Decision(_In):
+    decision: Literal["approve", "reject"]
+    reason: Reason
+    plan_digest: Digest
+
+
+class Execution(_In):
+    plan_digest: Digest
+
+
+class Settlement(_In):
+    """A person settles what Exhibit cannot find out. It needs an observation from after the change was sent."""
+    outcome: Literal["applied", "not_applied", "not_recovered"]
+    evidence_id: EvidenceId
+    reason: Reason
+
+
+class Closing(_In):
+    reason: Reason
+
+
+# --- what Exhibit answers ---
+
+class Accepted(BaseModel):
+    evidence_id: str
+    duplicate: bool
+
+
+class Check(BaseModel):
+    check: str
+    ok: bool
+    detail: str
+
+
+class Outcome(BaseModel):
+    outcome: Literal["completed", "refunded", "cancelled"]
+    evidence_ref: str
+    reason: str
+    recorded_by: str
+    recorded_at: str
+
+
+class StepOut(BaseModel):
+    name: str
+    status: Literal["succeeded", "rejected", "timed_out", "not_reported", "conflicting"]
+
+
+class TransactionOut(BaseModel):
+    transaction_id: str
+    environment: str
+    workflow: str
+    workflow_version: int
+    updated_at: str
+    state: Literal["complete", "incomplete", "in_progress", "uncertain"]
+    reason: str
+    failed_step: Optional[str]
+    missing_sequences: List[int]
+    steps: List[StepOut]
+    recovery_available: bool
+    outcome: Optional[Outcome]  # as a person recorded it. null again as soon as a newer event arrives
+    settled: bool  # complete, or a person recorded the outcome
+    incident_id: Optional[str]
+
+
+class EventOut(BaseModel):
+    event_id: str
+    sequence: int
+    operation: str
+    status: str
+    occurred_at: str
+    evidence_ref: str
+    source: str
+    received_at: str
+
+
+class ConflictOut(EventOut):
+    reason: str
+
+
+class Retry(BaseModel):
+    allowed: bool
+    checks: List[Check]
+
+
+class TransactionDetail(TransactionOut):
+    timeline: List[EventOut]
+    conflicts: List[ConflictOut]
+    retry: Retry
+
+
+class TransactionPage(BaseModel):
+    workspace: str
+    items: List[TransactionOut]
+    total: int
+
+
+class Investigation(BaseModel):
+    status: Literal["waiting", "running", "done", "failed"]
+    detail: str
+
+
+class ReviewOut(BaseModel):
+    decision: Literal["accept", "correct", "reject"]
+    reason: str
+    cause: Optional[Cause]
+    reviewed_by: str
+    reviewed_at: str
+
+
+class IncidentOut(BaseModel):
+    incident_id: str
+    environment: str
+    workflow: str
+    step: str
+    problem: Literal["rejected", "timed_out", "conflicting"]
+    title: str
+    status: Literal["open", "closed"]
+    opened_at: str
+    updated_at: str
+    closed_at: Optional[str]
+    affected: int
+    unresolved: int
+    service_state: Literal["unknown", "failing", "healthy"]
+    business_state: Literal["open", "settled"]
+    investigation: Investigation
+
+
+class IncidentPage(BaseModel):
+    workspace: str
+    items: List[IncidentOut]
+    total: int
+
+
+PlanState = Literal[
+    "blocked",  # a test failed or a limit was not met when it was proposed
+    "proposed", "approved", "rejected", "expired", "invalidated",
+    "executing", "unknown", "failed",  # sent, nobody knows, definitely not applied
+    "applied", "verified", "not_recovered",  # applied is not verified
+]
+
+
+class TestResult(BaseModel):
+    name: str
+    ok: bool
+    detail: str
+
+
+class Verification(BaseModel):
+    result: Literal["waiting", "verified", "not_recovered"]
+    checked_at: str
+    checks: List[Check]
+    evidence_ids: List[str]
+
+
+class PlanOut(BaseModel):
+    plan_id: str
+    incident_id: str
+    environment: str
+    service: str
+    check_service: str
+    state: PlanState
+    base_revision: str
+    change: Change
+    evidence_ids: List[str]
+    reason: str
+    tests: List[TestResult]
+    rollback: str
+    policy_revision: str
+    plan_digest: str
+    expires_at: str
+    proposed_by: str
+    proposed_at: str
+    approved_by: Optional[str]
+    approved_at: Optional[str]
+    dispatched_by: Optional[str]
+    dispatched_at: Optional[str]
+    applied_at: Optional[str]
+    detail: str  # why it is in this state
+    checks: List[Check]  # right now, while it can still be approved or sent
+    verification: Optional[Verification]
+
+
+class PlanPage(BaseModel):
+    workspace: str
+    items: List[PlanOut]
+    total: int
+
+
+class IncidentDetail(IncidentOut):
+    transactions: List[TransactionOut]
+    evidence: List[Evidence]
+    report: Optional[Report]
+    review: Optional[ReviewOut]
+    plans: List[PlanOut]
+    close_checks: List[Check]
+
+
+class AuditOut(BaseModel):
+    id: int
+    occurred_at: str
+    environment: str
+    incident_id: Optional[str]
+    plan_id: Optional[str]
+    actor: str
+    actor_type: Literal["person", "system", "source"]
+    kind: Literal["incident", "investigation", "diagnosis", "transaction", "proposal", "approval", "rejection",
+                  "execution", "verification", "reconciliation"]
+    result: str
+    reason: str
+    data: Dict[str, Any]
+
+
+class AuditPage(BaseModel):
+    workspace: str
+    items: List[AuditOut]
+    total: int
+
+
+class PolicyOut(BaseModel):
+    environment: str
+    mode: Literal["observe", "recommend", "controlled"]
+    services: List[str]
+    changes: List[str]
+    config_keys: List[str]
+    separate_approver: bool
+    plan_valid_s: int
+    executor_connected: bool
+    policy_revision: str
+
+
+class Problem(BaseModel):
+    """Every refusal of /api/v2 has this shape. `message` is written for people and never repeats a value that was sent."""
+    code: Literal["bad_request", "unauthorized", "forbidden", "not_found", "conflict", "invalid_request", "unavailable",
+                  "request_failed", "rate_limited"]
+    message: str
+    detail: str
+    request_id: str
+    retryable: bool

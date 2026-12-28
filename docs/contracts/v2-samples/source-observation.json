@@ -1,0 +1,13 @@
+{
+  "evidence_id": "r-1",
+  "service": "catalog",
+  "kind": "request",
+  "fresh_for_s": 300,
+  "observed_at": "2026-12-28T17:50:48.248082+00:00",
+  "healthy": false,
+  "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "config": {
+    "DB_PORT": "5433"
+  },
+  "summary": "GET /products answered 503 after 3 attempts"
+}

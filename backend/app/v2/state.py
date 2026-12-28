@@ -6,8 +6,9 @@ conflicts, so the order in which events arrived cannot change the answer.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .base import check
 from .contract import Event, Workflow
 
 NOT_REPORTED = "not_reported"
@@ -79,3 +80,28 @@ def derive(workflow: Workflow, events: Sequence[Event], conflicts: int = 0) -> D
         # No V2 adapter can verify an outcome independently yet, so nothing may be retried.
         "recovery_available": False,
     }
+
+
+def trouble(summary: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """The first step that somebody has to look at, and why. None for silence or a gap, which may still be on their way."""
+    for step in summary["steps"]:
+        if step["status"] in ("rejected", "timed_out", "conflicting"):
+            return step["name"], step["status"]
+    return None
+
+
+def retry(summary: Dict[str, Any], conflicts: int) -> Dict[str, Any]:
+    """Whether the failed step may be sent again, with every reason. V2 cannot do it yet, so the last check never passes."""
+    unknown = [step["name"] for step in summary["steps"] if step["status"] in ("timed_out", "conflicting")]
+    failed = summary["failed_step"]
+    checks = [
+        check("explicit_rejection", failed, f"{failed} was explicitly rejected.",
+              "No step was explicitly rejected, so nothing is known to be missing."),
+        check("known_outcome", not unknown and not conflicts, "No step has an unknown outcome.",
+              (f"Nobody knows whether {', '.join(unknown)} happened." if unknown else "Contradictory events were refused.")
+              + " A retry could repeat it."),
+        check("complete_evidence", not summary["missing_sequences"], "No event is missing.", "Events are missing."),
+        check("fresh_outcome", False, "", "Exhibit has no connection that can ask this workflow's own system what happened, "
+              "so it never retries a step."),
+    ]
+    return {"allowed": all(row["ok"] for row in checks), "checks": checks}

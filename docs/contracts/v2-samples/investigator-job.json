@@ -1,0 +1,52 @@
+{
+  "incident_id": "d6356adb-2e2a-4d5b-bc5a-b35892bbaecb",
+  "environment": "staging",
+  "workflow": "checkout",
+  "step": "shipping",
+  "problem": "rejected",
+  "opened_at": "2026-12-28T17:50:48.233619+00:00",
+  "deadline_at": "2026-12-28T17:52:38.332569+00:00",
+  "evidence": [
+    {
+      "evidence_id": "event:billing/order-201-2",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T17:50:48.218654Z",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": null,
+      "config": {},
+      "summary": "checkout order-201: shipping rejected",
+      "evidence_ref": "receipt://order-201/2"
+    },
+    {
+      "evidence_id": "event:billing/order-201-1",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T17:50:48.107479Z",
+      "stale": false,
+      "healthy": true,
+      "deployed_sha": null,
+      "config": {},
+      "summary": "checkout order-201: payment succeeded",
+      "evidence_ref": "receipt://order-201/1"
+    },
+    {
+      "evidence_id": "observation:monitor/r-1",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T17:50:48.248082+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "summary": "GET /products answered 503 after 3 attempts",
+      "evidence_ref": null
+    }
+  ]
+}

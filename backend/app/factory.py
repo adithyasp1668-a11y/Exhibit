@@ -70,6 +70,9 @@ def create_app(
         refusals.start()
         # Its own thread too: it waits for investigations and commands. Without the setting it only finishes what it began.
         threading.Thread(target=app.state.autopilot.run, args=(stopped,), name="autopilot", daemon=True).start()
+        # V2 only: one investigates, the other looks up and verifies changes that a person sent.
+        for name, work in getattr(app.state, "v2_work", {}).items():
+            threading.Thread(target=watch.run, args=(work, stopped), name=name, daemon=True).start()
         yield
         stopped.set()
         await asyncio.to_thread(watcher.join, 10)

@@ -1,9 +1,17 @@
-"""V2 tables. They have their own metadata, so a V1-only database never gains them."""
+"""V2 tables. They have their own metadata, so a V1-only database never gains them.
+
+VERSION is the schema version. upgrade() brings an older database up to it: it only adds tables and columns, and
+every new column has a default. So the code from before still runs on an upgraded database, which is the rollback.
+"""
 
 from __future__ import annotations
 
-from sqlalchemy import Index, Integer, Text
+from typing import Optional
+
+from sqlalchemy import Engine, Index, Integer, Text, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+VERSION = 2
 
 
 class V2Base(DeclarativeBase):
@@ -26,6 +34,12 @@ class TransactionRow(V2Base):
     transaction_id: Mapped[str] = mapped_column(Text, primary_key=True)
     version: Mapped[int] = mapped_column(Integer)
     updated_at: Mapped[str] = mapped_column(Text)
+    # Since schema version 2.
+    environment: Mapped[str] = mapped_column(Text, server_default="default")
+    state: Mapped[str] = mapped_column(Text, server_default="")  # as derived from the events at state_at
+    state_at: Mapped[str] = mapped_column(Text, server_default="")  # differs from updated_at when older code wrote last
+    outcome: Mapped[Optional[str]] = mapped_column(Text)  # what a person recorded
+    outcome_at: Mapped[Optional[str]] = mapped_column(Text)  # the updated_at it was based on. It lapses with a newer event
 
 
 class EventRow(V2Base):
@@ -65,3 +79,115 @@ class ServiceSnapshotRow(V2Base):
     sampled_at: Mapped[str] = mapped_column(Text)
     received_at: Mapped[str] = mapped_column(Text)
     data: Mapped[str] = mapped_column(Text)
+
+
+class ObservationRow(V2Base):
+    __tablename__ = "v2_observations"
+    __table_args__ = (Index("v2_observations_by_time", "workspace", "environment", "service", "observed_at"),)
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    evidence_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    environment: Mapped[str] = mapped_column(Text)
+    service: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+
+
+class IncidentRow(V2Base):
+    """One incident per failing step of a workflow in one environment, however many transactions it hits."""
+
+    __tablename__ = "v2_incidents"
+    __table_args__ = (
+        # A second open incident for the same failure is refused by the database itself.
+        Index("v2_one_open_incident", "workspace", "environment", "workflow", "step", unique=True,
+              sqlite_where=text("closed_at IS NULL")),
+    )
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    workflow: Mapped[str] = mapped_column(Text)
+    step: Mapped[str] = mapped_column(Text)
+    problem: Mapped[str] = mapped_column(Text)
+    opened_at: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[str] = mapped_column(Text)
+    closed_at: Mapped[Optional[str]] = mapped_column(Text)
+    # The investigation runs once, so it lives on the incident: waiting, running, done or failed.
+    job: Mapped[str] = mapped_column(Text, server_default="waiting")
+    job_detail: Mapped[str] = mapped_column(Text, server_default="")
+    report: Mapped[Optional[str]] = mapped_column(Text)
+    review: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class AffectedRow(V2Base):
+    __tablename__ = "v2_incident_transactions"
+    incident_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    workflow: Mapped[str] = mapped_column(Text, primary_key=True)
+    transaction_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    joined_at: Mapped[str] = mapped_column(Text)
+
+
+class PlanRow(V2Base):
+    __tablename__ = "v2_plans"
+    __table_args__ = (
+        # A second live change of the same service is refused by the database itself.
+        Index("v2_one_live_change", "workspace", "environment", "service", unique=True,
+              sqlite_where=text("state IN ('approved', 'executing', 'unknown', 'applied')")),
+    )
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    service: Mapped[str] = mapped_column(Text)
+    incident_id: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+
+
+class AuditRow(V2Base):
+    __tablename__ = "v2_audit"
+    __table_args__ = {"sqlite_autoincrement": True}
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text, index=True)
+    environment: Mapped[str] = mapped_column(Text)
+    incident_id: Mapped[Optional[str]] = mapped_column(Text)
+    plan_id: Mapped[Optional[str]] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    result: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+    occurred_at: Mapped[str] = mapped_column(Text)
+
+
+class SchemaRow(V2Base):
+    __tablename__ = "v2_schema"
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class NewerSchema(RuntimeError):
+    """The database was written by newer code. Refused, because this code does not know its rules."""
+
+
+def upgrade(engine: Engine) -> None:
+    known = inspect(engine)
+    with engine.connect() as db:
+        stored = db.scalar(text("SELECT max(version) FROM v2_schema")) if known.has_table("v2_schema") else None
+    if stored and stored > VERSION:
+        raise NewerSchema(f"The V2 tables have schema version {stored}. This code knows version {VERSION}.")
+    table = TransactionRow.__table__
+    have = {column["name"] for column in known.get_columns(table.name)} if known.has_table(table.name) else None
+    V2Base.metadata.create_all(engine)
+    with engine.execution_options(writes=True).begin() as db:
+        for column in table.columns:
+            if have is not None and column.name not in have:
+                default = f" NOT NULL DEFAULT '{column.server_default.arg}'" if column.server_default else ""
+                db.exec_driver_sql(f"ALTER TABLE {table.name} ADD COLUMN {column.name} TEXT{default}")
+        for change in ("UPDATE", "DELETE"):
+            db.exec_driver_sql(
+                f"CREATE TRIGGER IF NOT EXISTS v2_audit_no_{change.lower()} BEFORE {change} ON v2_audit "
+                "BEGIN SELECT RAISE(ABORT, 'The audit trail cannot be changed'); END")
+        db.exec_driver_sql(f"INSERT OR IGNORE INTO v2_schema (version) VALUES ({VERSION})")

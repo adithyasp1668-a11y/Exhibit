@@ -1,0 +1,11 @@
+{
+  "event_id": "order-201-2",
+  "transaction_id": "order-201",
+  "workflow": "checkout",
+  "workflow_version": 1,
+  "sequence": 2,
+  "operation": "shipping",
+  "status": "rejected",
+  "occurred_at": "2026-12-28T17:50:48.218654+00:00",
+  "evidence_ref": "receipt://order-201/2"
+}
