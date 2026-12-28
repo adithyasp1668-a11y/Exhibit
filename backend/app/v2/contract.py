@@ -251,7 +251,7 @@ class Job(BaseModel):
     environment: str
     workflow: Optional[str]  # null when monitoring opened the incident. Then only service is known
     step: Optional[str]
-    service: Optional[str]
+    service: Optional[str] = None
     problem: str
     opened_at: str
     deadline_at: str

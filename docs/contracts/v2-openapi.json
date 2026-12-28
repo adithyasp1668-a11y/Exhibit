@@ -1249,6 +1249,7 @@
         "type": "null"
        }
       ],
+      "default": null,
       "title": "Service"
      },
      "step": {
@@ -1284,7 +1285,6 @@
      "environment",
      "workflow",
      "step",
-     "service",
      "problem",
      "opened_at",
      "deadline_at",
