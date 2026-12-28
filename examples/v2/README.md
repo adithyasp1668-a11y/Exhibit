@@ -1,6 +1,6 @@
 # V2 example: two products, one set of code
 
-Exhibit V2 follows a transaction through steps named in a file. These two workflows share every line of backend and screen code. V2 only records and shows. It has no way to approve or run a recovery.
+Exhibit V2 follows a transaction through steps named in a file. These two workflows share every line of backend and screen code. This example only records and shows. Incidents, plans and approvals are in [the V2 contract](../../docs/contracts/v2.md).
 
 ## Try it without setting anything up
 
@@ -72,4 +72,4 @@ Send opaque references only: no credentials, payment details or personal data. E
 
 - Workflow files, sources and members are set by whoever runs the backend and read at start. All workspaces share the workflow files.
 - A person belongs to one workspace.
-- A contradiction cannot be cleared yet, so that transaction stays `uncertain`.
+- A contradiction cannot be cleared, so that transaction stays `uncertain`. A reviewer can record its real outcome from the receipt, which settles it for its incident.
