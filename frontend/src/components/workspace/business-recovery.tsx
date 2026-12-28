@@ -343,6 +343,8 @@ function Figures({ data }: { data: RecoveryOverview }) {
   const open = data.items.filter((item) => !isOver(item));
   const levels = severities(open);
   const has = figures.orders_affected > 0;
+  // Without a recorded order the impact is unknown, so a zero would say too much.
+  const counted = (value: number) => (has || data.exposure.length ? value : null);
   return (
     <>
       <div className="gauges">
@@ -380,15 +382,15 @@ function Figures({ data }: { data: RecoveryOverview }) {
         items={[
           {
             label: "Affected transactions",
-            note: "Recovered and pending together",
+            note: has || data.exposure.length ? "Recovered and pending together" : "No order was recorded, so the impact is unknown",
             icon: PackageX,
-            value: figures.orders_affected,
+            value: counted(figures.orders_affected),
           },
           {
             label: "Recovered",
             note: "Shipment verified",
             icon: CircleCheck,
-            value: figures.orders_recovered,
+            value: counted(figures.orders_recovered),
           },
           {
             label: "Pending",
@@ -396,7 +398,7 @@ function Figures({ data }: { data: RecoveryOverview }) {
               ? `${figures.orders_uncertain} with an unclear outcome`
               : "Still waiting for a shipment",
             icon: Hourglass,
-            value: figures.orders_open,
+            value: counted(figures.orders_open),
           },
           {
             label: "Financial exposure",

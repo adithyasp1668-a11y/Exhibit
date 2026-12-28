@@ -6,7 +6,9 @@ import type {
   V2Incident,
   V2Plan,
   V2PlanState,
+  V2PlanAction,
   V2Policy,
+  V2Report,
   V2Risk,
   V2ServiceSample,
   V2ServiceSnapshot,
@@ -31,10 +33,109 @@ export const SERVICE_STATE_LABEL: Record<V2Incident["service_state"], [Tone, str
   unknown: ["quiet", "Unknown"],
 };
 
-export const BUSINESS_STATE_LABEL: Record<V2Incident["business_state"], [Tone, string]> = {
-  settled: ["good", "All settled"],
-  open: ["act", "Unresolved"],
+/**
+ * What is known about customers. With no linked transaction nothing is known,
+ * and the zeros the server counts must not be read as "nobody was affected".
+ */
+export function customerImpact(
+  incident: Pick<V2Incident, "affected" | "unresolved">,
+): { tone: Tone; label: string; count: string | null; note: string } {
+  const { affected, unresolved } = incident;
+  if (!affected)
+    return {
+      tone: "quiet",
+      label: "Business impact unknown",
+      count: null,
+      note: "No transaction is linked, so nothing shows whether customers or money were affected.",
+    };
+  if (unresolved)
+    return {
+      tone: "act",
+      label: `${unresolved} of ${affected} unresolved`,
+      count: `${unresolved} of ${affected}`,
+      note: "Linked transactions that are not settled yet. Money lost is not measured.",
+    };
+  return {
+    tone: "good",
+    label: "Linked transactions settled",
+    count: `0 of ${affected}`,
+    note: "Every linked transaction is settled. Money lost is not measured.",
+  };
+}
+
+const GEMINI_STATUS = /Gemini status:\s*([\w-]+)/i;
+const IMPACT_GAP = /^business impact unknown|linked events lack confirmed success/i;
+
+function whyNoGemini(status: string): string {
+  if (/disabled|unconfigured/.test(status)) return "Gemini is not switched on for this server.";
+  if (/quota/.test(status)) return "The Gemini quota is used up.";
+  if (/deadline|timeout/.test(status)) return "Gemini did not answer in time.";
+  if (/invalid/.test(status)) return "Gemini answered, but its answer failed the checks and was not used.";
+  if (/insufficient|conflict/.test(status))
+    return "Gemini was not asked, because the evidence does not point to one cause.";
+  if (/error/.test(status)) return "Gemini returned an error.";
+  return `Gemini was not used (${status.replaceAll("_", " ")}).`;
+}
+
+export type Analysis = {
+  source: "gemini" | "rules" | "other";
+  sourceLabel: string;
+  sourceNote: string;
+  evidence: "supported" | "insufficient" | "conflicting" | "competing";
+  evidenceTone: Tone;
+  evidenceLabel: string;
+  evidenceNote: string;
+  /** Readings the investigator says it lacked. */
+  missing: string[];
+  /** What the investigator could say about customers. */
+  impact: string[];
 };
+
+/**
+ * Who analysed the incident, and how far the evidence goes. The report has no field for
+ * either, so this reads the model name and the gap texts. Anything unrecognised is shown
+ * as it is: Gemini is only named when the report names it.
+ */
+export function describeAnalysis(report: V2Report): Analysis {
+  const status = report.gaps.map((gap) => GEMINI_STATUS.exec(gap)?.[1]).find(Boolean);
+  const source = !report.model ? "rules" : /^(models\/)?gemini/i.test(report.model) ? "gemini" : "other";
+  const { findings } = report;
+  const evidence = !findings.length
+    ? "insufficient"
+    : findings.some((item) => item.conflicting_ids.length)
+      ? "conflicting"
+      : findings.length > 1
+        ? "competing"
+        : /conflicting/i.test(findings[0].uncertainty)
+          ? "conflicting"
+          : "supported";
+  const [evidenceTone, evidenceLabel, evidenceNote]: [Tone, string, string] = {
+    insufficient: ["wait", "Not enough evidence", "The evidence does not support naming a cause. This is not a sign that nothing is wrong."],
+    conflicting: ["act", "Evidence conflicts", "Some readings disagree or fit another cause. Settle that before you trust a finding."],
+    competing: ["act", "Several possible causes", "More than one cause fits the evidence. A person has to tell them apart."],
+    supported: ["wait", "One supported finding", "The evidence supports this finding. It stays a hypothesis until a person confirms it."],
+  }[evidence] as [Tone, string, string];
+  return {
+    source,
+    sourceLabel: {
+      gemini: "Gemini-assisted analysis",
+      rules: status ? "Rule-based fallback" : "Rule-based analysis",
+      other: "Analysis by another investigator",
+    }[source],
+    sourceNote:
+      source === "gemini"
+        ? `Fixed rules checked the evidence. ${report.model} helped choose the wording and the next check.`
+        : source === "other"
+          ? `The report names its model as: ${report.model}.`
+          : `Fixed rules only. No AI model was used. ${status ? whyNoGemini(status.toLowerCase()) : ""}`.trim(),
+    evidence,
+    evidenceTone,
+    evidenceLabel,
+    evidenceNote,
+    missing: report.gaps.filter((gap) => !GEMINI_STATUS.test(gap) && !IMPACT_GAP.test(gap)),
+    impact: report.gaps.filter((gap) => IMPACT_GAP.test(gap)),
+  };
+}
 
 export const RISK_LABEL: Record<V2Risk, [Tone, string]> = {
   low: ["good", "Low risk"],
@@ -152,13 +253,20 @@ export type PlanActions = {
   reconcileReason?: string;
 };
 
-/** Exact UI action availability mirroring backend/app/v2/plans.py and sessions.py. */
+const NOT_NOW = "The server does not allow this for you right now. Refresh to see the latest state.";
+
+/**
+ * Which buttons to show, with a reason for each one that is missing. The rules mirror
+ * backend/app/v2/plans.py, and `allowed_actions` from the server always has the last word.
+ */
 export function planActions(
   plan: V2Plan,
   policy: V2Policy | null | undefined,
   actor: ActorLike,
   nowMs = Date.now(),
 ): PlanActions {
+  const serverAllows = (action: V2PlanAction) =>
+    !plan.allowed_actions || plan.allowed_actions.includes(action);
   const isReviewer = hasRole(actor, "reviewer");
   const isOperator = hasRole(actor, "operator");
   const open = plan.state === "proposed" || plan.state === "approved";
@@ -181,6 +289,7 @@ export function planActions(
   else if (policyChanged) approveReason = "Policy changed since this plan was proposed.";
   else if (modeBlocks) approveReason = "Environment policy is not in controlled mode.";
   else if (checksFailed) approveReason = "One or more readiness checks are currently failing.";
+  else if (!serverAllows("approve")) approveReason = NOT_NOW;
   else canApprove = true;
 
   let canReject = false;
@@ -188,6 +297,7 @@ export function planActions(
   if (!actor) rejectReason = "Sign in as a reviewer to reject.";
   else if (!isReviewer) rejectReason = "Reviewer role required to reject.";
   else if (!open) rejectReason = `Plan is already ${PLAN_STATE_LABEL[plan.state][1].toLowerCase()}.`;
+  else if (!serverAllows("reject")) rejectReason = NOT_NOW;
   else canReject = true;
 
   let canExecute = false;
@@ -199,6 +309,7 @@ export function planActions(
   else if (policyChanged) executeReason = "Policy changed since this plan was proposed.";
   else if (modeBlocks) executeReason = "Environment policy is not in controlled mode.";
   else if (checksFailed) executeReason = "One or more readiness checks are currently failing.";
+  else if (!serverAllows("execute")) executeReason = NOT_NOW;
   else canExecute = true;
 
   let canVerify = false;
@@ -206,6 +317,7 @@ export function planActions(
   if (!actor) verifyReason = "Sign in as an operator to check verification.";
   else if (!isOperator) verifyReason = "Operator role required to run verification check.";
   else if (plan.state !== "applied") verifyReason = "Only applied plans wait for verification.";
+  else if (!serverAllows("verify")) verifyReason = NOT_NOW;
   else canVerify = true;
 
   const reconcileOutcomes: V2SettlementOutcome[] =
@@ -219,8 +331,10 @@ export function planActions(
     reconcileReason = "Sign in as an operator to reconcile this outcome.";
   } else if (reconcileOutcomes.length && !isOperator) {
     reconcileReason = "Operator role required to reconcile.";
+  } else if (reconcileOutcomes.length && !serverAllows("reconcile")) {
+    reconcileReason = NOT_NOW;
   }
-  const allowedReconcile = actor && isOperator ? reconcileOutcomes : [];
+  const allowedReconcile = actor && isOperator && serverAllows("reconcile") ? reconcileOutcomes : [];
 
   return {
     canApprove,
@@ -236,11 +350,7 @@ export function planActions(
   };
 }
 
-/**
- * Best-effort filter for observations eligible to reconcile a dispatched plan.
- * Note: backend/app/v2/plans.py strictly checks `received_at > dispatched_at`,
- * while contract.py's Evidence model does not yet expose `received_at`.
- */
+/** Readings that can settle a sent plan: of its service, seen and received after it was sent. */
 export function postDispatchEvidence(
   evidence: V2Evidence[],
   plan: Pick<V2Plan, "service" | "check_service" | "dispatched_at">,
@@ -253,7 +363,8 @@ export function postDispatchEvidence(
     if (item.kind === "event") return false;
     if (!item.service || !services.has(item.service)) return false;
     const seenMs = Date.parse(item.observed_at);
-    return Number.isFinite(seenMs) && seenMs >= sentMs;
+    const receivedMs = Date.parse(item.received_at ?? "");
+    return seenMs >= sentMs && receivedMs > sentMs;
   });
 }
 
@@ -333,6 +444,11 @@ export function snapshotStatus(
           label: "Current · probe",
           detail: "Synthetic check passing (does not measure live user traffic).",
         };
+  }
+  if ((sample.error_percent ?? 0) > 0) {
+    return sample.error_percent! >= 100
+      ? { tone: "bad", label: "Failing", detail: "Every request in this sample failed." }
+      : { tone: "act", label: "Errors reported", detail: "Some requests in this sample failed." };
   }
   if (sample.requests_per_second === 0) {
     return {

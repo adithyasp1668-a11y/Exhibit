@@ -1,4 +1,4 @@
-/** Exact TypeScript mirror of backend/app/v2/contract.py and ledger.py snapshots. */
+/** TypeScript mirror of V2 contract 2.2: backend/app/v2/contract.py and docs/contracts/v2.md. */
 
 export type V2Check = {
   check: string;
@@ -38,6 +38,8 @@ export type V2Evidence = {
   source: string;
   service: string | null;
   observed_at: string;
+  /** When Exhibit got it. Null for evidence stored before this was kept. */
+  received_at: string | null;
   stale: boolean;
   healthy: boolean | null;
   deployed_sha: string | null;
@@ -61,13 +63,14 @@ export type V2DeployRevision = {
 
 export type V2Change = V2SetConfig | V2DeployRevision;
 
-/** Note: backend/app/v2/contract.py Finding does not supply numeric confidence. */
 export type V2Finding = {
   service: string;
   summary: string;
   supporting_ids: string[];
   conflicting_ids: string[];
   uncertainty: string;
+  /** The investigator's own word. Null: it did not say. There is never a number. */
+  confidence: "low" | "medium" | "high" | null;
 };
 
 export type V2Risk = "low" | "medium" | "high" | "unknown";
@@ -155,15 +158,18 @@ export type V2Investigation = {
   detail: string;
 };
 
-export type V2IncidentProblem = "rejected" | "timed_out" | "conflicting";
+export type V2IncidentProblem = "rejected" | "timed_out" | "conflicting" | "request_failed";
 export type V2ServiceState = "unknown" | "failing" | "healthy";
 export type V2BusinessState = "open" | "settled";
 
 export type V2Incident = {
   incident_id: string;
   environment: string;
-  workflow: string;
-  step: string;
+  /** Set with `step` when a transaction failed. Null when monitoring opened the incident. */
+  workflow: string | null;
+  step: string | null;
+  /** Set when monitoring opened the incident. No transaction is linked to it. */
+  service: string | null;
   problem: V2IncidentProblem;
   title: string;
   status: "open" | "closed";
@@ -210,6 +216,8 @@ export type V2Verification = {
   evidence_ids: string[];
 };
 
+export type V2PlanAction = "approve" | "reject" | "execute" | "verify" | "reconcile";
+
 export type V2Plan = {
   plan_id: string;
   incident_id: string;
@@ -235,6 +243,8 @@ export type V2Plan = {
   applied_at: string | null;
   detail: string;
   checks: V2Check[];
+  /** What the server lets the signed-in person do now. For showing only: every step is checked again. */
+  allowed_actions: V2PlanAction[];
   verification: V2Verification | null;
 };
 
@@ -340,12 +350,21 @@ export type V2ServiceSample = {
 
 export type V2ServiceSnapshot = {
   source: string;
+  /** Null for a sample stored before the environment was kept. */
+  environment: string | null;
   sampled_at: string;
-  received_at?: string;
+  received_at: string;
   stale: boolean;
   services: V2ServiceSample[];
+  /** Newest reading per service. `kind: "request"` is a repeated check, not customer traffic. */
+  observations: V2Evidence[];
 };
 
 export type V2ServiceSnapshotsResponse = {
   sources: V2ServiceSnapshot[];
+};
+
+export type V2EnvironmentList = {
+  workspace: string;
+  items: string[];
 };

@@ -3,6 +3,7 @@ import type { WorkflowDetail, WorkflowList } from "../workflows";
 import type {
   V2AuditPage,
   V2ClosingIn,
+  V2EnvironmentList,
   V2ExecutionIn,
   V2IncidentDetail,
   V2IncidentPage,
@@ -74,7 +75,8 @@ export const v2Api = {
   plan: (planId: string) =>
     request<V2Plan>(`/api/v2/plans/${id(planId)}`),
   proposePlan: (incidentId: string, body: V2PlanIn) =>
-    post<V2Plan>(`/api/v2/incidents/${id(incidentId)}/plans`, body, 45_000),
+    // The isolated test may take a minute. The website's proxy waits for two.
+    post<V2Plan>(`/api/v2/incidents/${id(incidentId)}/plans`, body, 100_000),
   reviewPlan: (planId: string, body: V2PlanDecisionIn) =>
     post<V2Plan>(`/api/v2/plans/${id(planId)}/review`, body),
   executePlan: (planId: string, body: V2ExecutionIn) =>
@@ -84,6 +86,7 @@ export const v2Api = {
   reconcilePlan: (planId: string, body: V2SettlementIn) =>
     post<V2Plan>(`/api/v2/plans/${id(planId)}/reconcile`, body),
 
+  environments: () => request<V2EnvironmentList>("/api/v2/environments"),
   policy: (environment: string) =>
     request<V2Policy>(`/api/v2/policy/${id(environment)}`),
 

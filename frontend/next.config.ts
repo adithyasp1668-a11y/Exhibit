@@ -69,6 +69,10 @@ const nextConfig: NextConfig = {
         destination: `${apiInternalUrl}/api/v2/policy/:environment`,
       },
       {
+        source: "/api/v2/environments",
+        destination: `${apiInternalUrl}/api/v2/environments`,
+      },
+      {
         source: "/api/v2/audit",
         destination: `${apiInternalUrl}/api/v2/audit`,
       },
