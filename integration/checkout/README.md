@@ -17,7 +17,7 @@ The local profile uses a sibling directory `../.work/local-integration/` outside
 
 ```powershell
 py -3.12 -m venv ../.work/team312
-& ../.work/team312/Scripts/python.exe -m pip install -r backend/requirements.txt -r member3/intelligence/requirements.txt
+& ../.work/team312/Scripts/python.exe -m pip install -r backend/requirements.txt -r backend/intelligence/requirements.txt
 npm.cmd --prefix frontend ci --ignore-scripts --no-audit --no-fund
 npm.cmd --prefix frontend run build
 ```
@@ -87,10 +87,7 @@ Put the provider settings in the private `../.work/local-integration/.env` and r
 ```powershell
 $py=(Resolve-Path ../.work/team312/Scripts/python.exe).Path
 Push-Location backend
-& $py -m pytest tests -q
-Pop-Location
-Push-Location member3
-& $py -m pytest intelligence/tests -q
+& $py -m pytest -q
 Pop-Location
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run lint

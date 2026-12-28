@@ -4,7 +4,7 @@ Base 7384762d111a6a8b2837b893784730deeaaa86ed. No backend edits or new HTTP fiel
 
 ## Opt-in wiring
 
-M2 must review and configure the host. Include both backend and member3 on PYTHONPATH. In the existing isolated backend environment select EXHIBIT_V2_INVESTIGATOR=v2_investigation.integration:investigate. Keep EXHIBIT_V2=1 isolated. Reset the investigator to app.v2.investigator:member3 to revert. No credentials are needed for local rules.
+M2 must review and configure the host. Include backend on PYTHONPATH. In the existing isolated backend environment select EXHIBIT_V2_INVESTIGATOR=v2_investigation.integration:investigate. Keep EXHIBIT_V2=1 isolated. Reset the investigator to app.v2.investigator:member3 to revert. No credentials are needed for local rules.
 
 Only after explicit external processing authorization, the host may set EXHIBIT_V2_GEMINI_SCOPE to the exact workspace/environment string, EXHIBIT_V2_GEMINI_MODEL to an approved Gemini ID and GOOGLE_API_KEY via its secret store. Never derive settings from a request. Do not enable in an environment with uncontrolled access or a read-only quota store. The plugin uses google-genai, one attempt, no tools. It sends only check categories, per-request aliases and safe choices. Gemini selects a mechanism and follow-up from validated options. No generated free text reaches the report. The model field is set only on a validated answer. Gaps carry fallback status and event context. Local SQLite suppresses repeated calls per workspace, environment and incident, including failed attempts. M2 must retain the single-job claim across hosts.
 
@@ -18,4 +18,4 @@ M2 and M4 must agree that each named key exclusively represents that dependency 
 
 ## Verification
 
-From member3 with backend and member3 dependencies installed, run python -m pytest -q intelligence/tests v2_investigation/tests. From backend run python -m pytest -q tests/test_v2_incidents.py. Tests use isolated observations and provider doubles. No live Gemini or customer deployment claim.
+From backend with its dependencies installed, run python -m pytest -q intelligence/tests v2_investigation/tests. From backend run python -m pytest -q tests/test_v2_incidents.py. Tests use isolated observations and provider doubles. No live Gemini or customer deployment claim.

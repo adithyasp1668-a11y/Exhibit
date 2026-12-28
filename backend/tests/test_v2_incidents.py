@@ -450,8 +450,6 @@ def probe(lab, check, **changes):
 
 def ask_member3(lab, opened=Lab.incident):
     """Member 3's own rules, as EXHIBIT_V2_INVESTIGATOR=app.v2.investigator:member3 runs them."""
-    if not (ROOT / "member3" / "v2_investigation").is_dir():
-        pytest.skip("member3/v2_investigation is not in this checkout")
     lab.api.app.state.v2_incidents.investigator = load_investigator("app.v2.investigator:member3")
     incident = opened(lab)
 

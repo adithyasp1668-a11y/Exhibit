@@ -8,7 +8,7 @@ if [[ ! -x "$UVICORN" ]]; then
   if command -v uvicorn >/dev/null 2>&1; then
     UVICORN="uvicorn"
   else
-    echo "Missing backend/.venv/bin/uvicorn. Run 'make setup' first." >&2
+    echo "Missing backend/.venv/bin/uvicorn. See Quick Start in README.md." >&2
     exit 1
   fi
 fi

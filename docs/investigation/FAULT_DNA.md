@@ -1,6 +1,6 @@
 # Member 3 investigation review
 
-Run these commands inside member3 with the project Python environment. Use a completed Phase 7B batch with all seven Phase 7C responses. Keep the original LF line endings because the batch records exact source digests.
+Run these commands inside backend with the project Python environment. Use a completed Phase 7B batch with all seven Phase 7C responses. Keep the original LF line endings because the batch records exact source digests.
 
 ```powershell
 & $py -m evaluation.phase14

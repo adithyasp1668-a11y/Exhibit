@@ -405,7 +405,6 @@ class ConfigOut(BaseModel):
     ai_provider: Optional[Literal["gemini", "openai"]] = None
     ai_providers: Dict[str, List[str]] = Field(default_factory=dict)
     reviewers_configured: bool
-    offline_demo: Optional[bool] = None  # set only by demo/offline.py
 
 
 class ReadyOut(BaseModel):

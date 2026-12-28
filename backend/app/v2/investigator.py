@@ -1,4 +1,4 @@
-"""Lets Member 3's rules (member3/v2_investigation) look into an incident. EXHIBIT_V2_INVESTIGATOR=app.v2.investigator:member3
+"""Lets Member 3's rules (backend/v2_investigation) look into an incident. EXHIBIT_V2_INVESTIGATOR=app.v2.investigator:member3
 
 Only the local rules run. No model is named, so nothing is sent to a provider.
 """
@@ -6,21 +6,15 @@ Only the local rules run. No model is named, so nothing is sent to a provider.
 from __future__ import annotations
 
 import re
-import sys
 from collections import defaultdict
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Dict, List
+
+from intelligence.models import stamp
+from v2_investigation import Snapshot, investigate
 
 from . import base
 from .contract import Evidence, Finding, Job, Report
-
-MEMBER3 = str(Path(__file__).resolve().parents[3] / "member3")
-if MEMBER3 not in sys.path:
-    sys.path.append(MEMBER3)
-
-from intelligence.models import stamp  # noqa: E402
-from v2_investigation import Snapshot, investigate  # noqa: E402
 
 SOURCES = {"call_ok": "trace", "call_failed": "trace", "connection_refused": "trace", "revision_changed": "deployment",
            "dns_ok": "probe", "endpoints_ready": "probe", "auth_ok": "probe", "error_percent": "metric", "log_error": "log"}

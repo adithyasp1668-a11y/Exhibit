@@ -1,5 +1,5 @@
 # helm install kps prometheus-community/kube-prometheus-stack -n monitoring -f infra/monitoring/prometheus-values.yaml
-# Create the secret exhibit-alerts first, as `make up` does.
+# Create the secret exhibit-alerts first, as infra/README.md shows.
 grafana:
   enabled: false
 defaultRules:

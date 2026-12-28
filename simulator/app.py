@@ -29,8 +29,8 @@ from .model import SERVICES, Cluster, iso
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIO_DIR = Path(os.getenv("SCENARIO_DIR", ROOT / "faults" / "scenarios"))
-# The token goes only to a backend on this machine: the usual one, or the one of ./demo.sh.
-LOCAL_BACKENDS = tuple(f"http://127.0.0.1:{port}/api/alerts/alertmanager" for port in (8000, 18001))
+# The token goes only to the backend on this machine.
+LOCAL_BACKENDS = ("http://127.0.0.1:8000/api/alerts/alertmanager",)
 WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "http://127.0.0.1:8000/api/alerts/alertmanager")
 # A new fault is backdated so there is something to investigate right away.
 FAULT_AGE_S = 240

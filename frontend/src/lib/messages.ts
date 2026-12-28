@@ -32,7 +32,7 @@ const KNOWN: Record<string, string> = {
     "The lab connection isn’t set up on the server. Ask your administrator to add it.",
   "Checkout contract is not installed":
     "The server can’t check orders. Ask your administrator to install the checkout parts.",
-  "Fault DNA unavailable. Check the Member 3 dependencies and model settings.":
+  "Fault DNA unavailable. Check the investigation dependencies and model settings.":
     "The analysis isn’t available. Ask your administrator to check its setup on the server.",
   "Invalid adapter response":
     "The lab sent an answer that can’t be read. Nothing was assumed from it.",

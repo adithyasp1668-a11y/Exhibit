@@ -3,7 +3,6 @@
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from intelligence import quota
@@ -43,7 +42,6 @@ DOWN = entry("endpoints_ready", 0)
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "backend"))
     from app.v2 import base
     from app.v2.contract import Job
     from app.v2.incidents import Incidents, load_investigator

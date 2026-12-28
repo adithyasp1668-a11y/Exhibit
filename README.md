@@ -48,7 +48,7 @@ Built in Bengaluru by **Team Telepath**.
   - [Option 3: Local Kubernetes Cluster (kind + Online Boutique)](#option-3-local-kubernetes-cluster-kind--online-boutique)
 - [Application Routes](#application-routes)
 - [Backend & Safety Model](#backend--safety-model)
-- [Member 3 Intelligence & Fault DNA](#member-3-intelligence--fault-dna)
+- [Investigation & Fault DNA](#investigation--fault-dna)
 - [Configuration](#configuration)
 - [Testing & Evaluation](#testing--evaluation)
 - [Documentation Index](#documentation-index)
@@ -89,7 +89,7 @@ flowchart TB
         WATCH["Post-Fix Recovery Watch (5 min)"]
     end
 
-    subgraph M3["Member 3 · Intelligence Package (member3/)"]
+    subgraph M3["Investigation (backend/intelligence/)"]
         HF["handoff.py (Frozen Snapshot Interface)"]
         ADK["engine.py (Gemini via Google ADK)"]
         DNA["dna.py (Fault DNA Evidence Matrix)"]
@@ -125,12 +125,12 @@ flowchart TB
 
 - **Public website (`/`, `/login`, `/signup`):** Landing page with sections by kind of business, sign-in for the workspace, and an access request to send by hand. Signup does not create accounts.
 - **Evidence-Linked Root Cause Analysis:** Queries Prometheus, Loki, Jaeger, and Kubernetes events/diffs within scoped incident windows. Links every diagnosis claim to retained evidence IDs via `proof_linker.py`.
-- **Fault DNA Matrix (`member3/intelligence/dna.py`):** Classifies observations as supporting, contradicting, neutral, or unknown; isolates distinguishing evidence pairs; and abstains when unresolved alternatives remain.
+- **Fault DNA Matrix (`backend/intelligence/dna.py`):** Classifies observations as supporting, contradicting, neutral, or unknown; isolates distinguishing evidence pairs; and abstains when unresolved alternatives remain.
 - **Approval-Gated Action Controls (`action_gate.py`):** Enforces dry-run verification, token-authenticated reviewers (`EXHIBIT_REVIEWERS`), and separation of duties (a different reviewer approves execution from the one who opened the case).
 - **Automatic Fixes (`autopilot.py`):** Takes a new alert through investigation, trial run, dry run, fix and recovery check without a person. Off by default. See [Automatic fixes](#automatic-fixes).
 - **Transaction Safety & Recovery Review:** Distinguishes uncertain dispatch timeouts from verified pre-dispatch rejections so operators never blindly trigger duplicate shipments or repeat charges.
 - **Post-Fix Watch (`watch.py`):** Monitors affected services for five minutes after remediation before confirming recovery.
-- **Built-in Simulator & Evaluation Harness:** Reproducible fault scenarios, offline seeded demo mode, and paired comparison against a raw-log baseline (`baseline/raw_log_prompt.py`).
+- **Built-in Simulator & Evaluation Harness:** Reproducible fault scenarios, and paired comparison against a raw-log baseline (`baseline/raw_log_prompt.py`).
 
 ---
 
@@ -140,9 +140,10 @@ flowchart TB
 | --- | --- |
 | `frontend/` | Next.js 16 (App Router, React 19, Tailwind v4, Motion) website, login, signup and investigation workspace |
 | `backend/` | FastAPI server, SQLite persistence, tool-calling orchestrator, proof linker, action gate, recovery watcher, and pytest suite |
-| `member3/` | Standalone Python 3.12 investigation package: Gemini ADK engine, Fault DNA matrix, JSON schemas, recovery review, and phase benchmarks |
+| `backend/intelligence/` | Investigation package: Gemini ADK engine, Fault DNA matrix, JSON schemas and recovery review |
+| `backend/v2_investigation/` | Local investigation rules for V2 incidents |
+| `backend/evaluation/` | Benchmarks and scoring for the investigation package |
 | `simulator/` | Local cluster & telemetry simulator for running incidents offline without Kubernetes |
-| `demo/` & `demo.sh` | One-command offline demo environment with pre-seeded simulated incidents and reviewer tokens |
 | `faults/` | Fault scenario definitions, Chaos Mesh manifests, guards, rehearsals, and injection scripts |
 | `infra/` | `kind` cluster config, Online Boutique kustomization, Prometheus/Loki/Jaeger/OTel configs, alert rules, and RBAC helpers |
 | `baseline/` | Raw-log prompt baseline used for apples-to-apples evaluation comparisons |
@@ -150,46 +151,19 @@ flowchart TB
 | `integration/` | Checkout and custom-works integration assets |
 | `examples/` | Example V2 workflow files and events, with a replay script |
 | `docs/` | API contracts, design system, roadmap, requirements matrix, team integration guide, and local demo docs |
-| `Makefile` | Convenience targets for setup, testing, evaluation, UI, and `kind` cluster lifecycle |
 
 ---
 
 ## Quick Start
 
-### Option 1: Offline Demo (No API Key or Cluster Required)
-
-Starts the seeded simulator (`:19900`), FastAPI backend (`:18001`), and Next.js frontend (`:3101`) in offline demo mode:
-
-```bash
-./demo.sh
-```
-
-Open **http://127.0.0.1:3101/incidents**
-
-Pre-configured demo sign-ins (name and code):
-- `Asha Demo`, `demo-reviewer-0001` — opened the seeded incidents
-- `Ben Demo`, `demo-reviewer-0002` — authorized to approve remediations
-
-**Automatic fixes, start to finish (about six minutes):**
-
-```bash
-./demo.sh auto
-```
-
-It breaks the simulated shop twice and tells you in the terminal what Exhibit does, while the website shows the same incidents:
-
-1. **A slow page.** Exhibit finds a likely cause but no safe fix, so it hands the incident to a person.
-2. **A broken checkout.** Cause and fix are clear, so Exhibit rolls the bad setting back within seconds, checks the service for five minutes, and closes the incident. Nobody approves anything.
-
-Press Enter to start each part. This runs on the simulator with local rules instead of an AI model, not on a real cluster. See [Automatic fixes](#automatic-fixes) for the limits.
-
-### Option 2: Local Development
+### Option 1: Local Development
 
 1. **Install dependencies:**
    ```bash
-   make setup
+   python3 -m venv backend/.venv
+   backend/.venv/bin/python -m pip install -r backend/requirements.txt
+   npm --prefix frontend install
    ```
-   *(Creates `backend/.venv`, installs `backend/requirements.txt`, and runs `npm install` in `frontend/`.)*
 
 2. **Configure environment:**
    ```bash
@@ -207,18 +181,12 @@ Press Enter to start each part. This runs on the simulator with local rules inst
 
    Or start the frontend alone against an already-running backend:
    ```bash
-   make ui
+   npm --prefix frontend run dev
    ```
 
-### Option 3: Local Kubernetes Cluster (`kind` + Online Boutique)
+### Option 2: Local Kubernetes Cluster (`kind` + Online Boutique)
 
-Requires `kind`, `kubectl`, and `helm`. Set `ALERTMANAGER_TOKEN` in `.env` first (at least 32 random characters), because the backend refuses alerts without it:
-
-```bash
-make up        # Create kind cluster, install Prometheus, Jaeger, OTel, Loki, Chaos Mesh, and Online Boutique
-make faults    # List available fault scenarios and injection commands
-make down      # Delete the kind cluster when finished
-```
+Requires `kind`, `kubectl`, and `helm`. Follow [`infra/README.md`](infra/README.md) to create the cluster, list the faults and delete it again.
 
 ---
 
@@ -256,16 +224,16 @@ Key modules inside `backend/app/`:
 | `action_gate.py` | Enforces dry-run checks, reviewer authentication, and separation of duties |
 | `autopilot.py`, `autopilot_policy.py` | Fixes clear incidents by itself, and the limits it must stay within |
 | `auth.py` | Parses and validates `EXHIBIT_REVIEWERS` tokens |
-| `order_dna.py` | Bridges backend case evidence to `member3` (`intelligence.handoff.investigate`) |
+| `order_dna.py` | Bridges backend case evidence to `backend/intelligence/` (`intelligence.handoff.investigate`) |
 | `watch.py` | Tracks five-minute post-remediation recovery windows |
 | `recovery.py` / `shipping.py` / `purchases.py` | Transaction reconciliation and safe shipment retry checks |
 | `tools/` | Read-only adapters for Prometheus, Jaeger, Loki, Kubernetes, changes, and secret redaction |
 
 ---
 
-## Member 3 Intelligence & Fault DNA
+## Investigation & Fault DNA
 
-The standalone Python 3.12 investigation package in `member3/` exposes a frozen-snapshot interface imported by `backend/app/order_dna.py`:
+The Python 3.12 investigation package in `backend/intelligence/` exposes a frozen-snapshot interface imported by `backend/app/order_dna.py`:
 
 ```python
 from intelligence.handoff import investigate
@@ -279,9 +247,9 @@ finding = await investigate(
 )
 ```
 
-- **Published schemas (`member3/schemas/`):** `InvestigationInput.schema.json`, `Evidence.schema.json`, `Progress.schema.json`, `Finding.schema.json`.
+- **Published schemas (`backend/intelligence/schemas/`):** `InvestigationInput.schema.json`, `Evidence.schema.json`, `Progress.schema.json`, `Finding.schema.json`.
 - **Return states:** `provisional` (supported lead awaiting human review), `inconclusive` (provider responded without a supported lead), or `unavailable` (missing config, quota, timeout, invalid output, or provider error).
-- **Recorded development benchmark** ([`member3/docs/BENCHMARK.md`](member3/docs/BENCHMARK.md), 7 local checkout packets on `gemini-3.5-flash-lite`):
+- **Recorded development benchmark** ([`docs/investigation/BENCHMARK.md`](docs/investigation/BENCHMARK.md), 7 local checkout packets on `gemini-3.5-flash-lite`):
 
 | Method | Top-1 Faults | Supported Hits | All Checks | Errors | Engine Median | Reported Tokens |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -289,7 +257,7 @@ finding = await investigate(
 | Gemini with Fault DNA | 5/5 | 5/5 | 6/7 | 1 | 2,264 ms | 8,474 |
 | HolmesGPT SDK 0.50.0 | 3/5 | 3/5 | 5/7 | 0 | Separate timing | Unreported |
 
-See [`member3/README.md`](member3/README.md) for limitations, integration decisions, and verification instructions.
+See [`docs/investigation/README.md`](docs/investigation/README.md) for limitations, integration decisions, and verification instructions.
 
 ---
 
@@ -375,7 +343,8 @@ Exhibit tries one fix per incident and never a second one. Any operator can stop
 
 ```bash
 # Backend pytest suite + frontend ESLint
-make test
+(cd backend && .venv/bin/pytest -q)
+npm --prefix frontend run lint
 
 # Frontend typecheck, unit tests, and production build
 npm --prefix frontend run typecheck
@@ -383,10 +352,10 @@ npm --prefix frontend test
 npm --prefix frontend run build
 
 # Compare Exhibit vs. baseline on the local simulator
-make eval RUNS=3
+backend/.venv/bin/python eval/evaluate.py --runs 3
 ```
 
-Member 3's standalone tests live in `member3/intelligence/tests/` (`pytest -q intelligence/tests` from inside `member3/` using Python 3.12 with `member3/intelligence/requirements.txt` installed).
+The backend command also runs the investigation tests in `backend/intelligence/tests/` and `backend/v2_investigation/tests/`. They need Python 3.12.
 
 ---
 
@@ -402,12 +371,12 @@ Member 3's standalone tests live in `member3/intelligence/tests/` (`pytest -q in
   - [`docs/REQUIREMENTS_MATRIX.md`](docs/REQUIREMENTS_MATRIX.md) — Functional and safety requirements
   - [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md) — Development status notes
   - [`docs/Exhibit_Team_Integration_v1.0.md`](docs/Exhibit_Team_Integration_v1.0.md) — Full team integration spec (M1–M4)
-- **Member 3 Intelligence**
-  - [`member3/README.md`](member3/README.md) — Module overview and integration decision
-  - [`member3/docs/PHASE13.md`](member3/docs/PHASE13.md) — Frozen evidence handoff interface
-  - [`member3/docs/PHASE12.md`](member3/docs/PHASE12.md) — Telemetry prerequisites
-  - [`member3/docs/BENCHMARK.md`](member3/docs/BENCHMARK.md) — Recorded development benchmark
-  - [`member3/docs/DEMO.md`](member3/docs/DEMO.md) — Demo script and judge Q&A
+- **Investigation**
+  - [`docs/investigation/README.md`](docs/investigation/README.md) — Module overview and integration decision
+  - [`docs/investigation/PHASE13.md`](docs/investigation/PHASE13.md) — Frozen evidence handoff interface
+  - [`docs/investigation/PHASE12.md`](docs/investigation/PHASE12.md) — Telemetry prerequisites
+  - [`docs/investigation/BENCHMARK.md`](docs/investigation/BENCHMARK.md) — Recorded development benchmark
+  - [`docs/investigation/DEMO.md`](docs/investigation/DEMO.md) — Demo script and judge Q&A
 
 ---
 

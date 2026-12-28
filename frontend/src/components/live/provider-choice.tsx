@@ -9,7 +9,7 @@ export function ProviderChoice({
   onChange?: (provider: string) => void;
 }) {
   const { config } = useLive();
-  if (!config || config.offline_demo || !config.ai_providers) return null;
+  if (!config || !config.ai_providers) return null;
   const options = Object.entries(config.ai_providers);
   if (!options.length) {
     return <p className="quiet-note">Ask your administrator to configure an AI provider.</p>;

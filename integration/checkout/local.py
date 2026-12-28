@@ -115,7 +115,6 @@ if __name__=="__main__":
         elif os.getenv("GOOGLE_API_KEY"):
             os.environ["GEMINI_API_KEY"]=os.environ["GOOGLE_API_KEY"]
         if os.getenv("GEMINI_RPM") and os.getenv("GEMINI_DAILY"):
-            sys.path.append(str(ROOT/"member3"))
             from intelligence.quota import configure
             configure(int(os.environ["GEMINI_RPM"]),int(os.environ["GEMINI_DAILY"]))
         if (STATE/"adapter.json").exists():

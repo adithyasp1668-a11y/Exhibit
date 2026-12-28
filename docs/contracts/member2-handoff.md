@@ -83,7 +83,7 @@ GET /api/v1/actions/{action_id}/audit is unchanged and still shows one shipping 
 The backend tests use isolated SQLite databases. The signed shipping test replaces the lab transport with a fixture and checks the payment count, tracking, replay, blocking and exposure. The HTTP loopback check exercised cookie login, CSRF, stream replay from id 1 to 2 and logout. The combined suite runs with the following command.
 
 ```sh
-PYTHONPATH=backend:member3:. backend/.venv/bin/pytest backend/tests member3/intelligence/tests eval -q --disable-warnings
+PYTHONPATH=backend:. backend/.venv/bin/pytest backend/tests backend/intelligence/tests eval -q --disable-warnings
 ```
 
 Member 1 still needs to rehearse the browser proxy, correction and action flow. Member 3 needs a configured live model, scoped telemetry and scored evaluation output. The evaluation endpoint reads existing scored rows and leaves unavailable legacy incident IDs null. Trace responses are partial. The Member 4 private adapter currently validates retry_shipping only. Injection, restoration and cleanup need corresponding adapter support and backend integration. The shared F08 rehearsal and real shipment verification require the lab host, an approved order, a pinned Boutique checkout and the configured adapter. The local host had no Kubernetes context, Docker daemon, project credentials or evaluation results.

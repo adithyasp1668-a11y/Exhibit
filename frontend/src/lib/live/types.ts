@@ -216,7 +216,6 @@ export interface Config {
   data_source: "cluster" | "simulated";
   models: string[];
   reviewers_configured: boolean;
-  offline_demo?: boolean | null;
 }
 export interface Health {
   service: string;

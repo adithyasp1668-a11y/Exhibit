@@ -4717,17 +4717,6 @@
           "reviewers_configured": {
             "type": "boolean",
             "title": "Reviewers Configured"
-          },
-          "offline_demo": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Offline Demo"
           }
         },
         "type": "object",

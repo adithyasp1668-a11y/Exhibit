@@ -1,10 +1,9 @@
-"""Read-only trace graph and Member 3 diagnosis over one frozen order."""
+"""Read-only trace graph and Fault DNA diagnosis over one frozen order."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
-import sys
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,7 +14,7 @@ from .api.deps import get_store
 from .gemini_client import provider_models, selected_provider
 from .auth import require_reviewer
 from .db import Diagnosis
-from .purchases import ROOT, case_id, current, writer, canonical, check
+from .purchases import case_id, current, writer, canonical, check
 
 router = APIRouter()
 
@@ -120,8 +119,6 @@ def snapshot(rows, data, model):
 
 
 async def diagnose(rows):
-    if str(ROOT/"member3") not in sys.path:
-        sys.path.append(str(ROOT/"member3"))
     model = provider_models()[selected_provider()][0]
     from intelligence.handoff import investigate
     from intelligence.models import InvestigationInput, Evidence
@@ -167,7 +164,7 @@ async def investigate_order(order:UUID,store=Depends(get_store),actor=Depends(re
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(503,"Fault DNA unavailable. Check the Member 3 dependencies and model settings.")
+        raise HTTPException(503,"Fault DNA unavailable. Check the investigation dependencies and model settings.")
     result["at"] = now
     with writer(store) as db:
         fresh, state = current(db,key)

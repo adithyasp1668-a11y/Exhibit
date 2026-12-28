@@ -1,13 +1,13 @@
-# Exhibit · Member 3 investigation package
+# Exhibit investigation package
 
 A payment can succeed while shipment and checkout fail. This module asks which service failed, which observations support that diagnosis and what an operator must verify before considering a recovery. The AI has no execution authority.
 
-This is a standalone Python 3.12 package. Run commands from `member3/`. The main application still uses its existing orchestrator. No backend, frontend, infrastructure or root evaluator files are replaced.
+The code is in `backend/intelligence/`, its benchmarks are in `backend/evaluation/` and the V2 rules are in `backend/v2_investigation/`. It needs Python 3.12. Run commands from `backend/`. The backend uses it for order investigations; other incidents use the main orchestrator.
 
 ## Offline verification on Windows
 
 ```powershell
-cd member3
+cd backend
 py -3.12 -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install -r intelligence/requirements.txt
@@ -34,12 +34,12 @@ flowchart TD
     I --> G
 ```
 
-- `intelligence/handoff.py` accepts a frozen five-minute input, evidence and an async progress callback. It checks citation scope and returns the team-facing Finding. See [the Python interface](docs/PHASE13.md).
+- `intelligence/handoff.py` accepts a frozen five-minute input, evidence and an async progress callback. It checks citation scope and returns the team-facing Finding. See [the Python interface](PHASE13.md).
 - `engine.py` constructs a restricted observation payload. Gemini proposes service/fault pairs and evidence IDs. The model never receives a recovery executor. Invalid responses remain errors.
 - `dna.py` classifies each observation as supporting, contradicting, neutral or unknown. A pair is separated only when a single observation supports one and contradicts the other. With at most three candidates, subset enumeration finds a minimum set covering the distinguishable pairs. The engine abstains when unresolved alternatives remain. Dropping critical records or sources tests sensitivity.
 - `reliability.py` adds an optional pre-screen for frozen snapshots. Historical benchmark scores stay unchanged. `trace_paths.py` follows same-trace parent links. Failed callers and latency context are reported separately.
 - `recovery_review.py` joins local findings and journal evidence. Receipt followed by explicit pre-dispatch rejection can prompt a shipment review. An absent receipt requires verification. A confirmed slow order needs investigation without repeat fulfillment. Check the current order revision, dispatch state and idempotency before any preview. Require separate approvals for restoration and retry. Never repeat a charge.
-- `sources.py` contains the scoped source adapters. `telemetry12.py` separately checks source coverage. Keep credentials and evidence private. See [telemetry prerequisites](docs/PHASE12.md).
+- `sources.py` contains the scoped source adapters. `telemetry12.py` separately checks source coverage. Keep credentials and evidence private. See [telemetry prerequisites](PHASE12.md).
 
 ## Integration decision for the team
 
@@ -47,4 +47,4 @@ At the reviewed main revision `c29f0e4`, the host defines `Cause` and `Claim` in
 
 ## Evaluation and demonstration
 
-Read [measured results and limitations](docs/BENCHMARK.md) and [the demo script and judge questions](docs/DEMO.md). For repeat experiments see [paired Gemini trials](docs/PHASE7B.md), [HolmesGPT](docs/PHASE7C.md) and [independent scoring](evaluation/README.md). Use a private environment with GOOGLE_API_KEY and GEMINI_MODEL for provider calls. Only share aggregate results. Keep all environment files, reports, raw observations, tokens and ledgers out of Git.
+Read [measured results and limitations](BENCHMARK.md) and [the demo script and judge questions](DEMO.md). For repeat experiments see [paired Gemini trials](PHASE7B.md), [HolmesGPT](PHASE7C.md) and [independent scoring](../../backend/evaluation/README.md). Use a private environment with GOOGLE_API_KEY and GEMINI_MODEL for provider calls. Only share aggregate results. Keep all environment files, reports, raw observations, tokens and ledgers out of Git.

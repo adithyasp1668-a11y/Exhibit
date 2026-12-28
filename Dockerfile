@@ -7,13 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install backend + Member 3 runtime dependencies (excluding heavy unused extras)
+# Install the backend runtime dependencies (excluding heavy unused extras)
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 
-# Copy only what backend, Member 3, and the simulator need
+# Copy only what the backend and the simulator need
 COPY backend ./backend
-COPY member3 ./member3
 COPY simulator ./simulator
 COPY faults ./faults
 COPY docker-start.sh ./docker-start.sh

@@ -40,7 +40,7 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 - `cases.py` and `services/` hold the rules. They do not import FastAPI.
 - `factory.py` creates the services and puts them on `app.state`. Routes receive them through `api/deps.py`.
 - To refuse a request, raise a `CaseError` subclass from the service. `api/errors.py` turns it into the status and a `detail` message.
-- To replace a service in a test or demo, pass it to `create_app()`. `demo/offline.py` is an example.
+- To replace a service in a test or demo, pass it to `create_app()`.
 
 `backend/tests/test_api.py` lists every public path. Add new paths there.
 

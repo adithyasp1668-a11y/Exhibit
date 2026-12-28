@@ -1,6 +1,6 @@
 # Phase 12 · Member 3 telemetry coverage
 
-Run in member3. No new dependencies. This package adds a standalone read-only contract check alongside the investigation adapters. It does not deploy or change any services.
+Run in backend. No new dependencies. This package adds a standalone read-only contract check alongside the investigation adapters. It does not deploy or change any services.
 
 ## Work independently
 
