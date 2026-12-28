@@ -30,7 +30,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
 
-from . import comparison, impact, incomplete, recovery, simulation, watch
+from . import comparison, impact, incomplete, order_incidents, recovery, simulation, watch
 from .action_gate import ActionRunner, OutcomeUnknown, simulator_url
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import (
@@ -137,12 +137,17 @@ class CaseService:
             raise NotFound(f"Incident {incident_id} not found")
         return inc
 
+    def view(self, incident_id: str) -> Incident:
+        """One case as it is shown. Use get() to work on it."""
+        return order_incidents.show(self.store, [self.get(incident_id)])[0]
+
     def list(
         self, status: Optional[str] = None, service: Optional[str] = None, severity: Optional[str] = None
     ) -> List[Incident]:
-        """Newest first. Each filter that is given must match exactly."""
+        """Newest first, as they are shown. Each filter that is given must match exactly."""
         wanted = {k: v for k, v in {"status": status, "service": service, "severity": severity}.items() if v is not None}
-        return [i for i in self.store.list_incidents() if all(getattr(i, k) == v for k, v in wanted.items())]
+        shown = order_incidents.show(self.store, self.store.list_incidents())
+        return [i for i in shown if all(getattr(i, k) == v for k, v in wanted.items())]
 
     def audit(self, incident_id: str) -> List[Dict[str, Any]]:
         self.get(incident_id)  # a missing case is a 404, not an empty trail

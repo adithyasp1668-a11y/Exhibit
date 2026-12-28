@@ -39,7 +39,7 @@ def list_incidents(
 
 @router.get("/incidents/{incident_id}", response_model=Incident, responses=errors(404))
 def get_incident(incident_id: str, cases: CaseService = Depends(get_cases)) -> Incident:
-    return cases.get(incident_id)
+    return cases.view(incident_id)
 
 
 @router.get("/incidents/{incident_id}/audit", response_model=List[AuditEntry], responses=errors(404))
