@@ -9,6 +9,7 @@ import {
   Cable,
   HeartPulse,
   Settings2,
+  Workflow,
 } from "lucide-react";
 
 export const destinations = [
@@ -28,6 +29,18 @@ export const destinations = [
       "dashboard money exposure orders transactions pending recovered percentage timeline health",
     icon: HeartPulse,
   },
+  // V2 preview. The page itself is not found when the flag is off.
+  ...(process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
+    ? ([
+        {
+          href: "/workflows",
+          label: "Workflows",
+          hint: "Follow any multi-step transaction",
+          keywords: "v2 subscription activation checkout events steps",
+          icon: Workflow,
+        },
+      ] as const)
+    : []),
   {
     href: "/incidents",
     label: "Incidents",

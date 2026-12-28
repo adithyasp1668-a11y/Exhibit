@@ -117,6 +117,9 @@ def create_app(
     app.include_router(purchases, dependencies=protected)
     app.include_router(shipping.router, prefix="/api/v1", dependencies=protected)
     app.include_router(order_dna.router, prefix="/api/v1", dependencies=protected)
+    from .v2 import api as v2
+    if v2.enabled():
+        v2.mount(app, store)
     if simulator_url():
         app.include_router(lab_router(cases), dependencies=protected)
     app.add_middleware(_StripApiTrailingSlash)
