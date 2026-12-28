@@ -1,6 +1,6 @@
-import { LayersHome } from "@/components/layers/home";
-import "@/components/layers/layers.css";
+import { SaaSLanding } from "@/components/landing/saas-landing";
+import "@/components/landing/landing.css";
 
 export default function HomePage() {
-  return <LayersHome />;
+  return <SaaSLanding />;
 }

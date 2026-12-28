@@ -350,3 +350,73 @@ def test_connector_distinguishes_errors_from_no_traffic(status, rows, expected):
         result = sample(source, "identity", "2026-12-29T09:00:00Z")
     assert result == {"service": "identity", "requests_per_second": None,
                       "error_percent": None, "p95_ms": None, **expected}
+
+
+def test_github_service_map_uses_workspace_allowlist(api, monkeypatch):
+    from app.v2 import github_map
+
+    monkeypatch.setenv("EXHIBIT_V2_GITHUB_REPOS", "acme:team/shop,globex:team/other")
+    monkeypatch.setattr(github_map, "scan", lambda repos: {"repositories": repos})
+    url = "/api/v2/github/service-map"
+    assert api.post(url, headers=bearer(ACME)).status_code == 401
+    assert api.post(url, headers=bearer(ALICE)).json() == {"repositories": ["team/shop"]}
+    assert api.post(url, headers=bearer(BOB)).json() == {"repositories": ["team/other"]}
+
+
+def test_github_discovers_shared_backend_and_downstream_services():
+    from pathlib import PurePosixPath
+    from app.v2.github_map import discover
+
+    files = {
+        "storefront/vercel.json": '{"rewrites":[{"destination":"https://shop-api.onrender.com/api"}]}',
+        "admin/vercel.json": "{}",
+        "admin/page.tsx": 'const url = "https://shop-api.onrender.com/api";',
+        "render.yaml": '''
+services:
+  - name: shop-api
+    rootDir: api
+    envVars:
+      - fromDatabase: {name: db, property: connectionString}
+      - fromService: {name: inventory, type: web}
+  - name: inventory
+    rootDir: inventory
+''',
+        "api/index.ts": 'import Razorpay from "razorpay"; import { initializeApp } from "firebase-admin/app";',
+        "inventory/index.ts": 'import Redis from "ioredis";',
+    }
+    rows = discover([("team/shop", "a" * 40, {PurePosixPath(k): v for k, v in files.items()})])
+    by_label = {row["label"]: row for row in rows}
+    assert by_label["storefront"]["calls"] == by_label["admin"]["calls"] == [by_label["shop-api"]["id"]]
+    assert set(by_label["shop-api"]["calls"]) == {by_label[n]["id"] for n in ("Razorpay", "Firebase", "db", "inventory")}
+    assert by_label["inventory"]["calls"] == [by_label["Redis"]["id"]]
+    assert by_label["storefront"]["provider"] == "Vercel"
+    assert by_label["shop-api"]["revision"] == "a" * 40
+
+
+def test_github_snapshot_reads_commit_tree_and_selected_blobs():
+    import base64
+    from time import monotonic
+    import httpx
+    from app.v2.github_map import snapshot
+
+    revision, tree, blob = "a" * 40, "b" * 40, "c" * 40
+    paths = []
+
+    def github(req):
+        path = req.url.path
+        paths.append(path)
+        if path.endswith("/commits"):
+            return httpx.Response(200, json=[{"sha": revision, "commit": {"tree": {"sha": tree}}}])
+        if path.endswith(tree):
+            return httpx.Response(200, json={"tree": [
+                {"path": "vercel.json", "sha": blob, "mode": "100644", "size": 2},
+                {"path": ".env", "sha": "d" * 40, "mode": "100644", "size": 10},
+                {"path": "link.ts", "sha": "e" * 40, "mode": "120000", "size": 10},
+            ]})
+        assert path.endswith(blob)
+        return httpx.Response(200, json={"content": base64.b64encode(b"{}").decode()})
+
+    with httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(github)) as client:
+        actual, files, partial = snapshot(client, "team/shop", monotonic() + 5)
+    assert actual == revision and list(map(str, files)) == ["vercel.json"] and not partial
+    assert len(paths) == 3

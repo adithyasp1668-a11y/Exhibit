@@ -1520,3 +1520,32 @@ tr[data-preview] {
 .workspace .case-map .map-faded {
   opacity: 0.25;
 }
+
+.git-review section {
+  min-width: 0;
+}
+.git-review .field input {
+  min-width: 0;
+  max-width: 100%;
+}
+.git-patch {
+  width: 100%;
+  max-width: 100%;
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  font: 12px/1.65 var(--font-plex-mono), monospace;
+  tab-size: 4;
+}
+.git-patch span {
+  display: block;
+  white-space: pre;
+  min-width: max-content;
+  min-height: 1.65em;
+  padding-inline: 12px;
+}
+.git-patch [data-line="added"] { background: #dbeae0; color: #194934; }
+.git-patch [data-line="removed"] { background: #f7ddd8; color: #76291d; }
+.git-patch [data-line="range"] { background: #e5e8ef; color: #334662; }

@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Expand, Minimize, Network, RotateCw } from "lucide-react";
+import { Expand, Minimize, RotateCw } from "lucide-react";
 import { LinkBadge, Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
-import { useLive, useLoad } from "@/components/live/provider";
+import { useLive, useLoad, useSignIn } from "@/components/live/provider";
+import { ServiceMapImport } from "@/components/live/service-map-import";
 import { ServiceInspector } from "@/components/live/service-inspector";
-import { Blank, Heading } from "@/components/workspace/common";
+import { Heading } from "@/components/workspace/common";
 import { alertTitle, caseState, serviceEdges, when } from "@/lib/live/cases";
 import { api, request } from "@/lib/live/client";
 import {
@@ -16,6 +17,8 @@ import {
   serviceRole,
   serviceState,
 } from "@/lib/live/services";
+import { mapEdges, type MapEdge, type ServiceManifest } from "@/lib/live/service-map";
+import { commitLink } from "@/lib/live/git-review";
 import type { Edge } from "@/lib/live/types";
 import type { ServiceSummary } from "@/types/contracts";
 
@@ -75,21 +78,42 @@ const MARK: Partial<Record<Mark, string>> = {
   alert: "Raised an alert",
   cause: "Likely cause",
 };
-const titles = (names: string[]) =>
-  names.map((name) => serviceRole(name).title).join(", ");
+function role(name: string, manifest?: ServiceManifest) {
+  const defined = manifest?.services.find((item) => item.id === name);
+  if (defined) return { title: defined.label, does: `${defined.kind} · ${defined.provider}` };
+  return manifest || process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" ? { title: name, does: null } : serviceRole(name);
+}
+
+const titles = (names: string[], manifest?: ServiceManifest) =>
+  names.map((name) => role(name, manifest).title).join(", ");
 
 /** What one service is for, and how far a fault in it can reach. */
-function About({ service, edges }: { service: string; edges: Edge[] }) {
-  const { does } = serviceRole(service);
+function About({ service, edges }: { service: string; edges: MapEdge[] }) {
+  const { manifest } = useLive();
+  const { does } = role(service, manifest);
+  const source = manifest?.services.find((item) => item.id === service);
+  const commit = source?.repository && source.revision && commitLink(source.repository, source.revision);
   const reach = dependents(edges, service);
   return (
     <section>
       <h2>What it does</h2>
       <p>{does ?? "Exhibit has no description of this service."}</p>
+      {commit && <a className="text-link" href={commit} target="_blank" rel="noopener noreferrer">
+        {manifest?.github ? "Scanned commit" : "Declared commit"} · {source?.repository} · {source?.revision}
+      </a>}
+      {manifest && <ul className="plain-list">
+        {edges.filter((edge) => edge.caller === service || edge.callee === service).map((edge) => (
+          <li key={JSON.stringify([edge.caller, edge.callee])}>
+            <span>{titles([edge.caller], manifest)} → {titles([edge.callee], manifest)}</span>
+            <span>{edge.origin === "both" ? "Declared and observed"
+              : edge.origin === "declared" ? "Declared only" : "Observed only"}</span>
+          </li>
+        ))}
+      </ul>}
       <p className="quiet-note">
         {reach.length
-          ? `If it fails, this can affect: ${titles(reach)}.`
-          : "No other service was seen depending on it."}
+          ? `If it fails, this can affect: ${titles(reach, manifest)}.`
+          : "No incoming dependencies are recorded."}
       </p>
     </section>
   );
@@ -106,17 +130,18 @@ function Directory({
   services: ServiceSummary[];
   onSelect: (service: string) => void;
 }) {
+  const { manifest } = useLive();
   return (
     <section className="work-panel">
       <div className="panel-head">
-        <h2>What each service does</h2>
+        <h2>Service directory</h2>
       </div>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
               <th>Service</th>
-              <th>What it does</th>
+              <th>{manifest ? "Type and provider" : "What it does"}</th>
               <th>Called by</th>
               <th>Calls</th>
               <th>State</th>
@@ -124,7 +149,7 @@ function Directory({
           </thead>
           <tbody>
             {names.map((name) => {
-              const { title, does } = serviceRole(name);
+              const { title, does } = role(name, manifest);
               const state = serviceState(services, name);
               return (
                 <tr key={name}>
@@ -135,8 +160,8 @@ function Directory({
                     {title !== name && <small className="tech-name">{name}</small>}
                   </td>
                   <td>{does ?? "No description"}</td>
-                  <td>{titles(callersOf(edges, name)) || "None seen"}</td>
-                  <td>{titles(calledBy(edges, name)) || "None seen"}</td>
+                  <td>{titles(callersOf(edges, name), manifest) || "None recorded"}</td>
+                  <td>{titles(calledBy(edges, name), manifest) || "None recorded"}</td>
                   <td>
                     <Tag tone={state.tone}>{state.label}</Tag>
                   </td>
@@ -151,8 +176,11 @@ function Directory({
 }
 
 export default function ServicesPage() {
-  const { cases } = useLive();
-  const recent = useLoad("checkout", () =>
+  const { cases, manifest, compareTraces } = useLive();
+  const v2 = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1";
+  const observe = !manifest || compareTraces;
+  const { reviewer } = useSignIn();
+  const recent = useLoad(observe ? reviewer?.name ?? null : null, () =>
     request<{
       items: ServiceSummary[];
       edges: Edge[];
@@ -161,41 +189,46 @@ export default function ServicesPage() {
   );
   const refresh = recent.reload;
   useEffect(() => {
+    if (!observe || !reviewer) return;
     const timer = setInterval(refresh, 30000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, observe, reviewer]);
   const map = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState("");
   // Cases refresh often. Only redraw when a connection or a mark changes.
   const signature = JSON.stringify([
-    recent.data?.edges ?? serviceEdges(cases ?? []),
-    (cases ?? [])
+    observe ? [...(recent.data?.edges ?? []), ...serviceEdges(cases ?? [])] : [],
+    (observe ? cases ?? [] : [])
       .filter((item) => caseState(item).open)
-      .map((item) => [item.service, item.causes[0]?.service ?? ""]),
+      .map((item) => [item.service, item.status === "rejected"
+        ? "" : item.corrected_cause?.service ?? item.causes[0]?.service ?? ""]),
   ]);
   const { edges, marks } = useMemo(() => {
     const [found, open] = JSON.parse(signature) as [
       ReturnType<typeof serviceEdges>,
       [string, string][],
     ];
-    const marked: Record<string, Mark> = {};
+    const marked: Record<string, Mark> = Object.create(null);
     for (const [service] of open) marked[service] = "alert";
     for (const [, cause] of open) if (cause) marked[cause] = "cause";
-    return { edges: found, marks: marked };
-  }, [signature]);
+    return { edges: mapEdges(found, manifest), marks: marked };
+  }, [signature, manifest]);
   const names = [
     ...new Set([
       ...edges.flatMap((edge) => [edge.caller, edge.callee]),
-      ...(cases ?? []).map((item) => item.service),
+      ...(observe ? cases ?? [] : []).map((item) => item.service),
+      ...(observe ? recent.data?.items ?? [] : []).map((item) => item.service),
+      ...(manifest?.services ?? []).map((item) => item.id),
+      ...Object.keys(marks),
     ]),
   ].sort();
-  const known = recent.data?.items ?? recent.last?.items;
+  const known = observe ? recent.data?.items : undefined;
   const services = useMemo(() => known ?? [], [known]);
   const describe = useCallback(
     (name: string) => {
-      const { title, does } = serviceRole(name);
+      const { title, does } = role(name, manifest);
       const mark = marks[name];
       return (
         <>
@@ -210,7 +243,7 @@ export default function ServicesPage() {
         </>
       );
     },
-    [marks, services],
+    [marks, services, manifest],
   );
   const choose = (name: string) => {
     setPicked(name);
@@ -221,7 +254,7 @@ export default function ServicesPage() {
         ?.scrollIntoView({ block: "nearest" }),
     );
   };
-  const related = (cases ?? []).filter(
+  const related = (observe ? cases ?? [] : []).filter(
     (item) =>
       item.service === picked ||
       item.causes.some((cause) => cause.service === picked),
@@ -247,14 +280,15 @@ export default function ServicesPage() {
         title="Service map"
         description="Each box is one part of the app and says what it does. An arrow points from a service to one it needs, so trouble usually travels against the arrows."
       />
+      {v2 && <ServiceMapImport />}
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">
           <h2>Services</h2>
           <span className="quiet-note">
-            {recent.data ? `Jaeger · ${recent.data.trace_count} recent checkout traces` :
+            {!observe ? manifest?.github ? "GitHub source scan" : "Declared connections only" : recent.data ? `Jaeger · ${recent.data.trace_count} recent traces and saved incident calls` :
               recent.error ? "Jaeger unavailable · saved case connections only" : "Checking recent traces…"}
           </span>
-          {recent.error && <Tag tone="act">Partial map</Tag>}
+          {observe && recent.error && <Tag tone="act">Partial map</Tag>}
           <LinkBadge />
           <button className="control" onClick={toggle}>
             {full ? <Minimize size={15} /> : <Expand size={15} />}{" "}
@@ -266,15 +300,15 @@ export default function ServicesPage() {
             <div className="filter-row">
               <select
                 aria-label="Choose a service"
-                value={picked}
+                value={names.includes(picked) ? picked : ""}
                 onChange={(event) => setPicked(event.target.value)}
               >
                 <option value="">Choose a service</option>
                 {names.map((name) => (
                   <option key={name} value={name}>
-                    {serviceRole(name).title === name
+                    {role(name, manifest).title === name
                       ? name
-                      : `${serviceRole(name).title} (${name})`}
+                      : `${role(name, manifest).title} (${name})`}
                   </option>
                 ))}
               </select>
@@ -282,23 +316,21 @@ export default function ServicesPage() {
                 <span className="map-alert">Raised an alert</span>
                 <span className="map-cause">Likely cause</span>
                 {names.length} services, {edges.length} connections. Choose a
-                box to see only its connections.
+                box to highlight its connections.
               </p>
             </div>
             <Problem>{error}</Problem>
-            {edges.length ? (
-              <CaseMap
-                edges={edges}
-                marks={marks}
-                describe={describe}
-                picked={picked}
-                onSelect={choose}
-              />
-            ) : (
-              <Blank icon={Network} title="No map yet">
-                Run an investigation. The map is drawn from the calls it sees.
-              </Blank>
-            )}
+            {manifest && <p className="quiet-note">
+              {manifest.github ? "Dashed lines show dependencies inferred from GitHub files." : "Dashed lines are declared only. Solid lines were observed in traces."}
+            </p>}
+            <CaseMap
+              edges={edges}
+              extra={names}
+              marks={marks}
+              describe={describe}
+              picked={names.includes(picked) ? picked : ""}
+              onSelect={choose}
+            />
           </>
         ) : (
           <Waiting title="No services yet">
@@ -306,10 +338,10 @@ export default function ServicesPage() {
           </Waiting>
         )}
       </section>
-      {picked && (
+      {picked && names.includes(picked) && (
         <section className="work-panel" id="service-details">
           <div className="panel-head">
-            <h2>{serviceRole(picked).title}</h2>
+            <h2>{role(picked, manifest).title}</h2>
             <code className="tech-name">{picked}</code>
             <button className="control" onClick={() => setPicked("")}>
               Show all services
@@ -317,14 +349,16 @@ export default function ServicesPage() {
           </div>
           <div className="case-body">
             <About service={picked} edges={edges} />
-            <ServiceReadings service={picked} />
-            <ServiceInspector
-              key={picked}
-              service={picked}
-              edges={edges}
-              cases={cases ?? []}
-              onSelect={setPicked}
-            />
+            {observe && <ServiceReadings service={picked} />}
+            {observe && (
+              <ServiceInspector
+                key={picked}
+                service={picked}
+                edges={edges}
+                cases={cases ?? []}
+                onSelect={setPicked}
+              />
+            )}
             {related.length > 0 && (
               <section>
               <h2>Incidents</h2>

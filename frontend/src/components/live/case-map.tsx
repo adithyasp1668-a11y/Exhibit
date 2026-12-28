@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { useMemo, type ReactNode } from "react";
 import { layoutServices } from "@/lib/live/cases";
 import type { Edge } from "@/lib/live/types";
+import type { MapEdge } from "@/lib/live/service-map";
 
 const ServiceGraph = dynamic(
   () =>
@@ -23,7 +24,7 @@ export function CaseMap({
   describe,
   picked = "",
 }: {
-  edges: Edge[];
+  edges: (Edge | MapEdge)[];
   extra?: string[];
   marks?: Record<string, Mark | undefined>;
   onSelect?: (service: string) => void;
@@ -55,7 +56,7 @@ export function CaseMap({
       className: [
         "map-node",
         describe && "map-detail",
-        marks[name] && `map-${marks[name]}`,
+        Object.hasOwn(marks, name) && marks[name] && `map-${marks[name]}`,
         name === picked && "map-picked",
         near && !near.has(name) && "map-faded",
       ]
@@ -67,27 +68,33 @@ export function CaseMap({
   }, [edges, extra, marks, describe, picked, near]);
   const lines = useMemo(
     () =>
-      edges.map(({ caller, callee }) => ({
-        id: `${caller}>${callee}`,
-        source: caller,
-        target: callee,
-        ariaLabel: `${caller} calls ${callee}`,
-        markerEnd: {
-          type: "arrowclosed" as never,
-          color:
-            marks[callee] === "cause" || marks[callee] === "bad"
-              ? "#ff3b00"
-              : "#8b8375",
-        },
-        animated: Boolean(picked) && (caller === picked || callee === picked),
-        className: [
-          (marks[callee] === "cause" || marks[callee] === "bad") &&
-            "map-line-bad",
-          picked && caller !== picked && callee !== picked && "map-faded",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      })),
+      edges.map((edge) => {
+        const { caller, callee } = edge;
+        const origin = "origin" in edge ? edge.origin : "observed";
+        return {
+          id: `${caller}>${callee}`,
+          source: caller,
+          target: callee,
+          ariaLabel: `${caller} calls ${callee} · ${origin}`,
+          type: "smoothstep",
+          style: origin === "declared" ? { strokeDasharray: "6 5" } : undefined,
+          markerEnd: {
+            type: "arrowclosed" as never,
+            color:
+              marks[callee] === "cause" || marks[callee] === "bad"
+                ? "#ff3b00"
+                : "#8b8375",
+          },
+          animated: origin !== "declared" && Boolean(picked) && (caller === picked || callee === picked),
+          className: [
+            (marks[callee] === "cause" || marks[callee] === "bad") &&
+              "map-line-bad",
+            picked && caller !== picked && callee !== picked && "map-faded",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        };
+      }),
     [edges, marks, picked],
   );
   return (

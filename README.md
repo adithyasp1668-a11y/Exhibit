@@ -291,15 +291,21 @@ See [`member3/README.md`](member3/README.md) for limitations, integration decisi
 
 ---
 
+## Discover services from GitHub
+
+Enable V2 on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Assign the operator to a V2 workspace, then set `EXHIBIT_V2_GITHUB_REPOS` on the backend to comma-separated `workspace:owner/repository` entries. Configure `EXHIBIT_V2_GITHUB_TOKEN` server-side with read-only Contents access for private repositories. Public repositories can be scanned without a token.
+
+Open **Services → Scan GitHub repositories**. The scan reads a bounded selection of source and configuration files at each repository's default-branch commit. It maps Vercel configuration, Render Blueprints, literal calls to recognized Render hosts, and supported SDK imports. The resulting map is a source-derived view. Deployment records and traces are required to establish what is running and which paths were exercised.
+
 ## Connect a microservices application
 
 Run the [Prometheus connector](integration/prometheus_connector.py) inside the application's network. It reads selected services and sends only request rate, error percentage and p95 latency to Exhibit over HTTPS. It needs Python 3.10+ and `httpx`, and a Prometheus instance exposing OpenTelemetry server span metrics (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket` with `service_name` and `span_kind` labels).
 
-1. Enable `EXHIBIT_V2=1` on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Set `EXHIBIT_V2_SOURCES` to a workspace and unique source with a private token, for example `acme/production:<token>`. Assign reviewers through `EXHIBIT_V2_MEMBERS`, for example `alice:acme`.
-2. On the connector host, set `EXHIBIT_URL` to the HTTPS origin of the Exhibit API, `PROMETHEUS_URL` to the local Prometheus origin, `EXHIBIT_SERVICES` to a comma-separated list of up to 50 service names, and `EXHIBIT_V2_TOKEN` to the matching source token. Keep the token in the host's secret store.
+1. Enable `EXHIBIT_V2=1` on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Assign reviewers to a workspace through `EXHIBIT_V2_MEMBERS`, for example `alice:acme`. Sign in as an operator, open **Data sources → API keys** and create a key named after the environment, for example `production`. It is shown once.
+2. On the connector host, set `EXHIBIT_URL` to the HTTPS origin of the Exhibit API, `PROMETHEUS_URL` to the local Prometheus origin, `EXHIBIT_SERVICES` to a comma-separated list of up to 50 service names, and `EXHIBIT_V2_TOKEN` to the API key. Keep the key in the host's secret store.
 3. Run `python integration/prometheus_connector.py` as a supervised process. Use a distinct source per environment. Open **Data sources → Connected services** as a workspace reviewer. Reports older than 90 seconds show as stale.
 
-The connector posts to `/api/v2/service-snapshots`. The workspace comes from the credential. Each source retains its latest snapshot only. The connector supports monitoring without granting access to application logs, traces, cluster credentials or recovery commands. Incident investigation still uses the configured investigation tools.
+The connector posts to `/api/v2/service-snapshots`. The workspace comes from the credential. Each source retains its latest snapshot only. A revoked or expired key stops working at the next request. Keys set in `EXHIBIT_V2_SOURCES` still work, but only the backend settings can change them. The connector supports monitoring without granting access to application logs, traces, cluster credentials or recovery commands. Incident investigation still uses the configured investigation tools.
 
 ## Configuration
 

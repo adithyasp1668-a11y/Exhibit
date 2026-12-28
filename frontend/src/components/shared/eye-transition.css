@@ -1,0 +1,142 @@
+/* Exhibit eye-aperture page transition — crisp ~500ms blink on route change. */
+.ex-eye-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ex-lid {
+  position: absolute;
+  left: -8%;
+  width: 116%;
+  height: 58%;
+  background: #14110f;
+  will-change: transform, border-radius;
+}
+
+.ex-lid-top {
+  top: 0;
+  border-bottom: 2px solid #ff3b00;
+  border-radius: 0 0 50% 50% / 0 0 28% 28%;
+  transform: translateY(-112%);
+}
+
+.ex-lid-bottom {
+  bottom: 0;
+  border-top: 2px solid #ff3b00;
+  border-radius: 50% 50% 0 0 / 28% 28% 0 0;
+  transform: translateY(112%);
+}
+
+.ex-eye-seam {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+
+.ex-eye-glyph {
+  width: clamp(92px, 12vw, 138px);
+  height: auto;
+  transform: rotate(-7deg) scaleY(0.12);
+  filter: drop-shadow(0 0 22px rgb(255 59 0 / 0.45));
+}
+
+.ex-eye-transition[data-state="closing"] .ex-lid-top {
+  animation: ex-lid-top-close 0.22s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+}
+.ex-eye-transition[data-state="closing"] .ex-lid-bottom {
+  animation: ex-lid-bottom-close 0.22s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+}
+.ex-eye-transition[data-state="closing"] .ex-eye-seam {
+  animation: ex-eye-seam-in 0.22s ease forwards;
+}
+.ex-eye-transition[data-state="closing"] .ex-eye-glyph {
+  animation: ex-eye-blink-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ex-eye-transition[data-state="opening"] .ex-lid-top {
+  animation: ex-lid-top-open 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ex-eye-transition[data-state="opening"] .ex-lid-bottom {
+  animation: ex-lid-bottom-open 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ex-eye-transition[data-state="opening"] .ex-eye-seam {
+  animation: ex-eye-seam-out 0.28s ease forwards;
+}
+.ex-eye-transition[data-state="opening"] .ex-eye-glyph {
+  animation: ex-eye-blink-out 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ex-lid-top-close {
+  from {
+    transform: translateY(-112%);
+    border-radius: 0 0 50% 50% / 0 0 38% 38%;
+  }
+  to {
+    transform: translateY(0%);
+    border-radius: 0 0 0 0;
+  }
+}
+
+@keyframes ex-lid-bottom-close {
+  from {
+    transform: translateY(112%);
+    border-radius: 50% 50% 0 0 / 38% 38% 0 0;
+  }
+  to {
+    transform: translateY(0%);
+    border-radius: 0 0 0 0;
+  }
+}
+
+@keyframes ex-lid-top-open {
+  from {
+    transform: translateY(0%);
+    border-radius: 0 0 0 0;
+  }
+  to {
+    transform: translateY(-112%);
+    border-radius: 0 0 50% 50% / 0 0 42% 42%;
+  }
+}
+
+@keyframes ex-lid-bottom-open {
+  from {
+    transform: translateY(0%);
+    border-radius: 0 0 0 0;
+  }
+  to {
+    transform: translateY(112%);
+    border-radius: 50% 50% 0 0 / 42% 42% 0 0;
+  }
+}
+
+@keyframes ex-eye-seam-in {
+  0%, 40% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes ex-eye-seam-out {
+  0% { opacity: 1; }
+  65%, 100% { opacity: 0; }
+}
+
+@keyframes ex-eye-blink-in {
+  0% { transform: rotate(-7deg) scale(0.84, 0.1); }
+  100% { transform: rotate(-7deg) scale(1, 1); }
+}
+
+@keyframes ex-eye-blink-out {
+  0% { transform: rotate(-7deg) scale(1, 1); }
+  100% { transform: rotate(-7deg) scale(1.12, 0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-eye-transition {
+    display: none;
+  }
+}
