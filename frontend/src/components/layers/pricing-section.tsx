@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRight, Check, ChevronDown, ShieldAlert, X } from "lucide-react";
 import { COMPARISON_ROWS, PRICING_TIERS, type TierId } from "./content";
 
@@ -166,7 +167,7 @@ export function PricingSection() {
         </p>
       </div>
 
-      {selectedTier && activeTierMeta && (
+      {selectedTier && activeTierMeta && createPortal(
         <div
           className="lx-modal-backdrop"
           role="presentation"
@@ -293,7 +294,8 @@ export function PricingSection() {
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );

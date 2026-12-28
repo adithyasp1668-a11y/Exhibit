@@ -67,14 +67,17 @@ export const INTEGRATION_STEPS: IntegrationStep[] = [
       "Set reviewer tokens for separation of duties",
       "Rotate or revoke identities with full audit history",
     ],
-    code: `# Copy the baseline config and generate secrets
-cp .env.example .env
+    code: `# First, in a terminal: copy the baseline config with
+#   cp .env.example .env
+# and run this once for each secret below:
+#   openssl rand -hex 32
+# Then fill in .env. Commands are not run inside this file.
 
 # Alertmanager webhook bearer token (min 32 chars)
-ALERTMANAGER_TOKEN=$(openssl rand -hex 32)
+ALERTMANAGER_TOKEN=
 
-# Reviewer credentials (name:token pairs, min 16 chars)
-EXHIBIT_REVIEWERS="alice:$(openssl rand -hex 16),bob:$(openssl rand -hex 16)"
+# Reviewer credentials (name:token pairs, a different token each)
+EXHIBIT_REVIEWERS=alice:<token>,bob:<token>
 
 # Optional role scoping per actor
 EXHIBIT_ROLES="alice:operator,bob:reviewer"

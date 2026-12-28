@@ -529,6 +529,7 @@ html:has(.lx) { scroll-behavior: smooth; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 .lx-int-tab {
   display: grid;
@@ -536,6 +537,7 @@ html:has(.lx) { scroll-behavior: smooth; }
   align-items: center;
   gap: 12px;
   width: 100%;
+  min-width: 0;
   padding: 16px 18px;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -561,6 +563,9 @@ html:has(.lx) { scroll-behavior: smooth; }
 }
 .lx-int-tab[data-active="true"] .lx-int-num {
   color: var(--orange);
+}
+.lx-int-tab-copy {
+  min-width: 0;
 }
 .lx-int-tab-copy strong {
   display: block;
@@ -592,6 +597,8 @@ html:has(.lx) { scroll-behavior: smooth; }
   flex-direction: column;
   justify-content: space-between;
   gap: 20px;
+  min-width: 0;
+  max-width: 100%;
   padding: 28px;
   border-radius: 10px;
   background: var(--card);
@@ -651,6 +658,8 @@ html:has(.lx) { scroll-behavior: smooth; }
 }
 
 .lx-code-card {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   border-radius: 8px;
   background: var(--ink-deep);
@@ -694,6 +703,7 @@ html:has(.lx) { scroll-behavior: smooth; }
 .lx-code-card pre {
   margin: 0;
   padding: 18px;
+  max-width: 100%;
   overflow-x: auto;
   font-family: var(--font-plex-mono), monospace;
   font-size: 12.5px;
@@ -783,6 +793,7 @@ html:has(.lx) { scroll-behavior: smooth; }
   box-shadow: 0 20px 44px rgb(31 27 25 / 0.09);
 }
 .lx-tier-card[data-featured="true"] {
+  overflow: hidden;
   background: var(--graphite);
   border-color: var(--graphite);
   color: #f4ece4;
@@ -793,7 +804,6 @@ html:has(.lx) { scroll-behavior: smooth; }
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
-  border-radius: 12px 12px 0 0;
   background: linear-gradient(90deg, var(--orange), var(--copper-light));
 }
 .lx-tier-card[data-tier="enterprise"] {
@@ -1026,6 +1036,17 @@ html:has(.lx) { scroll-behavior: smooth; }
 
 /* Request access modal */
 .lx-modal-backdrop {
+  --white: #f6f2ed;
+  --paper: #efe9e0;
+  --card: #fcfaf7;
+  --graphite: #1f1b19;
+  --soft: #5f554e;
+  --line: rgb(31 27 25 / 0.11);
+  --line-strong: rgb(31 27 25 / 0.2);
+  --copper: #a5583a;
+  --orange: #ff3b00;
+  --orange-hover: #ff5421;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -1034,6 +1055,8 @@ html:has(.lx) { scroll-behavior: smooth; }
   padding: 20px;
   background: rgb(16 12 10 / 0.62);
   backdrop-filter: blur(6px);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  color: var(--graphite);
 }
 .lx-modal {
   width: min(100%, 540px);
@@ -1433,7 +1456,7 @@ html:has(.lx) { scroll-behavior: smooth; }
     grid-template-columns: 1fr;
   }
   .lx-int-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .lx-int-panel {
     padding: 20px;
