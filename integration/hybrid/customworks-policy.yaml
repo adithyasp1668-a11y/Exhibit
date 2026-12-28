@@ -1,0 +1,11 @@
+- workspace: customworks
+  environment: staging
+  mode: controlled
+  services: [customworks-api]
+  changes: [set_config]
+  config_keys: [PORT]
+  plan_valid_s: 900
+  separate_approver: true
+  executor:
+    url: http://127.0.0.1:8770
+    token_env: EXHIBIT_V2_EXECUTOR_TOKEN

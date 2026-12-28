@@ -23,14 +23,18 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class Github:
-    def __init__(self):
+    def __init__(self, public_read=False):
+        self.client = build_opener(ProxyHandler({}), NoRedirect())
+        if public_read:
+            self.headers = {"Accept": "application/vnd.github+json", "User-Agent": "Exhibit-staging"}
+            return
         token = os.environ.pop("EXHIBIT_GITHUB_TOKEN", "")
         require(token.isascii() and token.replace("_", "").isalnum(), "Missing or invalid scoped credential")
         self.headers = {"Accept": "application/vnd.github+json", "Authorization": "Bearer " + token,
                         "User-Agent": "Exhibit-staging", "Content-Type": "application/json"}
-        self.client = build_opener(ProxyHandler({}), NoRedirect())
 
     def call(self, path, method="GET", body=None):
+        require("Authorization" in self.headers or method == "GET", "Read-only client")
         data = None if body is None else json.dumps(body).encode()
         req = Request(ROOT + "/" + path, headers=self.headers, method=method, data=data)
         try:
