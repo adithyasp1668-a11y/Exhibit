@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BUSINESSES, PEOPLE } from "./data";
+import { BUSINESSES } from "./data";
 import { Eye } from "./site";
 
 const COLUMNS = [
@@ -43,10 +43,6 @@ export function Footer() {
         <span>e</span>
         <Eye className="foot-eye" />
         <span>hibit</span>
-      </div>
-      <div className="wrap foot-end">
-        <p>Made in Bengaluru by {PEOPLE.join(", ")}</p>
-        <p>MIT License</p>
       </div>
     </footer>
   );

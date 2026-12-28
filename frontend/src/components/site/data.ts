@@ -157,5 +157,3 @@ export const QUESTIONS = [
     a: "No. Exhibit takes no payments during the pilot.",
   },
 ];
-
-export const PEOPLE = ["Adarsh Kumar", "Arnav Paniya", "Adithya S P", "Deepak Kumar"];

@@ -826,7 +826,8 @@ html:has(.site) {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: clamp(26px, 5vw, 60px) 0 -0.12em;
+  margin: clamp(26px, 5vw, 60px) 0 0;
+  padding-bottom: 0.1em;
   color: var(--orange);
   font: 700 22vw/0.95 var(--font-display), sans-serif;
   letter-spacing: 0.035em;
@@ -836,16 +837,6 @@ html:has(.site) {
   flex: none;
   width: 1.02em;
   margin: 0.17em 0.03em 0 0.05em;
-}
-.site .foot-end {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 30px;
-  padding: 24px 0 30px;
-  color: var(--soft);
-  font-size: 14.5px;
 }
 
 /* Log in and sign up */
