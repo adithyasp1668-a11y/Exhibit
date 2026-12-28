@@ -22,6 +22,7 @@ import { formatMinorCurrency, formatUtcTimestamp } from "@/lib/format";
 import { alertTitle, sentence, when, type Tone } from "@/lib/live/cases";
 import {
   BUSINESS_STATE,
+  gapLabel,
   isOver,
   percent,
   SERVICE_SOURCE,
@@ -193,6 +194,9 @@ function Row({
         {item.business_recovered_at && (
           <small>{when(item.business_recovered_at)} UTC</small>
         )}
+        {item.recovery_gap_s !== null && (
+          <small>Gap: {gapLabel(item)}</small>
+        )}
       </td>
       <td>{amounts(item.exposure, "amount_minor") ?? "No orders"}</td>
     </tr>
@@ -229,6 +233,10 @@ function Chosen({ item }: { item: IncidentRecovery }) {
           <div>
             <dt>Business recovery time</dt>
             <dd>{span(item.business_recovered_after_s)}</dd>
+          </div>
+          <div>
+            <dt>Recovery gap</dt>
+            <dd>{gapLabel(item)}</dd>
           </div>
           <div>
             <dt>Money still at risk</dt>
@@ -362,7 +370,9 @@ function Figures({ data }: { data: RecoveryOverview }) {
                 ? "1 incident has a healthy service while customers still wait."
                 : `${figures.waiting_for_business} incidents have a healthy service while customers still wait.`}
             </strong>{" "}
-            The service came back, but the business has not recovered yet.
+            {figures.longest_running_gap_s === null
+              ? "The service came back, but the business has not recovered yet."
+              : `The longest wait since a service came back is ${span(figures.longest_running_gap_s)}.`}
           </span>
         </p>
       )}
@@ -427,6 +437,17 @@ function Figures({ data }: { data: RecoveryOverview }) {
               figures.average_business_recovery_s === null
                 ? null
                 : span(figures.average_business_recovery_s),
+          },
+          {
+            label: "Recovery gap",
+            note: figures.recovery_gaps
+              ? `Average wait after the service was healthy, over ${figures.recovery_gaps} finished ${figures.recovery_gaps === 1 ? "incident" : "incidents"}`
+              : "No wait has finished yet",
+            icon: Hourglass,
+            value:
+              figures.average_recovery_gap_s === null
+                ? null
+                : span(figures.average_recovery_gap_s),
           },
         ]}
       />

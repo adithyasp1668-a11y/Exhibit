@@ -35,6 +35,12 @@ export interface IncidentRecovery {
   business_state: BusinessState;
   business_recovered_at: string | null;
   business_recovered_after_s: number | null;
+  /** From the healthy service to the last recovered customer. Null when it is not known. */
+  recovery_gap_s: number | null;
+  /** Customers still wait, so the gap is only the time so far. */
+  recovery_gap_running: boolean;
+  orders_open: number;
+  oldest_open_order: { transaction_id: string; since: string } | null;
   exposure: Exposure[];
 }
 export interface TimelineItem {
@@ -65,6 +71,10 @@ export interface RecoveryStatistics {
   waiting_for_business: number;
   average_service_restoration_s: number | null;
   average_business_recovery_s: number | null;
+  /** Finished gaps, which the average is made of. */
+  recovery_gaps: number;
+  average_recovery_gap_s: number | null;
+  longest_running_gap_s: number | null;
   orders_affected: number;
   orders_recovered: number;
   orders_open: number;
@@ -141,6 +151,41 @@ export function span(seconds: number | null | undefined): string {
     return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
   }
   return `${Math.round(minutes / 1440)} days`;
+}
+
+type Gap = Pick<
+  IncidentRecovery,
+  | "service_restored_at"
+  | "business_state"
+  | "recovery_gap_s"
+  | "recovery_gap_running"
+  | "orders_open"
+>;
+/** The recovery gap in a few words. Orders are followed live, failing requests only when they are measured. */
+export function gapLabel(item: Gap): string {
+  if (item.recovery_gap_s === null)
+    return item.business_state === "not_affected"
+      ? "Nobody waited"
+      : item.service_restored_at
+        ? "Not known"
+        : "Not started";
+  const time = span(item.recovery_gap_s);
+  if (item.recovery_gap_running)
+    return item.orders_open ? `${time} so far` : `At least ${time}`;
+  return item.recovery_gap_s ? time : "No extra wait";
+}
+
+/** The recovery gap as a sentence, or null when there is nothing to say about it yet. */
+export function gapSentence(item: Gap): string | null {
+  if (item.recovery_gap_s === null) return null;
+  const time = span(item.recovery_gap_s);
+  if (item.recovery_gap_running)
+    return item.orders_open
+      ? `Customers have waited ${time} since the service was healthy again.`
+      : `Customers were still waiting ${time} after the service was healthy again, when this was last measured.`;
+  return item.recovery_gap_s
+    ? `The last customer recovered ${time} after the service was healthy again.`
+    : "Customers had recovered by the time the service was shown to be healthy.";
 }
 
 export const SERVICE_SOURCE: Record<ServiceSource, string> = {

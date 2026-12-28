@@ -12,11 +12,13 @@ The first day covers detection and inspection. Recovery remains disabled for V2 
 
 ## Build in this order
 
-- [ ] **1. Define the contract.** Add versioned workflow definitions and events under `backend/app/v2/`. Start with ordered steps. Reject duplicate step names, unknown operations and unsupported versions. Pin each transaction to its original workflow version.
-- [ ] **2. Ingest events.** Add an authenticated `POST /api/v2/events` endpoint. Derive workspace and source from the integration credential. Persist events separately from the V1 checkout ledger. Deduplicate by workspace, source and event ID. Accept identical replays and reject conflicting payloads with HTTP 409.
-- [ ] **3. Derive transaction state.** Group events by workspace, workflow and transaction ID. Use sequence numbers to rebuild history when events arrive late. Flag gaps or conflicting outcomes for review. Preserve successful steps and distinguish a definitive rejection from a timeout.
-- [ ] **4. Expose a read-only view.** Add `GET /api/v2/transactions` and a detail endpoint scoped to the signed-in workspace. Display the ordered timeline, evidence references and reason for the current state. Keep this view behind a V2 feature flag. Leave V1 approval and execution routes untouched.
-- [ ] **5. Prove portability.** Add two workflow files and a fixture replay command under `examples/v2/`. Document setup, expected output and cleanup. Run the same tests against both workflows, then run V1 regression checks.
+- [x] **1. Define the contract.** Add versioned workflow definitions and events under `backend/app/v2/`. Start with ordered steps. Reject duplicate step names, unknown operations and unsupported versions. Pin each transaction to its original workflow version.
+- [x] **2. Ingest events.** Add an authenticated `POST /api/v2/events` endpoint. Derive workspace and source from the integration credential. Persist events separately from the V1 checkout ledger. Deduplicate by workspace, source and event ID. Accept identical replays and reject conflicting payloads with HTTP 409.
+- [x] **3. Derive transaction state.** Group events by workspace, workflow and transaction ID. Use sequence numbers to rebuild history when events arrive late. Flag gaps or conflicting outcomes for review. Preserve successful steps and distinguish a definitive rejection from a timeout.
+- [x] **4. Expose a read-only view.** Add `GET /api/v2/transactions` and a detail endpoint scoped to the signed-in workspace. Display the ordered timeline, evidence references and reason for the current state. Keep this view behind a V2 feature flag. Leave V1 approval and execution routes untouched.
+- [x] **5. Prove portability.** Add two workflow files and a fixture replay command under `examples/v2/`. Document setup, expected output and cleanup. Run the same tests against both workflows, then run V1 regression checks.
+
+**Status, 28 December 2026.** All five steps are built on `v2/integrations`. See the [walkthrough, states and current limits](../examples/v2/README.md). The routes, tables and screen exist only when `EXHIBIT_V2=1`, and the acceptance table below is covered by [test_v2.py](../backend/tests/test_v2.py). Recovery is still disabled for V2.
 
 ## Example contract
 
@@ -69,6 +71,15 @@ Run `make test`, `npm --prefix frontend test`, `npm --prefix frontend run typech
 2. **Make recovery reusable.** Extract the shipping sandbox behind a common adapter with preview, approval, execution and independent outcome verification. Require a fresh state check, a durable idempotency key and an audit record. On uncertain execution, reconcile before any further attempt. Prove the contract with a second sandbox adapter for subscription activation.
 3. **Enable self-service setup.** Add workspace roles, credential rotation, workflow import, connection diagnostics and a guided test incident. Verify isolation before onboarding external customers.
 4. **Measure onboarding.** Have a developer integrate a third sample application using the guide alone. Record setup time, required application changes, missed events and any Exhibit core edits.
+
+### Automatic linking of incidents with a shared root cause
+
+**Built for V1 incidents, 28 December 2026.** Rules in [linking.py](../backend/app/linking.py), acceptance test in [test_linking.py](../backend/tests/test_linking.py). V1 separates environments only as simulated or cluster. Refused-order cases are not linked, because each has its own retry protection.
+
+- Compare incidents in the same environment with overlapping timelines and a dependency between affected services. Link them automatically when traces and change records point to the same specific fault. A shared service name or matching AI diagnosis alone should prompt reviewer confirmation.
+- Preserve each case and its evidence. Show the suspected common cause and supporting records in both cases. Let reviewers unlink unrelated incidents.
+- Allow only one active recovery operation across linked cases. Verify each service independently before closing its incident.
+- Acceptance test: a payment port change causes payment and checkout alerts. Both cases link to the same change, concurrent fix requests start only one operation, and checkout stays open if it still times out. An unrelated checkout failure remains separate.
 
 ## Commercial roadmap
 
@@ -155,6 +166,8 @@ Before enabling a policy, let a customer run the existing and proposed rules sid
 Show newly allowed, newly blocked, unchanged and unassessable cases. Flag any known unsafe case that becomes eligible and prevent policy activation until reviewed. Replaying a policy must never call an execution adapter. This gives a customer a concrete way to evaluate risk before granting permissions.
 
 ### Measure customer outcomes
+
+**Recovery gap built for V1, 28 December 2026.** Calculated in [recovery_api.py](../backend/app/recovery_api.py) and shown on Business recovery and the incident timeline. The cohort is every order linked to the incident. Without orders, the gap only counts up to the last impact measurement. Refunds and cancellations are not tracked yet.
 
 Define the **Business Recovery Gap** for a fixed affected cohort as the elapsed time from verified service restoration to verified resolution of the last affected transaction, floored at zero. Use UTC and publish the cohort definition. If restoration is unknown, show unavailable. If transactions remain open after restoration, show a running duration, unresolved count and oldest outstanding transaction. Track refunds, cancellations and fulfilled orders separately.
 

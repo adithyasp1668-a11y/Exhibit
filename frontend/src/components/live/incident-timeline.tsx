@@ -13,6 +13,7 @@ import { exhibitApi } from "@/lib/api";
 import { formatUtcTimestamp } from "@/lib/format";
 import { plainCauses } from "@/lib/live/cases";
 import {
+  gapSentence,
   isOver,
   milestones,
   span,
@@ -63,8 +64,16 @@ function Events({ items }: { items: TimelineItem[] }) {
 
 export function Milestones({ item }: { item: IncidentRecoveryDetail }) {
   const opened = Date.parse(item.opened_at ?? "");
+  const gap = gapSentence(item);
   return (
     <>
+      {gap && (
+        <p className="quiet-note">
+          <strong>Recovery gap:</strong> {gap}
+          {item.oldest_open_order &&
+            ` ${item.orders_open} ${item.orders_open === 1 ? "order is" : "orders are"} open, the oldest since ${formatUtcTimestamp(item.oldest_open_order.since)}.`}
+        </p>
+      )}
       <ol className="milestones">
         {milestones(item).map((step) => {
           const { icon: Icon, label } = STATE[step.state];

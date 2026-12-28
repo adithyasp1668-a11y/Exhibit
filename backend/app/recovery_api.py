@@ -4,6 +4,7 @@ A service can be healthy again while a paid order is still unshipped, so the two
 - Service restored: a check or a reviewer found the service healthy, or its alerts ended.
 - Business recovered: customers got what they paid for. With orders, every affected one is verified.
   Without orders, requests to the storefront stopped failing.
+The time between them is the recovery gap: how long customers waited although the service was healthy.
 
 Everything is read from records that already exist. Nothing here is estimated.
 """
@@ -42,6 +43,11 @@ class Exposure(BaseModel):
     recovered_minor: int
 
 
+class OpenOrder(BaseModel):
+    transaction_id: str
+    since: str  # when it was paid, or when it started if no payment was recorded
+
+
 class IncidentRecovery(BaseModel):
     incident_id: str
     title: str
@@ -55,6 +61,11 @@ class IncidentRecovery(BaseModel):
     business_state: BusinessState
     business_recovered_at: Optional[str]
     business_recovered_after_s: Optional[int]
+    # From the healthy service to the last recovered customer, and 0 if customers were first. None: not known.
+    recovery_gap_s: Optional[int]
+    recovery_gap_running: bool  # customers still wait, so recovery_gap_s is only the time so far
+    orders_open: int
+    oldest_open_order: Optional[OpenOrder]
     exposure: List[Exposure]
 
 
@@ -80,6 +91,9 @@ class Statistics(BaseModel):
     waiting_for_business: int  # the service is healthy, but customers still wait
     average_service_restoration_s: Optional[int]
     average_business_recovery_s: Optional[int]
+    recovery_gaps: int  # finished ones, which the average is made of
+    average_recovery_gap_s: Optional[int]
+    longest_running_gap_s: Optional[int]
     orders_affected: int
     orders_recovered: int
     orders_open: int
@@ -115,17 +129,42 @@ def _after(start, end):
     return round(seconds) if seconds >= 0 else None
 
 
+def _gap(restored, business, recovered, seen):
+    """The recovery gap in seconds, and whether it still grows. `seen` is when customers were last known to wait."""
+    if not restored:
+        return None, False
+    if business == "recovered" and recovered:
+        return _after(restored, max(restored, recovered)), False
+    waited = _after(restored, seen) if business in ("open", "manual_review") else None
+    return waited, waited is not None
+
+
+def _waiting(purchases):
+    return [p for p in purchases if p["exposure_minor"] or p["state"] == "manual_review"]
+
+
+def _oldest(waiting):
+    def since(purchase):
+        paid = (e for e in purchase["events"] if e["event_type"] == "PAYMENT_SUCCEEDED")
+        return utc(next(paid, purchase["events"][0])["observed_at"])
+
+    return min((dict(transaction_id=p["transaction_id"], since=since(p)) for p in waiting), key=lambda o: o["since"], default=None)
+
+
 def _money(purchases):
     recovered = sum(p["amount_minor"] for p in purchases if p["state"] == "recovered")
     return [dict(row, recovered_minor=recovered) for row in exposure(purchases)]
 
 
-def _row(incident_id, title, service, severity, status, opened, restored, business, recovered, purchases=()):
+def _row(incident_id, title, service, severity, status, opened, restored, business, recovered, seen, purchases=()):
     opened, recovered = utc(opened), utc(recovered)
+    gap, running = _gap(restored.at, business, recovered, utc(seen))
+    waiting = _waiting(purchases)
     return dict(incident_id=incident_id, title=title, service=service, severity=severity, status=status, opened_at=opened,
                 service_restored_at=restored.at, service_restored_source=restored.source,
                 service_restored_after_s=_after(opened, restored.at), business_state=business, business_recovered_at=recovered,
-                business_recovered_after_s=_after(opened, recovered), exposure=_money(purchases))
+                business_recovered_after_s=_after(opened, recovered), recovery_gap_s=gap, recovery_gap_running=running,
+                orders_open=len(waiting), oldest_open_order=_oldest(waiting), exposure=_money(purchases))
 
 
 # -- incidents of the versioned API, which can have customer orders --------------------------
@@ -161,7 +200,7 @@ def _orders_state(purchases):
     return ("not_affected" if purchases else "unknown"), None
 
 
-def _cases(db, purchases):
+def _cases(db, purchases, now):
     checks, alerts = defaultdict(list), defaultdict(list)
     for key, data in db.execute(select(r.events.c.incident, r.events.c.data)
                                 .where(r.events.c.name == "verification.updated").order_by(r.events.c.seq)):
@@ -172,7 +211,7 @@ def _cases(db, purchases):
         mine = linked(case, purchases)
         business, recovered = _orders_state(mine)
         yield _row(key, case["title"], case["service"], case["severity"], case["status"], case["opened_at"],
-                   _case_restored(checks[key], alerts[key]), business, recovered, mine)
+                   _case_restored(checks[key], alerts[key]), business, recovered, now, mine)
 
 
 # -- incidents with a proposed command, where the impact is failed requests ---------------------
@@ -224,8 +263,9 @@ def _incidents(db):
     for raw in db.scalars(select(IncidentRow.data).where(IncidentRow.id.not_in(select(r.cases.c.id)))):
         inc = Incident.model_validate_json(raw)
         restored, results = _commands(trails[inc.id])
+        # Failed requests are only measured now and then. Nothing says that customers still wait after the last time.
         yield _row(inc.id, inc.alert_name, inc.service, inc.severity, inc.status, inc.firing_time,
-                   restored, *_requests_state(inc)), results
+                   restored, *_requests_state(inc), inc.impact and inc.impact.measured_at), results
 
 
 # -- both together ----------------------------------------------------------------------------
@@ -236,9 +276,9 @@ def _average(values):
     return round(sum(known) / len(known)) if known else None
 
 
-def _read(db):
+def _read(db, now):
     purchases = list(orders(db))
-    items, results = list(_cases(db, purchases)), []
+    items, results = list(_cases(db, purchases, now)), []
     for row, outcome in _incidents(db):
         items.append(row)
         results += outcome
@@ -248,7 +288,8 @@ def _read(db):
 
 
 def _statistics(purchases, items, results):
-    waiting = [p for p in purchases if p["exposure_minor"] or p["state"] == "manual_review"]
+    waiting = _waiting(purchases)
+    gaps = [i["recovery_gap_s"] for i in items if i["recovery_gap_s"] is not None and not i["recovery_gap_running"]]
     recovered = sum(p["state"] == "recovered" for p in purchases)
     return dict(
         incidents=len(items),
@@ -257,6 +298,8 @@ def _statistics(purchases, items, results):
         waiting_for_business=sum(bool(i["service_restored_at"]) and i["business_state"] in ("open", "manual_review") for i in items),
         average_service_restoration_s=_average(i["service_restored_after_s"] for i in items),
         average_business_recovery_s=_average(i["business_recovered_after_s"] for i in items),
+        recovery_gaps=len(gaps), average_recovery_gap_s=_average(gaps),
+        longest_running_gap_s=max((i["recovery_gap_s"] for i in items if i["recovery_gap_running"]), default=None),
         orders_affected=len(waiting) + recovered, orders_recovered=recovered, orders_open=len(waiting),
         orders_uncertain=sum(p["state"] == "manual_review" for p in waiting),
         fixes_run=len(results), fixes_worked=results.count("worked"), fixes_failed=results.count("failed"),
@@ -266,10 +309,11 @@ def _statistics(purchases, items, results):
 @router.get("")
 def overview(limit: int = Query(25, ge=1, le=100), cursor: int = Query(0, ge=0), store=Depends(get_store)) -> RecoveryOverview:
     """Statistics and exposure over everything, and one row per incident, newest first."""
+    now = r.now()
     with store.engine.connect() as db:
-        purchases, items, results = _read(db)
+        purchases, items, results = _read(db, now)
     items.sort(key=lambda i: (i["opened_at"] or "", i["incident_id"]), reverse=True)
-    return RecoveryOverview(generated_at=r.now(), statistics=_statistics(purchases, items, results),
+    return RecoveryOverview(generated_at=now, statistics=_statistics(purchases, items, results),
                             exposure=_money(purchases), **page(items, limit, cursor))
 
 
@@ -330,7 +374,7 @@ def _incident_timeline(db, key):
 def detail(incident_id: str, store=Depends(get_store)) -> IncidentRecoveryDetail:
     """One incident's row, with everything that happened to it in order."""
     with store.engine.connect() as db:
-        purchases, items, _ = _read(db)
+        purchases, items, _ = _read(db, r.now())
         row = next((i for i in items if i["incident_id"] == incident_id), None)
         if not row:
             raise HTTPException(404, "Unknown incident")

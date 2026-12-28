@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { explain, OFFLINE } from "../src/lib/messages.ts";
 import {
+  gapLabel,
+  gapSentence,
   isOver,
   milestones,
   percent,
@@ -45,6 +47,10 @@ const incident = (extra) => ({
   business_state: "open",
   business_recovered_at: null,
   business_recovered_after_s: null,
+  recovery_gap_s: null,
+  recovery_gap_running: false,
+  orders_open: 1,
+  oldest_open_order: null,
   exposure: [money()],
   timeline: [],
   ...extra,
@@ -114,6 +120,22 @@ test("spans read as time and an unknown one is a dash", () => {
   assert.equal(span(420), "7 min");
   assert.equal(span(7500), "2 h 5 min");
   assert.equal(span(3 * 86400), "3 days");
+});
+
+test("a recovery gap never claims more than is known", () => {
+  const healthy = { service_restored_at: at(8) };
+  const running = { ...healthy, recovery_gap_s: 720, recovery_gap_running: true };
+  const label = (extra) => gapLabel(incident(extra));
+  assert.equal(label({}), "Not started");
+  assert.equal(label(healthy), "Not known");
+  assert.equal(label({ ...healthy, business_state: "not_affected" }), "Nobody waited");
+  assert.equal(label(running), "12 min so far");
+  assert.equal(label({ ...running, orders_open: 0 }), "At least 12 min");
+  assert.equal(label({ ...healthy, recovery_gap_s: 1740 }), "29 min");
+  assert.equal(label({ ...healthy, recovery_gap_s: 0 }), "No extra wait");
+  assert.equal(gapSentence(incident(healthy)), null);
+  assert.match(gapSentence(incident({ ...running, orders_open: 0 })), /when this was last measured/);
+  assert.match(gapSentence(incident({ ...healthy, recovery_gap_s: 1740 })), /^The last customer recovered 29 min after/);
 });
 
 test("a new incident has only been detected", () => {
