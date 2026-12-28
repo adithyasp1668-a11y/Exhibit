@@ -79,7 +79,7 @@ def test_the_whole_way_from_a_failing_monitor_to_a_closed_incident(lab):
     lab.api.app.state.v2_plans.follow_up()
     assert lab.plan(plan)["state"] == "verified"
     seen = lab.get(f"/incidents/{incident}").json()
-    assert (seen["service_state"], seen["business_state"], seen["transactions"]) == ("healthy", "unknown", [])
+    assert (seen["service_state"], seen["business_state"], seen["transactions"]) == ("healthy", "open", [])
     assert "not known" in next(c["detail"] for c in seen["close_checks"] if c["check"] == "customers")
     assert lab.post(f"/incidents/{incident}/close", {"reason": "Requests work again"}).json()["status"] == "closed"
     assert lab.get("/transactions").json()["total"] == 0

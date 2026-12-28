@@ -449,7 +449,7 @@ class IncidentOut(BaseModel):
     affected: int
     unresolved: int
     service_state: Literal["unknown", "failing", "healthy"]
-    business_state: Literal["open", "settled", "unknown"]  # unknown: monitoring opened it, so no transaction is known
+    business_state: Literal["open", "settled"]  # stays open when monitoring opened it, because no transaction is known
     investigation: Investigation
 
 

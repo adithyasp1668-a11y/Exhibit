@@ -128,9 +128,26 @@ class Incidents:
         last = [item for item in observations(db, workspace, environment, since, None, service, "request")
                 if item["source"] == source][:FAILURES]
         # Late deliveries of an old outage are stale, or a newer healthy check comes before them.
-        if len(last) == FAILURES and not any(item["healthy"] or item["stale"] for item in last):
+        if (len(last) == FAILURES and not any(item["healthy"] or item["stale"] for item in last)
+                and not self._reported(db, workspace, environment, service)):
             self._open(db, base.now().isoformat(), "request_failed", [item["evidence_id"] for item in last],
                        workspace=workspace, environment=environment, workflow="", step="", service=service)
+
+    @staticmethod
+    def _reported(db: Any, workspace: str, environment: str, service: str) -> bool:
+        """Whether an open incident of a transaction is about the same request: its receipt is the trace of such a check."""
+        said = func.json_extract(EventRow.data, "$.evidence_ref")
+        receipts = db.scalars(select(said).join(
+            AffectedRow, (AffectedRow.workspace == EventRow.workspace) & (AffectedRow.workflow == EventRow.workflow)
+            & (AffectedRow.transaction_id == EventRow.transaction_id),
+        ).join(IncidentRow, IncidentRow.id == AffectedRow.incident_id).where(
+            IncidentRow.workspace == workspace, IncidentRow.environment == environment, IncidentRow.closed_at.is_(None),
+            said.like("trace://%")).limit(SHOWN)).all()
+        row = ObservationRow
+        return bool(receipts) and db.scalar(select(row.evidence_id).where(
+            row.workspace == workspace, row.environment == environment, row.service == service, row.kind == "request",
+            func.json_extract(row.data, "$.probe.trace_id").in_([ref.removeprefix("trace://") for ref in receipts]),
+        ).limit(1)) is not None
 
     @staticmethod
     def _open(db: Any, at: str, problem: str, seen: Iterable[str] = (), **same: str) -> str:
@@ -202,7 +219,8 @@ class Incidents:
             "status": "closed" if row.closed_at else "open", "opened_at": row.opened_at, "updated_at": row.updated_at,
             "closed_at": row.closed_at, "affected": db.scalar(affected), "unresolved": unresolved,
             "service_state": self._service_state(db, row),
-            "business_state": "unknown" if row.service else "open" if unresolved else "settled",
+            # Without a transaction nobody knows which customers were hit, so nothing is settled either.
+            "business_state": "open" if unresolved or row.service else "settled",
             "investigation": {"status": row.job, "detail": row.job_detail or (waiting if row.job == "waiting" else "")},
         }
 

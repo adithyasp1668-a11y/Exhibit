@@ -833,8 +833,7 @@
      "business_state": {
       "enum": [
        "open",
-       "settled",
-       "unknown"
+       "settled"
       ],
       "title": "Business State",
       "type": "string"
@@ -1022,8 +1021,7 @@
      "business_state": {
       "enum": [
        "open",
-       "settled",
-       "unknown"
+       "settled"
       ],
       "title": "Business State",
       "type": "string"
@@ -3089,7 +3087,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Audit",
@@ -3174,7 +3172,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Receive",
@@ -3761,7 +3759,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Incidents",
@@ -3849,7 +3847,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Incident",
@@ -3957,7 +3955,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4075,7 +4073,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4193,7 +4191,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -4292,7 +4290,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Api Keys",
@@ -4390,7 +4388,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Create Key",
@@ -4488,7 +4486,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Revoke Key",
@@ -4571,7 +4569,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Observe",
@@ -4690,7 +4688,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Plans",
@@ -4778,7 +4776,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Plan",
@@ -4887,7 +4885,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5005,7 +5003,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5123,7 +5121,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5231,7 +5229,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5330,7 +5328,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
@@ -5417,7 +5415,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Service Snapshots",
@@ -5496,7 +5494,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Receive Snapshot",
@@ -5641,7 +5639,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Transactions",
@@ -5738,7 +5736,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      }
     },
     "summary": "Transaction",
@@ -5855,7 +5853,7 @@
         }
        }
       },
-      "description": "Unprocessable Entity"
+      "description": "Unprocessable Content"
      },
      "503": {
       "content": {
