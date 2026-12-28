@@ -46,7 +46,7 @@ def sample(client: httpx.Client, service: str, at: str) -> dict:
         if rate and rate > 0:
             result["error_percent"] = query(client, f"({errors} or vector(0)) / {count} * 100", at)
             result["p95_ms"] = query(client, f"histogram_quantile(0.95, {latency})", at)
-    except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError):
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError, AttributeError):
         result["unavailable"] = True
     return result
 
@@ -54,22 +54,28 @@ def sample(client: httpx.Client, service: str, at: str) -> dict:
 def send(prometheus: httpx.Client, exhibit: httpx.Client, names: list[str]) -> None:
     at = datetime.now(timezone.utc).isoformat()
     payload = {"sampled_at": at, "services": [sample(prometheus, name, at) for name in names]}
+    deliver(exhibit, payload)
+
+
+def deliver(exhibit: httpx.Client, payload: dict) -> None:
     response = exhibit.post("/api/v2/service-snapshots", json=payload)
     response.raise_for_status()
-    if response.status_code != 202 or not response.json().get("stored"):
+    receipt = response.json()
+    if response.status_code != 202 or not isinstance(receipt, dict) or receipt.get("stored") is not True:
         raise ValueError("Exhibit did not accept the latest sample")
 
 
 def main() -> None:
     names = services(os.environ["EXHIBIT_SERVICES"])
     destination = httpx.URL(os.environ["EXHIBIT_URL"])
-    if destination.scheme != "https" or not destination.host or destination.userinfo:
+    if (destination.scheme != "https" or not destination.host or destination.userinfo
+            or destination.raw_path != b"/" or destination.fragment):
         raise SystemExit("EXHIBIT_URL must be an HTTPS origin without credentials")
     token = os.environ["EXHIBIT_V2_TOKEN"]
     if len(token) < 32:
         raise SystemExit("Invalid source credential")
-    with httpx.Client(base_url=os.environ["PROMETHEUS_URL"], timeout=5) as prometheus, \
-            httpx.Client(base_url=destination, timeout=10, headers={"Authorization": "Bearer " + token}) as exhibit:
+    with httpx.Client(base_url=os.environ["PROMETHEUS_URL"], timeout=5, trust_env=False) as prometheus, \
+            httpx.Client(base_url=destination, timeout=10, trust_env=False, headers={"Authorization": "Bearer " + token}) as exhibit:
         while True:
             started = time.monotonic()
             try:
