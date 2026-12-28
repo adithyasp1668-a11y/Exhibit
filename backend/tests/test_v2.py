@@ -420,3 +420,58 @@ def test_github_snapshot_reads_commit_tree_and_selected_blobs():
         actual, files, partial = snapshot(client, "team/shop", monotonic() + 5)
     assert actual == revision and list(map(str, files)) == ["vercel.json"] and not partial
     assert len(paths) == 3
+
+
+def test_github_app_session_binding_and_scoped_scan(api, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    import httpx
+    from app.v2 import github_app, github_map
+
+    monkeypatch.setenv("EXHIBIT_GITHUB_APP_SLUG", "exhibit-test")
+    monkeypatch.setenv("EXHIBIT_GITHUB_CLIENT_ID", "client-id")
+    monkeypatch.setenv("EXHIBIT_GITHUB_CLIENT_SECRET", "fixture-secret")
+    monkeypatch.setenv("EXHIBIT_GITHUB_PRIVATE_KEY_FILE", "fixture.pem")
+    monkeypatch.setattr(github_app, "app_jwt", lambda config: "fixture-app-jwt")
+    base = "/api/v2/github"
+    upstream_calls = []
+    repo = {"id": 10, "full_name": "team/storefront"}
+
+    def github(req):
+        upstream_calls.append(req.url.path)
+        if req.url.path == "/login/oauth/access_token":
+            args = parse_qs(req.content.decode())
+            assert args["code_verifier"][0]
+            return httpx.Response(200, json={"access_token": "fixture-user-token"})
+        if req.url.path == "/user/installations/42/repositories":
+            assert req.headers["Authorization"] == "Bearer fixture-user-token"
+            return httpx.Response(200, json={"total_count": 1, "repositories": [repo]})
+        if req.url.path == "/app/installations/42/access_tokens":
+            assert req.headers["Authorization"] == "Bearer fixture-app-jwt"
+            assert json.loads(req.content) == {"repository_ids": [10], "permissions": {"contents": "read"}}
+            return httpx.Response(201, json={"token": "fixture-installation-token"})
+        assert req.url.path == "/installation/repositories"
+        return httpx.Response(200, json={"repositories": [repo, {"id": 11, "full_name": "team/unselected"}]})
+
+    original_client = httpx.Client
+    transport = httpx.MockTransport(github)
+    monkeypatch.setattr(github_app, "api_client", lambda: original_client(
+        base_url="https://api.github.com", transport=transport))
+    monkeypatch.setattr(github_app.httpx, "Client", lambda **kw: original_client(transport=transport, **kw))
+    monkeypatch.setattr(github_map, "scan", lambda repos, *, token: (
+        {"repositories": repos} if token == "fixture-installation-token" else {}))
+
+    assert api.post(base + "/authorize", headers=bearer(ALICE),
+                    json={"installation_id": "42"}).status_code == 401
+    login = api.post("/api/v1/session", json={"username": "alice", "password": ALICE})
+    assert login.status_code == 200
+    headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+    start = api.post(base + "/authorize", headers=headers, json={"installation_id": "42"})
+    state = parse_qs(urlsplit(start.json()["url"]).query)["state"][0]
+    assert api.post(base + "/complete", headers=headers, json={"state": "x" * 43, "code": "code"}).status_code == 409
+    assert upstream_calls == []
+    body = {"state": state, "code": "code"}
+    assert api.post(base + "/complete", headers=headers, json=body).json()["repositories"] == ["team/storefront"]
+    assert api.post(base + "/complete", headers=headers, json=body).status_code == 409
+    assert api.post(base + "/service-map", headers=headers).json() == {"repositories": ["team/storefront"]}
+    assert api.delete(base + "/connection", headers=headers).status_code == 204
+    assert api.get(base + "/connection").json()["repositories"] == []

@@ -31,14 +31,14 @@ const nextConfig: NextConfig = {
           "/api/v1/:section(session|orders|services|incidents|evidence|traces|actions|recovery)/:path*",
         destination: `${apiInternalUrl}/api/v1/:section/:path*`,
       },
-      // People read V2 and manage its keys here. Its event intake is for connected systems only.
+      // People read V2 and manage connections here. Event intake is for connected systems only.
+      {
+        source: "/api/v2/github/:step(connection|authorize|complete|service-map)",
+        destination: `${apiInternalUrl}/api/v2/github/:step`,
+      },
       {
         source: "/api/v2/keys/:path*",
         destination: `${apiInternalUrl}/api/v2/keys/:path*`,
-      },
-      {
-        source: "/api/v2/service-snapshots",
-        destination: `${apiInternalUrl}/api/v2/service-snapshots`,
       },
       {
         source: "/api/v2/transactions",

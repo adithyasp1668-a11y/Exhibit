@@ -227,6 +227,27 @@
     "title": "AuditPage",
     "type": "object"
    },
+   "AuthorizationResult": {
+    "properties": {
+     "code": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     },
+     "state": {
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "state"
+    ],
+    "title": "AuthorizationResult",
+    "type": "object"
+   },
    "Cause": {
     "additionalProperties": false,
     "properties": {
@@ -1095,6 +1116,20 @@
      "total"
     ],
     "title": "IncidentPage",
+    "type": "object"
+   },
+   "InstallRequest": {
+    "properties": {
+     "installation_id": {
+      "pattern": "^[1-9][0-9]{0,18}$",
+      "title": "Installation Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "installation_id"
+    ],
+    "title": "InstallRequest",
     "type": "object"
    },
    "Investigation": {
@@ -2972,7 +3007,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Audit",
@@ -3057,12 +3092,373 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Receive",
     "tags": [
      "v2 sources"
+    ]
+   }
+  },
+  "/api/v2/github/authorize": {
+   "post": {
+    "operationId": "github_authorize_api_v2_github_authorize_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InstallRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Bad Gateway"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Github Authorize",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/github/complete": {
+   "post": {
+    "operationId": "github_complete_api_v2_github_complete_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AuthorizationResult"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Bad Gateway"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Github Complete",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/github/connection": {
+   "delete": {
+    "operationId": "github_disconnect_api_v2_github_connection_delete",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Bad Gateway"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Github Disconnect",
+    "tags": [
+     "v2"
+    ]
+   },
+   "get": {
+    "operationId": "github_connection_api_v2_github_connection_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Bad Gateway"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Github Connection",
+    "tags": [
+     "v2"
     ]
    }
   },
@@ -3283,7 +3679,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Incidents",
@@ -3371,7 +3767,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Incident",
@@ -3479,7 +3875,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -3597,7 +3993,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -3715,7 +4111,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -3814,7 +4210,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Api Keys",
@@ -3912,7 +4308,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Create Key",
@@ -4010,7 +4406,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Revoke Key",
@@ -4093,7 +4489,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Observe",
@@ -4212,7 +4608,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Plans",
@@ -4300,7 +4696,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Plan",
@@ -4409,7 +4805,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -4527,7 +4923,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -4645,7 +5041,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -4753,7 +5149,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -4852,7 +5248,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {
@@ -4939,7 +5335,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Service Snapshots",
@@ -5018,7 +5414,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Receive Snapshot",
@@ -5163,7 +5559,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Transactions",
@@ -5260,7 +5656,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      }
     },
     "summary": "Transaction",
@@ -5377,7 +5773,7 @@
         }
        }
       },
-      "description": "Unprocessable Content"
+      "description": "Unprocessable Entity"
      },
      "503": {
       "content": {

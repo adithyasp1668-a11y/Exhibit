@@ -178,3 +178,38 @@ def test_a_browser_needs_its_session_token_to_create_a_key(api, monkeypatch):
     session = api.post("/api/v1/session", json={"username": "alice", "password": ALICE}).json()
     assert api.post(URL, json={"source": "production"}).status_code == 403
     assert api.post(URL, json={"source": "production"}, headers={"X-CSRF-Token": session["csrf_token"]}).status_code == 201
+
+
+def test_api_key_cannot_collide_with_or_overwrite_static_source(start, monkeypatch):
+    # Pre-existing key created before static source "customworks" is added.
+    first = start()
+    existing_key = create(first, source="customworks").json()["key"]
+    assert send(first, existing_key) == 202
+
+    static_token = "static-customworks-token-0123456789abcdef"
+    monkeypatch.setenv("EXHIBIT_V2_SOURCES", f"acme/customworks@staging:{static_token}")
+    second = start()
+
+    # Creating a new key with a reserved static source name is refused with 409.
+    conflict = create(second, source="customworks")
+    assert conflict.status_code == 409 and "reserved" in conflict.json()["detail"].lower()
+
+    # Different workspace is unaffected and may still use the same source label.
+    assert create(second, source="customworks", token=BOB).status_code == 201
+
+    # Pre-existing colliding key is refused at runtime (403), while static token still succeeds (202).
+    assert send(second, existing_key) == 403
+    assert send(second, static_token) == 202
+
+
+def test_redact_text_strips_additional_secret_formats():
+    pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQE\n-----END PRIVATE KEY-----"
+    jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    gh_pat = "github_pat_" + "A1b2C3d4E5" * 3
+    gh_classic = "ghp_" + "a1B2c3D4e5" * 3
+    aws_key = "AKIA" + "0123456789ABCDEF"
+    slack_key = "xoxb-1234567890-abcdef123456"
+    for sample in (pem, jwt, gh_pat, gh_classic, aws_key, slack_key):
+        redacted = redact_text(f"log line: {sample} done")
+        assert sample not in redacted
+        assert "[REDACTED_" in redacted
