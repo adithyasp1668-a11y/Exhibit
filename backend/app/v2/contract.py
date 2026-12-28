@@ -558,7 +558,7 @@ class SnapshotOut(BaseModel):
     received_at: str
     stale: bool
     services: List[ServiceSample]
-    observations: List[Evidence]  # the newest one that this source sent about each of these services, if any
+    observations: List[Evidence]  # this source's newest request check of each of these services, or else its newest reading
 
 
 class SnapshotList(BaseModel):

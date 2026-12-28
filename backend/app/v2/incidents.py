@@ -270,10 +270,15 @@ class Incidents:
     def snapshots(self, workspace: str) -> List[Dict[str, Any]]:
         """The numbers of each source, and what it last observed about the same services: the revision and the check."""
         with self._engine.connect() as db:
-            return [{**item, "observations": [
-                reading for sample in item["services"] if item["environment"]
-                for reading in observations(db, workspace, item["environment"], "", service=sample["service"],
-                                            source=item["source"], limit=1)]} for item in self.ledger.snapshots(workspace)]
+            def newest(item: Dict[str, Any], service: str) -> List[Dict[str, Any]]:
+                mine = dict(service=service, source=item["source"], limit=1)
+                # A request check first: it says that the numbers are from a probe, whatever else the source sends.
+                return (observations(db, workspace, item["environment"], "", kind="request", **mine)
+                        or observations(db, workspace, item["environment"], "", **mine))
+
+            return [{**item, "observations": [reading for sample in item["services"] if item["environment"]
+                                              for reading in newest(item, sample["service"])]}
+                    for item in self.ledger.snapshots(workspace)]
 
     # -- a person decides ---------------------------------------------------------------------
 

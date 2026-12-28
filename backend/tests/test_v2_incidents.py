@@ -181,11 +181,14 @@ def test_a_snapshot_says_where_it_is_from_and_what_its_source_checked(lab):
     newest = lab.reading(healthy=True, probe={"dependency": "database", "check": "call_ok", "trace_id": "c" * 32})
     lab.reading(source="billing", healthy=True)
     lab.reading(service="search", healthy=True)
+    lab.reading(kind="metric", healthy=None)
+    metric = lab.reading(service="cart", kind="metric", healthy=None)
     live, monitor = lab.get("/service-snapshots").json()["sources"]
     assert (live["source"], live["environment"], live["observations"]) == ("live", "production", [])
     assert (monitor["source"], monitor["environment"]) == ("monitor", "staging")
     assert monitor["services"] == [numbers, {**numbers, "service": "cart"}]
-    check, = monitor["observations"]
+    check, other = monitor["observations"]
+    assert (other["evidence_id"], other["kind"]) == (metric, "metric")
     assert (check["evidence_id"], check["kind"], check["deployed_sha"]) == (newest, "request", OLD)
     assert (check["probe"]["dependency"], check["stale"]) == ("database", False)
     assert lab.get("/service-snapshots", "bob").json() == {"sources": []}
