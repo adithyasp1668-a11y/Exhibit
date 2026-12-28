@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { parseArgs, styleText } from "node:util";
 
+const defaultIntake = "https://exhibit-duaj.onrender.com";
 const configPath = "exhibit.json";
 const servicePattern = /^[a-z][a-z0-9_-]{0,63}$/;
 function ink(format, text, stream = process.stdout) {
@@ -20,7 +21,7 @@ function showHelp() {
 ${ink("bold", "SETUP")}
   exhibit
     Start guided setup in an interactive terminal.
-  exhibit init --url <backend-origin> --service <service-slug>
+  exhibit init --service <service-slug> [--url <backend-origin>]
     Create exhibit.json in your project.
   exhibit connect
     Verify intake by sending a test snapshot with empty metrics.
@@ -40,14 +41,14 @@ function report(title, config, details) {
   console.log(ink(["bold", "green"], title));
   for (const [label, value] of [
     ["Service", config.service],
-    ["Backend", config.url],
+    ["Destination", config.url === defaultIntake ? "Exhibit" : config.url],
     ...details,
   ]) {
     console.log(`  ${ink("dim", label.padEnd(13))} ${value}`);
   }
 }
 
-function configFrom(url, service) {
+function configFrom(url = defaultIntake, service) {
   const invalidUrl = "Use an HTTPS backend origin, or HTTP on localhost for testing.";
   let origin;
   try {
@@ -63,7 +64,7 @@ function configFrom(url, service) {
     throw new Error(invalidUrl);
   }
   if (typeof service !== "string" || !servicePattern.test(service)) {
-    throw new Error("Use a lowercase service slug such as customworks-backend.");
+    throw new Error("Use a lowercase service slug such as checkout-api.");
   }
   return { url: origin.origin, service };
 }
@@ -139,7 +140,7 @@ const testMetrics = {
 
 async function saveConfig(config) {
   try {
-    await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
+    await writeFile(configPath, JSON.stringify(config.url === defaultIntake ? { service: config.service } : config, null, 2) + "\n", { flag: "wx" });
     return true;
   } catch (error) {
     if (error.code !== "EEXIST") throw new Error("Could not write exhibit.json.");
@@ -149,6 +150,22 @@ async function saveConfig(config) {
     }
     return false;
   }
+}
+
+async function projectService() {
+  let name;
+  try {
+    name = JSON.parse(await readFile("package.json", "utf8"))?.name;
+  } catch (error) {
+    if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) {
+      throw new Error("Could not read package.json.");
+    }
+  }
+  const project = typeof name === "string" && name.trim()
+    ? name.split("/").pop()
+    : process.cwd().split(/[\\/]/).pop();
+  const slug = project.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  return (slug && /^[a-z]/.test(slug) ? slug : "service-" + slug).slice(0, 64);
 }
 
 async function guidedSetup() {
@@ -167,18 +184,12 @@ async function guidedSetup() {
 
   try {
     console.log(`\n${ink(["bold", "yellow"], "EXHIBIT")}  Connect your project\n`);
-    console.log(ink("bold", "1  Sign in or create an account"));
-    console.log("   https://exhibit-smoky.vercel.app/login");
-    console.log("   In Exhibit, open Data sources → API keys and create a staging key.");
-    await ask("   Press Enter when you have the key. ");
-
-    console.log(`\n${ink("bold", "2  Set up telemetry")}`);
-    const config = configOnDisk ?? configFrom(
-      (await ask("   Exhibit backend URL: ")).trim(),
-      (await ask("   Service slug (e.g. customworks-backend): ")).trim(),
-    );
-    if (configOnDisk) {
-      console.log(`   Using ${config.service} at ${config.url}`);
+    const config = configOnDisk ?? configFrom(defaultIntake, await projectService());
+    console.log(`   Service  ${config.service}`);
+    console.log("   Get a key from https://exhibit-smoky.vercel.app/integrations");
+    if (config.url !== defaultIntake) {
+      const answer = await ask(`   Send your key to ${config.url}? [y/N] `);
+      if (answer.trim().toLowerCase() !== "y") throw new Error("Setup cancelled.");
     }
 
     process.stdout.write("   Paste your workspace API key (hidden): ");
@@ -191,7 +202,7 @@ async function guidedSetup() {
       process.stdout.write("\n");
     }
 
-    console.log(`\n${ink("bold", "3  Verify connection")}`);
+    console.log(`\n${ink("bold", "Verify connection")}`);
     await sendSnapshot(config, key, testMetrics);
     await saveConfig(config);
     report("Connected to Exhibit", config, [
