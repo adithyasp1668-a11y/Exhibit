@@ -1,4 +1,5 @@
 """WSL/Linux only. Isolated catalogue verification, using the existing pinned Compose lab."""
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
@@ -34,40 +35,47 @@ def invoke(*args, limit=120):
     return result.stdout.decode().strip()
 
 
-def run(repo):
+@contextmanager
+def catalogue(repo):
     project = "exhibit-cw-" + uuid4().hex[:12]
     with tempfile.TemporaryDirectory(prefix="exhibit-cw-") as folder:
         target = Path(folder)
         for name in ("compose.yaml", "catalog.sql", "prepare.py"):
             shutil.copyfile(ROOT / name, target / name)
-        print("Preparing pinned catalogue", SHA, flush=True)
+        print("Preparing pinned catalogue", SHA, file=sys.stderr, flush=True)
         invoke(sys.executable, str(target / "prepare.py"), str(repo.resolve()))
         source = target / ".local" / SHA
         if not (source / "package-lock.json").is_file():
             raise RuntimeError("Pinned source unavailable")
-        print("Installing locked dependencies without lifecycle scripts", flush=True)
+        print("Installing locked dependencies without lifecycle scripts", file=sys.stderr, flush=True)
         invoke("docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
                "-v", str(source) + ":/app", "-w", "/app", "node:24-bookworm-slim",
                "npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", limit=360)
         compose = ["docker", "compose", "--project-name", project, "--env-file",
                    str(target / ".local/lab.env"), "-f", str(target / "compose.yaml")]
-        print("Starting temporary internal network", project, flush=True)
+        print("Starting temporary internal network", project, file=sys.stderr, flush=True)
         try:
             invoke(*compose, "up", "-d", "--wait", "--wait-timeout", "90", limit=240)
             if invoke("docker", "network", "inspect", project + "_lab", "--format", "{{.Internal}}") != "true":
                 raise RuntimeError("Expected an internal network")
-            response = json.loads(invoke(*compose, "exec", "-T", "api", "node", "-e", PROBE))
+            yield project, compose
             if invoke(*compose, "exec", "-T", "database", "psql", "-U", "exhibit", "-d", "catalog",
                       "-Atc", "SELECT count(*) FROM orders") != "0":
                 raise RuntimeError("Unexpected orders")
-            print(json.dumps(dict(service="customworks", environment=project, deployed_sha=SHA,
-                                  observed_at=datetime.now(timezone.utc).isoformat(), evidence_id="obs-"+uuid4().hex,
-                                  source="GET /api/products/public", observation=response, orders=0)))
+            print("Verified zero orders", file=sys.stderr, flush=True)
         finally:
             invoke(*compose, "down", "--timeout", "8")
             if invoke("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
                 raise RuntimeError("Check temporary project cleanup")
-            print("Removed temporary project", project)
+            print("Removed temporary project", project, file=sys.stderr, flush=True)
+
+
+def run(repo):
+    with catalogue(repo) as (project, compose):
+        response = json.loads(invoke(*compose, "exec", "-T", "api", "node", "-e", PROBE))
+    print(json.dumps(dict(service="customworks", environment=project, deployed_sha=SHA,
+                          observed_at=datetime.now(timezone.utc).isoformat(), evidence_id="obs-"+uuid4().hex,
+                          source="GET /api/products/public", observation=response, orders=0)))
 
 
 if __name__ == "__main__":
