@@ -308,3 +308,23 @@ def test_over_http(desk):
     assert body["id"] == plain and body["proposed_action"]["recovery_confirmation"]["confirmed_by"] == "alice"
     assert measured == [plain]  # the failed requests are counted again
     assert desk.open(plain) == []
+
+
+def test_blocked_health_check_is_read_only(desk):
+    from app.recovery_api import _commands
+
+    case = desk.ready(metric="error_rate", threshold="> 5% for 1m")
+    desk.svc.block(case, ACTION, "alice", "No improvement")
+    with pytest.raises(Conflict, match="12 seconds"):
+        desk.svc.check_recovery(case, ACTION, "alice")
+    desk.ahead = timedelta(seconds=20)
+    for healthy in (False, True):
+        reading = RecoveryCheck(service="checkoutservice", metric="error_rate", unit="%", limit=5,
+                                checked_at=desk.now(), values=[1 if healthy else 90] * 3,
+                                request_rates=[1] * 3, below_limit=healthy)
+        desk.monkeypatch.setattr(recovery, "observe", lambda *_: reading)
+        result = desk.svc.check_recovery(case, ACTION, "alice")
+        assert result.status == "blocked" and result.recovery == reading and desk.executed == 0
+        trail = [("recovery_checked", entry, "") for entry in desk.events(case, "recovery_checked")]
+        restored, commands = _commands(trail)
+        assert bool(restored.at) == healthy and commands == []

@@ -356,6 +356,33 @@ export function FixPanel({ item }: { item: Case }) {
           </div>
         </form>
       )}
+      {fix.status === "blocked" && canCheckRecovery(item) && (
+        <div className="stack">
+          <p>
+            Check {item.service} against its alert threshold. The fix stays
+            blocked and no orders are changed.
+          </p>
+          {reviewer && (
+            <button
+              className="control strong"
+              disabled={Boolean(busy)}
+              onClick={() =>
+                act("recovery", () => api.checkRecovery(item.id, fix.id))
+              }
+            >
+              {busy === "recovery" ? "Taking three readings…" : "Verify service health"}
+            </button>
+          )}
+          {fix.recovery && (
+            <p role="status">
+              {fix.recovery.below_limit ? "Service healthy" : "Still failing"} at{" "}
+              {when(fix.recovery.checked_at)} UTC. {fix.recovery.metric} readings{" "}
+              {fix.recovery.values.join(", ")} {fix.recovery.unit}. Each must be
+              below {fix.recovery.limit}{fix.recovery.unit}.
+            </p>
+          )}
+        </div>
+      )}
       {fix.status === "approved" && reviewer && canCheckRecovery(item) && (
         <button
           className={recovered(fix) ? "control" : "control strong"}

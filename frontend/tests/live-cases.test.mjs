@@ -273,3 +273,14 @@ test("a service only reports the parts of a request it handled", () => {
   assert.deepEqual(requestsThrough([item], "cart").map(({ id }) => id), ["TRACE-1"]);
   assert.deepEqual(requestsThrough([item], "mail"), []);
 });
+
+test("blocked fixes report health without claiming execution", () => {
+  const fix = { status: "blocked" };
+  const item = { status: "accepted", proposed_action: fix };
+  assert.equal(caseState(item).label, "Fix blocked");
+  fix.recovery = { below_limit: false };
+  assert.equal(caseState(item).open, true);
+  fix.recovery.below_limit = true;
+  assert.equal(caseState(item).label, "Service healthy");
+  assert.equal(recovered(fix), null);
+});

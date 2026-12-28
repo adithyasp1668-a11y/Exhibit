@@ -200,7 +200,7 @@ def _commands(trail):
         else:
             continue
         restored = found if healthy else Restored()
-        if results:
+        if results and not payload.get("health_only"):
             results[-1] = "worked" if healthy else "failed"
     return restored, results
 

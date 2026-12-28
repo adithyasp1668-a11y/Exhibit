@@ -101,6 +101,10 @@ export function caseState(item: Case): CaseState {
       tone: "quiet",
       open: false,
     };
+  if (fix?.status === "blocked" && fix.recovery)
+    return fix.recovery.below_limit
+      ? { key: "reviewed", label: "Service healthy", tone: "good", open: false }
+      : { key: "check", label: "Still failing", tone: "bad", open: true };
   if (fix?.status === "blocked")
     return { key: "blocked", label: "Fix blocked", tone: "quiet", open: false };
   if (canRunFix(item))

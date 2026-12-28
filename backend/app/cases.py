@@ -733,12 +733,22 @@ class CaseService:
         base = simulator_url()
         with self.store.unit() as unit:
             inc, action = self._action(unit, incident_id, action_id)
-            if not base or inc.data_source != "simulated" or action.status != "approved" or not action.executed_at:
+            blocked = action.status == "blocked" and not action.executed_at
+            anchor = action.executed_at if action.status == "approved" else None
+            if blocked:
+                anchor = next((row.timestamp for row in reversed(inc.action_log) if row.event == "blocked"), None)
+            if not base or inc.data_source != "simulated" or not anchor:
                 raise Conflict("An executed simulator action is required.")
+            if blocked and datetime.fromisoformat(self.now()).timestamp() - datetime.fromisoformat(anchor).timestamp() < 12:
+                raise Conflict("Wait 12 seconds after blocking for three fresh samples.")
             tx = self._open(unit, inc, action, "recovery_check", actor)
 
-        executed_at, now = datetime.fromisoformat(action.executed_at), datetime.fromisoformat(self.now())
-        check, failure = self._attempt(tx, lambda: recovery.observe(base, inc, executed_at, now), ValueError)
+        def measure():
+            if blocked and not recovery.still_current(base, inc):
+                raise ValueError("This exercise has ended. Its service health cannot be verified.")
+            return recovery.observe(base, inc, datetime.fromisoformat(anchor), datetime.fromisoformat(self.now()))
+
+        check, failure = self._attempt(tx, measure, ValueError)
 
         with self.store.unit() as unit:
             if failure:
@@ -752,7 +762,8 @@ class CaseService:
                 unit.audit(
                     incident_id,
                     "recovery_checked",
-                    {"action_id": action.id, "actor": actor, "transaction_id": tx.id, "observation": check.model_dump()},
+                    {"action_id": action.id, "actor": actor, "transaction_id": tx.id, "observation": check.model_dump(),
+                     **({"health_only": True} if blocked else {})},
                 )
                 readings = ", ".join(f"{value:g}" for value in check.values)
                 side = "below" if check.below_limit else "not below"
