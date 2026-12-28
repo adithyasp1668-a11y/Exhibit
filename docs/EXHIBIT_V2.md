@@ -1,96 +1,104 @@
-# Exhibit V2 — Product integration and commercial roadmap
+# Exhibit V2 — Production integration and incident recovery
 
-**Plan for tomorrow · 29 December 2026 · Proposed work**
+Exhibit connects to an existing application, maps its services, investigates failures and helps an engineer deploy a verified fix. The first release targets teams running microservices across managed platforms, self-hosted infrastructure or both. A customer can start with one service and add dependencies as they connect more sources.
 
-The first milestone is a working demonstration that a second product can use Exhibit without changes to the investigation or recovery code. Keep V1 available for the hackathon demo. Start a separate Git branch named `v2/integrations` and use a disposable database and synthetic events.
+## Current foundation
 
-## Tomorrow’s demo
+- The [V2 event API](../backend/app/v2/api.py) accepts authenticated workflow events and scopes reads to a workspace. [Versioned workflows](../backend/app/v2/contract.py) preserve completed steps and distinguish a rejection from an unknown outcome.
+- The [Prometheus connector](../integration/prometheus_connector.py) sends selected service metrics. Its latest snapshots support monitoring. The investigation engine still needs a workspace-scoped path to request historical evidence.
+- The [investigator](../backend/app/orchestrator.py) supports Gemini and OpenAI. Compact mode collects evidence before one diagnosis request. Agent mode can select tools. Claude, Git integration, the CLI and customer code deployment are planned.
+- V1 has [incident linking](../backend/app/linking.py) and [reviewed recovery](../backend/app/cases.py). V2 needs environment-specific identity and independent verification before those controls can apply to a customer deployment.
 
-Replay a checkout where payment succeeded and shipping was explicitly rejected. Then import a subscription workflow where payment succeeded and account activation failed. Show both incomplete transactions in Exhibit, each with its own event history, failed step and evidence. Add the second workflow using only a configuration file and event fixtures.
+## Planned architecture
 
-The first day covers detection and inspection. Recovery remains disabled for V2 until a customer adapter can independently verify the business outcome. A missing confirmation alone cannot establish that an operation failed.
-
-## Build in this order
-
-- [x] **1. Define the contract.** Add versioned workflow definitions and events under `backend/app/v2/`. Start with ordered steps. Reject duplicate step names, unknown operations and unsupported versions. Pin each transaction to its original workflow version.
-- [x] **2. Ingest events.** Add an authenticated `POST /api/v2/events` endpoint. Derive workspace and source from the integration credential. Persist events separately from the V1 checkout ledger. Deduplicate by workspace, source and event ID. Accept identical replays and reject conflicting payloads with HTTP 409.
-- [x] **3. Derive transaction state.** Group events by workspace, workflow and transaction ID. Use sequence numbers to rebuild history when events arrive late. Flag gaps or conflicting outcomes for review. Preserve successful steps and distinguish a definitive rejection from a timeout.
-- [x] **4. Expose a read-only view.** Add `GET /api/v2/transactions` and a detail endpoint scoped to the signed-in workspace. Display the ordered timeline, evidence references and reason for the current state. Keep this view behind a V2 feature flag. Leave V1 approval and execution routes untouched.
-- [x] **5. Prove portability.** Add two workflow files and a fixture replay command under `examples/v2/`. Document setup, expected output and cleanup. Run the same tests against both workflows, then run V1 regression checks.
-
-**Status, 28 December 2026.** All five steps are built on `v2/integrations`. See the [walkthrough, states and current limits](../examples/v2/README.md). The routes, tables and screen exist only when `EXHIBIT_V2=1`, and the acceptance table below is covered by [test_v2.py](../backend/tests/test_v2.py). Recovery is still disabled for V2.
-
-## Example contract
-
-Proposed workflow file for a subscription product
-
-```yaml
-id: subscription
-version: 1
-steps: [payment, activation]
+```mermaid
+flowchart LR
+  Developer --> CLI[Exhibit CLI]
+  CLI -->|Enroll| API[Exhibit API]
+  CLI -->|Configure| Connector[Customer connector]
+  Connector -->|Outbound HTTPS| API
+  Git[Git provider] -->|Authorized revisions| Map[Service map]
+  Connector -->|Runtime evidence| Map
+  Alerts[Alerts and events] --> API
+  API --> Jobs[Investigation worker]
+  Map --> Jobs
+  Jobs -->|Scoped requests| Connector
+  Connector --> Sources[Logs metrics traces and changes]
+  Sources --> Connector
+  Jobs -->|Redacted evidence| Model[Claude Gemini or OpenAI]
+  Model -->|Cited causes| Review[Engineer review]
+  Review --> Test[Isolated dry run]
+  Test -->|Approved patch| PR[Git pull request]
+  PR --> CI[Customer CI and deployment]
+  CI --> Verify[Verify service and workflow]
+  Verify --> API
 ```
 
-Example second event, following a successful payment
+The CLI installs configuration once. A supervised connector runs independently of the developer's terminal. It polls Exhibit for authorized evidence requests or maintains an outbound connection. The API never needs an inbound route into the customer's network. The connector accepts typed read requests for registered services and time windows. Repository writes use a separate Git identity.
 
-```json
-{
-  "event_id": "evt-002",
-  "transaction_id": "sub-104",
-  "workflow": "subscription",
-  "workflow_version": 1,
-  "sequence": 2,
-  "operation": "activation",
-  "status": "rejected",
-  "occurred_at": "2026-12-29T09:15:00Z",
-  "evidence_ref": "fixture://activation/evt-002"
-}
-```
+## Implementation sequence
 
-Use opaque references to evidence. Exclude credentials, payment details and customer personal data. Treat references as identifiers and never fetch arbitrary URLs from incoming events.
+### 1. Connect a project
 
-## Acceptance tests
+A workspace owner registers the application and environment, then creates a scoped API key in Exhibit. Proposed CLI commands are `exhibit init`, `exhibit connect` and `exhibit doctor`. Installation should work from a project root and be safe to repeat.
 
-| Input or action | Expected result |
-|---|---|
-| Payment succeeded, shipping rejected | Checkout shows incomplete with payment preserved |
-| Payment succeeded, activation rejected | Subscription shows incomplete without a new code branch |
-| Every configured step succeeded | Transaction shows complete |
-| Timeout or missing sequence | Outcome stays uncertain and recovery is unavailable |
-| Event 2 arrives before event 1 | History converges to the same state as ordered delivery |
-| Same event delivered twice | One stored event and one timeline entry |
-| Same event ID with changed content | HTTP 409 and original evidence preserved |
-| Another workspace uses the same transaction ID | Independent records with no cross-workspace reads |
-| New workflow version imported | Existing transactions retain their original definitions |
-| V2 flag disabled | V1 checkout, review and recovery behavior remains unchanged |
+- Generate a reviewable manifest with service names, repository paths and source aliases. Keep keys in a secret manager or OS credential store. Exchange the enrollment key for a revocable connector credential. Never include credentials in Git, command arguments or diagnostics.
+- Configure the connector as a managed process. Show last contact, version, permissions and source health. Allow a customer to rotate credentials and disconnect one environment.
+- Connect Vercel and Render deployments and logs where authorized. Use OpenTelemetry and Prometheus for request paths and metrics. Support Loki, Jaeger and Kubernetes when present. For Redis, databases, payment and AI providers, start with application spans and approved operational metrics. Keep customer records, query parameters and prompt bodies out of exports.
 
-Run `make test`, `npm --prefix frontend test`, `npm --prefix frontend run typecheck` and `npm --prefix frontend run build`. Record results and save a short walkthrough of both fixtures. If time runs short, finish the API and replay tests first and leave the UI explicitly open.
+**Acceptance.** A developer connects an existing project using the guide, closes the terminal and sees fresh data. A revoked key stops access. Missing permissions identify the affected source and the minimum access needed.
 
-## After tomorrow
+### 2. Connect Git and build the service map
 
-1. **Connect existing systems.** Add a read-only customer-hosted connector for OpenTelemetry and Prometheus. Map trace IDs to transaction evidence and pass scoped evidence to Gemini. Support webhooks before adding Node.js and Python SDKs.
-2. **Make recovery reusable.** Extract the shipping sandbox behind a common adapter with preview, approval, execution and independent outcome verification. Require a fresh state check, a durable idempotency key and an audit record. On uncertain execution, reconcile before any further attempt. Prove the contract with a second sandbox adapter for subscription activation.
-3. **Enable self-service setup.** Add workspace roles, credential rotation, workflow import, connection diagnostics and a guided test incident. Verify isolation before onboarding external customers.
-4. **Measure onboarding.** Have a developer integrate a third sample application using the guide alone. Record setup time, required application changes, missed events and any Exhibit core edits.
+Start with a GitHub App installed on selected repositories. Read repository metadata and contents with least privilege. Map each deployed service to its repository, directory, environment and exact commit SHA using deployment records. Refresh affected entries on authenticated push and deployment events.
 
-### Automatic linking of incidents with a shared root cause
+- Inspect dependency manifests, deployment definitions, routes, client calls and queue bindings. Support monorepos and services spread across repositories. Parse files without executing repository code. Exclude secrets, generated files and vendor directories.
+- Record each directed dependency with its evidence. A code reference identifies a possible edge. A matching trace confirms an observed call. Show unresolved targets, stale revisions and disagreements for human correction.
+- Extract only relevant source ranges for an incident. Cite repository, commit, path and line range. Keep a link to the deployed revision even after the branch advances. Send only approved, redacted excerpts to the selected model.
 
-**Built for V1 incidents, 28 December 2026.** Rules in [linking.py](../backend/app/linking.py), acceptance test in [test_linking.py](../backend/tests/test_linking.py). V1 separates environments only as simulated or cluster. Refused-order cases are not linked, because each has its own retry protection.
+**Acceptance.** A frontend calls an API that uses Redis and a database. The map shows the observed request path and links the API to its deployed commit. A newer unshipped commit does not replace the incident's source citations. A disconnected repository stops supplying code.
 
-- Compare incidents in the same environment with overlapping timelines and a dependency between affected services. Link them automatically when traces and change records point to the same specific fault. A shared service name or matching AI diagnosis alone should prompt reviewer confirmation.
-- Preserve each case and its evidence. Show the suspected common cause and supporting records in both cases. Let reviewers unlink unrelated incidents.
-- Allow only one active recovery operation across linked cases. Verify each service independently before closing its incident.
-- Acceptance test: a payment port change causes payment and checkout alerts. Both cases link to the same change, concurrent fix requests start only one operation, and checkout stays open if it still times out. An unrelated checkout failure remains separate.
+### 3. Detect incidents and collect evidence on demand
 
-## Commercial roadmap
+Accept authenticated alerts, application errors and deployment events. Deduplicate deliveries and scope each incident by workspace, environment, service and time. Preserve the original alert and correlation IDs.
 
-**Proposed work, separate from the first integration milestone.** Start with e-commerce, subscriptions and marketplaces. The first customer should be able to connect an existing application, find a paid but unfinished transaction, inspect the evidence and assess a recommendation without granting write access.
+- Give the selected model the alert, relevant service map and source availability. Let it request logs first, then traces, request timings, events, code or deployment changes when needed. Batch related reads and reuse evidence within the incident.
+- Use a bounded request budget. Start with a compact diagnosis when the initial evidence is sufficient. Allow a limited follow-up when it would distinguish competing explanations. Record requested, missing and excluded sources. Stop at the budget and ask the engineer what to inspect next.
+- Rank up to three plausible causes. For each, show supporting and conflicting evidence, uncertainty and the affected service. Cite exact log records, trace spans, changes and source ranges. Validate references and measurements before display. Mark unsupported claims as hypotheses.
 
-| Phase | Deliverable | Exit test |
-|---|---|---|
-| 1 · Portability | The two read-only workflows above | Both pass the same contract tests and V1 remains usable |
-| 2 · Private pilot | Admin-approved workspaces, read-only connector, Shadow Mode and Trust Center | Two organizations with overlapping IDs cannot access each other’s data. A pilot runs with no production writes |
-| 3 · Controlled recovery | Customer policies, approval gates and independent verification | A second sandbox adapter passes duplicate, stale approval, unknown outcome and revocation tests |
-| 4 · Commercial release | Billing, regional operations, support and security review | Restore a backup, exercise incident response and verify isolation under load before onboarding production customers |
+**Acceptance.** A log-only failure needs no trace query. A downstream timeout triggers a trace lookup and a targeted Git read. A missing source produces an explicit gap. The system can return fewer than three causes when the evidence is weak.
+
+### 4. Review the diagnosis and test the fix
+
+The SRE inspects the evidence, accepts, corrects or rejects the diagnosis and proposes a patch or configuration change. Record the reasoning. Build a preview against the deployed revision with the exact diff, affected services, test plan, expected outcome and rollback procedure.
+
+Run the dry run in an isolated checkout or staging environment with restricted credentials. Validate the patch, run targeted tests and replay the failing request where safe. Show the outputs and any skipped checks. A failed check, changed base commit or new contradictory evidence blocks the proposed change until reviewed again.
+
+**Acceptance.** The reviewer can trace a proposed edit to the cited source. A failed test leaves production untouched. A changed diff invalidates the earlier preview and approval.
+
+### 5. Deliver and verify the fix
+
+**Proposed default for the first pilot.** After a successful dry run and explicit approval, Exhibit creates a branch and pull request using a separately authorized Git identity. The customer's CI and branch protection govern merging and deployment. Decide with each customer whether to permit automatic merge or deployment under a specific policy.
+
+- Automate status tracking from the pull request through build, deployment and health checks. Bind the approved patch to its base revision, target environment and expiry. Deduplicate deliveries and reconcile uncertain results before retrying.
+- Verify the deployed SHA, repeat the failed request safely and compare error rates and latency with the baseline. Keep the incident open if any affected service still fails. Record the deployment, verification and rollback outcome.
+- For linked incidents, allow one active fix for the shared fault. A matching timestamp alone is insufficient. Require a shared change or direct evidence of propagation. Verify each affected service independently.
+
+**Acceptance.** An approved fix reaches the intended environment through the customer's pipeline. A failed build stops deployment. A successful deployment with persistent errors leaves the incident open.
+
+### 6. Connect service health to business outcomes
+
+Use optional workflow events to connect technical failures to customer impact. A streaming application can track sign-in, entitlement and playback. A booking service can track availability, reservation and confirmation. Link events using opaque transaction and trace IDs. Keep authoritative receipts separate from telemetry.
+
+Show affected requests, incomplete workflows and time to customer recovery. A service can recover while a workflow remains unresolved. Any business retry requires a separate operation-specific adapter, duplicate protection and independently verified state.
+
+**Acceptance.** Two applications with different workflows use the same integration contract. A timeout remains uncertain until reconciled. A shared service outage can affect several workflows without replaying successful operations.
+
+## Pilot and release gates
+
+1. **Read-only pilot.** Connect an existing application across at least two hosting providers. Verify source permissions, Git attribution, service mapping, tenant isolation and evidence quality. Measure setup time, missing data and model cost.
+2. **Controlled changes.** Test the complete path from an alert to an approved pull request and verified deployment in a customer-authorized staging environment. Exercise stale approvals, failed checks, duplicate events and rollback.
+3. **Production rollout.** Require customer policy, independent outcome checks, revocation, audit export and backup restoration. Measure recovery time, unresolved workflows and false diagnoses before expanding automation.
 
 ### Company access and subscription approval
 
@@ -114,16 +122,6 @@ Build three surfaces with different permissions.
 
 Validate limits and pricing through pilot interviews and measured costs. A plan can enable a capability. Only customer policy and a valid approval can authorize a particular recovery.
 
-### Customer onboarding and connector
-
-1. **Register an environment.** Identify the workspace, region and staging or production scope. Issue a short-lived enrollment credential. Exchange it for a revocable connector identity bound to one workspace and environment. Rotate credentials and record heartbeats, version and last successful sync.
-2. **Connect read-only sources.** Run a lightweight connector inside the customer network. Use outbound HTTPS, narrowly scoped service accounts and explicit source allowlists. Start with Kubernetes, Prometheus, OpenTelemetry, Loki and Jaeger. Add CloudWatch, Google Cloud Monitoring and Azure Monitor after validating demand.
-3. **Check compatibility.** Show available, missing, stale and unauthorized sources separately. Check metrics, logs, service dependencies, trace linkage, business events and independent verification. Explain the minimum permission or instrumentation needed for each unavailable feature. An unavailable source must never appear healthy.
-4. **Map business events.** Start with authenticated webhooks and the REST contract above, then provide Python and Node.js SDKs. The workflow builder should import, validate, version and preview ordered steps against sample events. Use stable correlation IDs and authoritative receipts. Telemetry alone cannot prove a charge or shipment.
-5. **Validate without writes.** Replay a synthetic incident, verify redaction, inspect a correlated timeline and start Shadow Mode. A separate, explicitly authorized adapter is required for future recovery. Keep fault injection, cluster administration and operator credentials out of the customer connector and AI tools.
-
-After checkout and subscriptions, evaluate booking, insurance and transfer workflows with domain specialists. Each requires its own authoritative outcome checks. Never infer permission to retry a financial transfer from a timeout.
-
 ### Trust Center and access controls
 
 | Role | Default scope |
@@ -138,7 +136,7 @@ Enforce permissions server-side. Derive tenant identity from verified sessions a
 
 - **Trust Center.** Display effective permissions, connector health, data destination and region, retention, configured filters, AI sharing, recent access and recovery policy. Allow credential rotation, revocation, export and deletion requests.
 - **AI transparency.** Explain which sources were requested, returned, unavailable or excluded. Show an authorized view of the sanitized model input, model version, usage, supporting and conflicting evidence, uncertainty and human corrections. Keep customer history isolated. Treat incoming telemetry as untrusted data. Model output cannot invoke execution.
-- **Data minimization.** Allowlist fields and redact locally before export. Exclude credentials, payment details and personal data. Support a mode with no external AI transmission. Keep the free-tier lab synthetic. Review provider terms, retention, residency and contractual requirements before handling customer data.
+- **Data minimization.** Allowlist fields and redact locally before export. Exclude credentials, payment details and personal data. Support a mode with no external AI transmission. Review provider terms, retention, residency and contractual requirements before handling customer data.
 - **Emergency controls.** Allow an authorized customer to pause new executions, disable AI transmission, disconnect sources and invalidate outstanding approvals independently. Recheck policy at dispatch. Reconcile in-flight actions by operation ID instead of assuming cancellation.
 - **Audit trail.** Record actor, time, workspace, evidence references, model and policy versions, decision, reason, action ID and independent result. Plan tamper-evident, access-controlled storage and export. Test that changes to recorded history are detectable.
 
@@ -146,7 +144,7 @@ Enforce permissions server-side. Derive tenant identity from verified sessions a
 
 **Shadow Mode.** Offer a configurable read-only pilot, for example 14 days. Compare timestamped recommendations with later operator actions and verified outcomes. Report observed incidents, investigation coverage, incomplete transactions, outstanding exposure by currency, accepted and corrected recommendations, blocked proposals, unresolved cases and actual writes. Require zero writes. Keep unreviewed cases visible and avoid claiming hypothetical savings.
 
-**Recovery eligibility.** Show each check and the evidence behind it. Separate eligible for review, missing evidence, blocked and manual reconciliation. Require confirmed payment, explicit failure before dispatch, duplicate protection, healthy dependencies, clear relevant alerts, fresh evidence and valid human authorization. A timeout or unknown outcome must block retry. Show the exact step, scope, maximum side effects, expiry and independent verification method in the preview.
+**Recovery eligibility.** Show each check and the evidence behind it. Separate eligible for review, missing evidence, blocked and manual reconciliation. For business retries, require authoritative evidence of the prior outcome, explicit failure before dispatch, duplicate protection, healthy dependencies, fresh evidence and valid human authorization. A timeout or unknown outcome must block retry. Show the exact step, scope, maximum side effects, expiry and independent verification method in the preview.
 
 **Policy and approval.** Let customers restrict actions by environment, workflow, transaction count, currency and exposure threshold. Require a different approver from the proposer for high-risk actions and two distinct approvers when policy requires it. Bind approvals to the exact preview and policy revision. A changed plan, expired approval, revoked role or new conflicting evidence invalidates execution. A permitted retry must preserve successful steps.
 
@@ -179,10 +177,10 @@ Retain Next.js and FastAPI. Keep SQLite for the local lab. For shared deployment
 
 | Owner | Next work after the first milestone |
 |---|---|
-| Member 1 | Registration, admin and customer portals, onboarding wizard, Trust Center, eligibility and recovery gap views |
-| Member 2 | Workspace isolation, identity, entitlements, event contract, recovery policies and audit records |
-| Member 3 | Evidence-linked AI explanations, usage reporting, Shadow Mode comparisons and historical evaluation |
-| Member 4 | Read-only connector, permission checks, source redaction, integration examples, replay isolation and pilot measurements |
+| Member 1 | Registration, customer portal, onboarding, service map, diagnosis review and deployment status |
+| Member 2 | Workspace isolation, identity, entitlements, event contract, deployment approvals and audit records |
+| Member 3 | Evidence selection, Claude integration, cited diagnoses, usage reporting and Shadow Mode comparisons |
+| Member 4 | CLI, Git integration, service mapping, connector permissions, source redaction and pilot measurements |
 
 Agree on workspace identity, event schemas, permission checks and failure behavior before parallel implementation. Keep the pilot behind a feature flag. Require a third-party onboarding exercise, tenant isolation tests and V1 regression results before expanding access.
 
@@ -198,4 +196,4 @@ Agree on workspace identity, event schemas, permission checks and failure behavi
 - [Approval and execution](../backend/app/action_api.py) and [shipping verification](../backend/app/shipping.py)
 - [Recovery UI](../frontend/src/components/live/order-recovery.tsx) and [sandbox prerequisites](../faults/guard/recovery/README.md)
 
-V1’s shipping adapter is lab-specific. The V2 demo establishes configurable event tracking only. Each real customer still needs an authorized event source and an operation-specific recovery contract.
+Keep business-operation recovery separate from source-code deployment. Each customer must authorize the relevant adapter and verification method.
