@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { layoutServices } from "@/lib/live/cases";
 import type { Edge } from "@/lib/live/types";
 
@@ -13,31 +13,58 @@ const ServiceGraph = dynamic(
 );
 
 export type Mark = "alert" | "cause" | "bad" | "good";
+const ROOMY = { x: 330, y: 168 };
 /** Which service calls which, drawn from what an investigation really saw. */
 export function CaseMap({
   edges,
   extra = [],
   marks = {},
   onSelect,
+  describe,
+  picked = "",
 }: {
   edges: Edge[];
   extra?: string[];
   marks?: Record<string, Mark | undefined>;
   onSelect?: (service: string) => void;
+  /** Fills each box with more than the name, and gives the map room for it. */
+  describe?: (service: string) => ReactNode;
+  /** Its connections stand out and the rest fades. */
+  picked?: string;
 }) {
+  const near = useMemo(
+    () =>
+      picked
+        ? new Set([
+            picked,
+            ...edges
+              .filter((e) => e.caller === picked || e.callee === picked)
+              .flatMap((e) => [e.caller, e.callee]),
+          ])
+        : null,
+    [edges, picked],
+  );
   const nodes = useMemo(() => {
     const names = [
       ...new Set([...edges.flatMap((e) => [e.caller, e.callee]), ...extra]),
     ];
-    return layoutServices(names, edges).map(({ name, x, y }) => ({
+    return layoutServices(names, edges, describe && ROOMY).map(({ name, x, y }) => ({
       id: name,
       position: { x, y },
-      data: { label: name },
-      className: `map-node ${marks[name] ? `map-${marks[name]}` : ""}`,
+      data: { label: describe ? describe(name) : name },
+      className: [
+        "map-node",
+        describe && "map-detail",
+        marks[name] && `map-${marks[name]}`,
+        name === picked && "map-picked",
+        near && !near.has(name) && "map-faded",
+      ]
+        .filter(Boolean)
+        .join(" "),
       sourcePosition: "right" as never,
       targetPosition: "left" as never,
     }));
-  }, [edges, extra, marks]);
+  }, [edges, extra, marks, describe, picked, near]);
   const lines = useMemo(
     () =>
       edges.map(({ caller, callee }) => ({
@@ -52,16 +79,20 @@ export function CaseMap({
               ? "#ff3b00"
               : "#8b8375",
         },
-        className:
-          marks[callee] === "cause" || marks[callee] === "bad"
-            ? "map-line-bad"
-            : undefined,
+        animated: Boolean(picked) && (caller === picked || callee === picked),
+        className: [
+          (marks[callee] === "cause" || marks[callee] === "bad") &&
+            "map-line-bad",
+          picked && caller !== picked && callee !== picked && "map-faded",
+        ]
+          .filter(Boolean)
+          .join(" "),
       })),
-    [edges, marks],
+    [edges, marks, picked],
   );
   return (
     <div className="case-map">
-      <ServiceGraph nodes={nodes} edges={lines} onSelectService={onSelect} />
+      <ServiceGraph nodes={nodes} edges={lines} tall={Boolean(describe)} onSelectService={onSelect} />
     </div>
   );
 }
