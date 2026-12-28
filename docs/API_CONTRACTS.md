@@ -39,7 +39,7 @@ Handle 400 invalid decisions, 401 sign-in, 403 permission, 409 state conflicts, 
 
 ## Business impact
 
-`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation, each successful recovery check and each watch, and a reviewer can ask for a new measurement. Money is not estimated.
+`impact` on a case holds how many requests failed during the incident. It is null until the first measurement. Exhibit measures by itself after each investigation, each successful recovery check, the first healthy reading of a watch and the end of it, and a reviewer can ask for a new measurement. Money is not estimated.
 
 `impact.services` holds the alerting service and `frontend`, where customers arrive. Services call each other, so one failed click can count on both. Do not add them up.
 

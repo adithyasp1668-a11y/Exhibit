@@ -126,6 +126,20 @@ def test_a_fix_that_holds(ward):
     assert ward.watch(case) == found and len(ward.checks(case)) == 1  # it is over
 
 
+def test_the_failed_requests_agree_with_the_readings(ward):
+    case = ward.fixed()
+    ward.svc.measure_impact(case)
+    assert {s.status for s in ward.svc.get(case).impact.services} == {"failing"}
+
+    ward.until(90)
+    inc = ward.svc.get(case)
+    assert ward.watch(case).status == "watching" and inc.proposed_action.recovery.below_limit
+    assert {s.status for s in inc.impact.services} == {"recovered"}  # not "still failing" until the watch ends
+
+    ward.until(150)
+    assert ward.watch(case).status == "watching" and ward.svc.get(case).impact == inc.impact  # once is enough
+
+
 def test_a_fix_that_does_not_help(ward):
     case = ward.fixed(command=RESTART)
     ward.until(285)

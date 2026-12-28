@@ -692,7 +692,9 @@ class CaseService:
             if finished:
                 self._end_watch(unit, inc, after)
             unit.save_incident(inc)
-        if finished:
+            # The case must not say "still failing" beside a healthy reading.
+            outdated = bool(check and current and check.below_limit and inc.impact and any(s.status == "failing" for s in inc.impact.services))
+        if finished or outdated:
             self.refresh_impact(incident_id)
 
     def _end_watch(self, unit: Unit, inc: Incident, found: RecoveryWatch) -> None:
