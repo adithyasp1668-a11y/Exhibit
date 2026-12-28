@@ -1,9 +1,5 @@
+import { ParticlePreloader } from "@/components/shared/particle-preloader";
+
 export default function Loading() {
-  return (
-    <div className="loading-view" role="status">
-      <span>Loading workspace…</span>
-      <div />
-      <div />
-    </div>
-  );
+  return <ParticlePreloader label="Loading workspace…" />;
 }

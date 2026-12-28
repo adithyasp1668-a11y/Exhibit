@@ -1,5 +1,5 @@
 {
-  "incident_id": "a2628e67-0ebc-4fed-ac6c-2608ec6b9bdf",
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
   "environment": "staging",
   "workflow": "checkout",
   "step": "shipping",
@@ -7,8 +7,8 @@
   "problem": "rejected",
   "title": "checkout: shipping rejected",
   "status": "open",
-  "opened_at": "2026-12-28T18:07:42.931541+00:00",
-  "updated_at": "2026-12-28T18:08:03.141128+00:00",
+  "opened_at": "2026-12-28T20:45:10.541588+00:00",
+  "updated_at": "2026-12-28T20:45:30.739948+00:00",
   "closed_at": null,
   "affected": 1,
   "unresolved": 1,
@@ -24,7 +24,7 @@
       "environment": "staging",
       "workflow": "checkout",
       "workflow_version": 1,
-      "updated_at": "2026-12-28T18:07:42.929117+00:00",
+      "updated_at": "2026-12-28T20:45:10.538855+00:00",
       "state": "incomplete",
       "reason": "shipping was explicitly rejected. Already succeeded: payment.",
       "failed_step": "shipping",
@@ -42,7 +42,7 @@
       "recovery_available": false,
       "outcome": null,
       "settled": false,
-      "incident_id": "a2628e67-0ebc-4fed-ac6c-2608ec6b9bdf"
+      "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59"
     }
   ],
   "evidence": [
@@ -51,7 +51,8 @@
       "kind": "event",
       "source": "billing",
       "service": null,
-      "observed_at": "2026-12-28T18:07:42.920245Z",
+      "observed_at": "2026-12-28T20:45:10.529789Z",
+      "received_at": "2026-12-28T20:45:10.538407+00:00",
       "stale": false,
       "healthy": false,
       "deployed_sha": null,
@@ -65,7 +66,8 @@
       "kind": "event",
       "source": "billing",
       "service": null,
-      "observed_at": "2026-12-28T18:07:42.794749Z",
+      "observed_at": "2026-12-28T20:45:10.416792Z",
+      "received_at": "2026-12-28T20:45:10.511882+00:00",
       "stale": false,
       "healthy": true,
       "deployed_sha": null,
@@ -79,7 +81,8 @@
       "kind": "metric",
       "source": "monitor",
       "service": "catalog",
-      "observed_at": "2026-12-28T18:07:42.961550+00:00",
+      "observed_at": "2026-12-28T20:45:10.606089+00:00",
+      "received_at": "2026-12-28T20:45:10.612327+00:00",
       "stale": false,
       "healthy": null,
       "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -98,7 +101,8 @@
       "kind": "request",
       "source": "monitor",
       "service": "catalog",
-      "observed_at": "2026-12-28T18:07:42.945426+00:00",
+      "observed_at": "2026-12-28T20:45:10.586037+00:00",
+      "received_at": "2026-12-28T20:45:10.592944+00:00",
       "stale": false,
       "healthy": false,
       "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -111,7 +115,7 @@
     }
   ],
   "report": {
-    "incident_id": "a2628e67-0ebc-4fed-ac6c-2608ec6b9bdf",
+    "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
     "model": "fixture, no model was called",
     "findings": [
       {
@@ -121,7 +125,8 @@
           "observation:monitor/r-1"
         ],
         "conflicting_ids": [],
-        "uncertainty": "The database itself was not checked."
+        "uncertainty": "The database itself was not checked.",
+        "confidence": "medium"
       }
     ],
     "gaps": [
@@ -140,12 +145,12 @@
     "reason": "The setting and the failing request agree",
     "cause": null,
     "reviewed_by": "alice",
-    "reviewed_at": "2026-12-28T18:08:03.141128+00:00"
+    "reviewed_at": "2026-12-28T20:45:30.739948+00:00"
   },
   "plans": [
     {
-      "plan_id": "21cc6ef8-3cf3-46f0-915a-842ce0a258a9",
-      "incident_id": "a2628e67-0ebc-4fed-ac6c-2608ec6b9bdf",
+      "plan_id": "f4b6b781-2f08-4131-8061-a666c3dad229",
+      "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
       "environment": "staging",
       "service": "catalog",
       "check_service": "catalog",
@@ -170,12 +175,12 @@
       ],
       "rollback": "Set it back.",
       "policy_revision": "7222b8761e0324a9",
-      "plan_digest": "aa692b1319bfc3052ab25650bc0dc9bf2ca6f63b05753f380f259c1ff8beb221",
-      "expires_at": "2026-12-28T18:23:03.185581+00:00",
+      "plan_digest": "fd62f687b8b7e2659ac2c21f9825ab2889e66785b0459b7eb2e25b3526d52322",
+      "expires_at": "2026-12-28T21:00:30.781615+00:00",
       "proposed_by": "alice",
-      "proposed_at": "2026-12-28T18:08:03.185581+00:00",
+      "proposed_at": "2026-12-28T20:45:30.781615+00:00",
       "approved_by": "carol",
-      "approved_at": "2026-12-28T18:08:03.247813+00:00",
+      "approved_at": "2026-12-28T20:45:30.833361+00:00",
       "dispatched_by": null,
       "dispatched_at": null,
       "applied_at": null,
@@ -221,6 +226,10 @@
           "ok": true,
           "detail": "The request check of catalog still fails."
         }
+      ],
+      "allowed_actions": [
+        "reject",
+        "execute"
       ],
       "verification": null
     }

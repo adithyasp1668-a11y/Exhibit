@@ -1,0 +1,39 @@
+{
+  "sources": [
+    {
+      "source": "monitor",
+      "environment": "staging",
+      "sampled_at": "2026-12-28T20:45:11.301727+00:00",
+      "received_at": "2026-12-28T20:45:11.309599+00:00",
+      "stale": false,
+      "services": [
+        {
+          "service": "catalog",
+          "requests_per_second": null,
+          "error_percent": 100.0,
+          "p95_ms": 41.0,
+          "unavailable": false
+        }
+      ],
+      "observations": [
+        {
+          "evidence_id": "observation:monitor/check-2",
+          "kind": "request",
+          "source": "monitor",
+          "service": "catalog",
+          "observed_at": "2026-12-28T20:45:11.213206+00:00",
+          "received_at": "2026-12-28T20:45:11.218384+00:00",
+          "stale": false,
+          "healthy": false,
+          "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "config": {
+            "DB_PORT": "5433"
+          },
+          "probe": null,
+          "summary": "GET /products answered 503",
+          "evidence_ref": null
+        }
+      ]
+    }
+  ]
+}

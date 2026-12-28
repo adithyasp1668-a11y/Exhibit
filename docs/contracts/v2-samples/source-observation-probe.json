@@ -3,7 +3,7 @@
   "service": "catalog",
   "kind": "metric",
   "fresh_for_s": 300,
-  "observed_at": "2026-12-28T18:07:42.961550+00:00",
+  "observed_at": "2026-12-28T20:45:10.606089+00:00",
   "healthy": null,
   "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "config": {},

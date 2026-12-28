@@ -3,7 +3,7 @@
   "service": "catalog",
   "kind": "request",
   "fresh_for_s": 300,
-  "observed_at": "2026-12-28T18:07:42.945426+00:00",
+  "observed_at": "2026-12-28T20:45:10.586037+00:00",
   "healthy": false,
   "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "config": {
