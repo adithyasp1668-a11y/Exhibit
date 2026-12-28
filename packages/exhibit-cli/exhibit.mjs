@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+
+import { readFile, writeFile } from "node:fs/promises";
+import { parseArgs, styleText } from "node:util";
+
+const configPath = "exhibit.json";
+const servicePattern = /^[a-z][a-z0-9_-]{0,63}$/;
+function ink(format, text, stream = process.stdout) {
+  if (!stream.isTTY || "NO_COLOR" in process.env || process.env.TERM === "dumb") {
+    return text;
+  }
+  return styleText(format, text, { stream });
+}
+
+function showHelp() {
+  console.log(`${ink(["bold", "yellow"], "EXHIBIT")}  Telemetry CLI
+
+${ink("bold", "SETUP")}
+  exhibit init --url <backend-origin> --service <service-slug>
+    Create exhibit.json in your project.
+  exhibit connect
+    Verify intake by sending a test snapshot with empty metrics.
+
+${ink("bold", "DIAGNOSTICS")}
+  exhibit doctor [--send]
+    Check local settings. Add --send to verify intake.
+
+${ink("bold", "TELEMETRY")}
+  exhibit snapshot --rps <number> --error-percent <number> --p95-ms <number>
+    Send one measured service snapshot.
+
+Run from your project root with EXHIBIT_API_KEY set in the environment.`);
+}
+
+function report(title, config, details) {
+  console.log(ink(["bold", "green"], title));
+  for (const [label, value] of [
+    ["Service", config.service],
+    ["Backend", config.url],
+    ...details,
+  ]) {
+    console.log(`  ${ink("dim", label.padEnd(13))} ${value}`);
+  }
+}
+
+function configFrom(url, service) {
+  const invalidUrl = "Use an HTTPS backend origin, or HTTP on localhost for testing.";
+  let origin;
+  try {
+    origin = new URL(url);
+  } catch {
+    throw new Error(invalidUrl);
+  }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
+  if (
+    (origin.protocol !== "https:" && !(loopback && origin.protocol === "http:")) ||
+    origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash
+  ) {
+    throw new Error(invalidUrl);
+  }
+  if (typeof service !== "string" || !servicePattern.test(service)) {
+    throw new Error("Use a lowercase service slug such as customworks-backend.");
+  }
+  return { url: origin.origin, service };
+}
+
+async function loadConfig() {
+  let data;
+  try {
+    data = JSON.parse(await readFile(configPath, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") throw new Error("Run exhibit init from this project directory first.");
+    throw new Error("Could not read exhibit.json as JSON.");
+  }
+  return configFrom(data?.url, data?.service);
+}
+
+function keyFromEnvironment() {
+  const key = process.env.EXHIBIT_API_KEY?.trim();
+  if (!key || !/^exh_[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error("Set EXHIBIT_API_KEY to an Exhibit workspace key.");
+  }
+  return key;
+}
+
+function metric(value, flag, max = Infinity) {
+  const number = Number(value);
+  if (!value?.trim() || !Number.isFinite(number) || number < 0 || number > max) {
+    const range = max === Infinity ? "a finite, non-negative number" : `a number between 0 and ${max}`;
+    throw new Error(`--${flag} must be ${range}.`);
+  }
+  return number;
+}
+
+async function sendSnapshot(config, key, metrics) {
+  let response;
+  try {
+    response = await fetch(`${config.url}/api/v2/service-snapshots`, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sampled_at: new Date().toISOString(),
+        services: [{ service: config.service, ...metrics }],
+      }),
+    });
+  } catch {
+    throw new Error("Could not reach the backend intake. Check the URL, TLS, and connectivity.");
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(`Exhibit rejected the workspace key (HTTP ${response.status}). Check the key and its status.`);
+  }
+  if (response.status === 404) {
+    throw new Error("Telemetry endpoint returned HTTP 404. Check the backend URL and that Exhibit V2 is enabled.");
+  }
+  if (response.status !== 202) {
+    throw new Error(`Exhibit did not accept the snapshot (HTTP ${response.status}).`);
+  }
+  const receipt = await response.json().catch(() => null);
+  if (receipt?.stored !== true) {
+    throw new Error("Exhibit accepted the request but did not store a new snapshot.");
+  }
+}
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  if (!command || command === "--help" || command === "help") {
+    showHelp();
+    return;
+  }
+  const options = {
+    init: { url: { type: "string" }, service: { type: "string" } },
+    connect: {},
+    doctor: { send: { type: "boolean" } },
+    snapshot: {
+      rps: { type: "string" },
+      "error-percent": { type: "string" },
+      "p95-ms": { type: "string" },
+    },
+  };
+  if (!Object.hasOwn(options, command)) throw new Error("Unknown command. Run exhibit --help.");
+  if (args.length === 1 && args[0] === "--help") {
+    showHelp();
+    return;
+  }
+  let values;
+  try {
+    ({ values } = parseArgs({ args, options: options[command] }));
+  } catch {
+    throw new Error("Invalid arguments. Run exhibit --help for the supported flags.");
+  }
+
+  if (command === "init") {
+    const config = configFrom(values.url, values.service);
+    try {
+      await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw new Error("Could not write exhibit.json.");
+      const previous = await loadConfig();
+      if (previous.url !== config.url || previous.service !== config.service) {
+        throw new Error("exhibit.json already exists. Edit it to change the backend or service.");
+      }
+      report("Configuration already up to date", config, [["Config file", configPath]]);
+      return;
+    }
+    report("Configuration created", config, [
+      ["Config file", configPath],
+      ["Next", "Set EXHIBIT_API_KEY, then run exhibit connect."],
+    ]);
+    return;
+  }
+
+  const config = await loadConfig();
+  const key = keyFromEnvironment();
+  if (command === "doctor" && !values.send) {
+    report("Local configuration valid", config, [
+      ["API key", "Present in environment"],
+      ["Next", "Run exhibit doctor --send to verify intake."],
+    ]);
+    return;
+  }
+
+  const metrics = command === "snapshot" ? {
+    requests_per_second: metric(values.rps, "rps"),
+    error_percent: metric(values["error-percent"], "error-percent", 100),
+    p95_ms: metric(values["p95-ms"], "p95-ms"),
+  } : {
+    requests_per_second: null,
+    error_percent: null,
+    p95_ms: null,
+  };
+  await sendSnapshot(config, key, metrics);
+  const details = [["Intake", "Stored · HTTP 202"]];
+  if (command === "snapshot") {
+    details.push(
+      ["Request rate", `${metrics.requests_per_second} req/s`],
+      ["Error rate", `${metrics.error_percent}%`],
+      ["p95 latency", `${metrics.p95_ms} ms`],
+    );
+  }
+  report(command === "snapshot" ? "Service snapshot sent" : "Test snapshot sent", config, details);
+}
+
+main().catch((error) => {
+  console.error(`${ink(["bold", "red"], "Exhibit error", process.stderr)}  ${error.message}`);
+  process.exitCode = 1;
+});
