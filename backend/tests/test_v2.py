@@ -298,3 +298,55 @@ def test_the_replay_command_shows_both_incomplete_transactions():
     assert "checkout v1 / order-201: INCOMPLETE" in done.stdout
     assert "subscription v1 / sub-104: INCOMPLETE" in done.stdout
     assert done.stdout.count("duplicate") == 4
+
+
+def test_connector_workspace_and_freshness(api):
+    from datetime import datetime, timedelta, timezone
+    import httpx
+    from integration.prometheus_connector import send
+
+    def prom(request):
+        query = request.url.params["query"]
+        value = "42" if "histogram_quantile" in query else "2" if "status_code" in query else "8"
+        return httpx.Response(200, json={"status": "success", "data": {"result": [{"value": [0, value]}]}})
+
+    def intake(request):
+        assert request.headers["Authorization"] == f"Bearer {ACME}"
+        result = api.post(request.url.path, json=json.loads(request.content), headers=bearer(ACME))
+        return httpx.Response(result.status_code, json=result.json())
+
+    with httpx.Client(base_url="http://prom", transport=httpx.MockTransport(prom)) as source, \
+            httpx.Client(base_url="https://exhibit", transport=httpx.MockTransport(intake),
+                         headers=bearer(ACME)) as destination:
+        send(source, destination, ["playback"])
+
+    url = "/api/v2/service-snapshots"
+    report = api.get(url, headers=bearer(ALICE)).json()["sources"][0]
+    assert report["services"][0]["p95_ms"] == 42
+    assert not report["stale"]
+    assert api.get(url, headers=bearer(BOB)).json()["sources"] == []
+    assert api.get(url, headers=bearer(ACME)).status_code == 401
+    old = {"sampled_at": (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat(),
+           "services": report["services"]}
+    assert not api.post(url, json=old, headers=bearer(ACME)).json()["stored"]
+    assert api.post(url, json=old, headers=bearer(GLOBEX)).json()["stored"]
+    assert api.get(url, headers=bearer(BOB)).json()["sources"][0]["stale"]
+    assert api.post(url, json={**old, "workspace": "acme"}, headers=bearer(GLOBEX)).status_code == 422
+
+
+@pytest.mark.parametrize("status,rows,expected", [
+    (503, [], {"unavailable": True}),
+    (200, [], {}),
+    (200, [{"value": [0, "0"]}], {"requests_per_second": 0.0}),
+])
+def test_connector_distinguishes_errors_from_no_traffic(status, rows, expected):
+    import httpx
+    from integration.prometheus_connector import sample
+
+    def handler(request):
+        return httpx.Response(status, json={"status": "success", "data": {"result": rows}})
+
+    with httpx.Client(base_url="http://prom", transport=httpx.MockTransport(handler)) as source:
+        result = sample(source, "identity", "2026-12-29T09:00:00Z")
+    assert result == {"service": "identity", "requests_per_second": None,
+                      "error_percent": None, "p95_ms": None, **expected}

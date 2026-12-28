@@ -258,7 +258,7 @@ export function LayersHome() {
             <h1>See how it knows.</h1>
             <p>
               AI that investigates cloud failures, anchors every claim to telemetry evidence, and
-              waits for your approval before anything changes.
+              deploys proven fixes within the limits you set.
             </p>
             <div className="lx-hero-ctas">
               <Link className="lx-button" href="/overview">

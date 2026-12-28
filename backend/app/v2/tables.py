@@ -55,3 +55,13 @@ class ConflictRow(V2Base):
     reason: Mapped[str] = mapped_column(Text)
     data: Mapped[str] = mapped_column(Text)
     received_at: Mapped[str] = mapped_column(Text)
+
+
+class ServiceSnapshotRow(V2Base):
+    """Only the latest report from each source is retained."""
+    __tablename__ = "v2_service_snapshots"
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    sampled_at: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)

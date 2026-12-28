@@ -191,6 +191,48 @@ def test_an_unknown_outcome_holds_the_linked_case_until_it_is_settled(svc, monke
         assert svc.approve(checkout, ACTION, "bob").status == "approved"
 
 
+@pytest.mark.parametrize("forget", ["reject", "rerun"])
+def test_losing_the_link_does_not_lose_the_lock(svc, forget):
+    payment, checkout = case(svc, "paymentservice"), case(svc, "checkoutservice")
+    for item in (payment, checkout):
+        svc.dry_run(item, ACTION, "alice")
+    svc.approve(payment, ACTION, "bob")
+    if forget == "reject":
+        svc.record_review(payment, ReviewIn(decision="reject", reason="Second thoughts"), "alice")
+    else:
+        inc = svc.start_investigation(payment)
+        inc.status = "failed"  # it ended without a diagnosis
+        svc.store.update_incident(inc)
+    assert linking.group(svc.store, svc.get(checkout)) == []
+    with pytest.raises(Conflict, match="no confirmed result"):
+        svc.approve(checkout, ACTION, "bob")
+    settle(svc, payment, "recovered")
+    with pytest.raises(Conflict, match="bad version back"):
+        svc.approve(checkout, ACTION, "bob")
+    with svc.store.unit() as unit:  # only a person can say that the two have nothing to do with each other
+        unit.decide_link(payment, checkout, "unlinked", "alice", "Different rollouts")
+    assert svc.approve(checkout, ACTION, "bob").status == "approved"
+
+
+def test_a_link_found_after_the_fix_ran_is_kept_too(svc):
+    payment = case(svc, "paymentservice")
+    svc.dry_run(payment, ACTION, "alice")
+    svc.approve(payment, ACTION, "bob")
+    settle(svc, payment, "recovered")
+    checkout = case(svc, "checkoutservice")  # diagnosed only now
+    svc.dry_run(checkout, ACTION, "alice")
+    svc.record_review(payment, ReviewIn(decision="reject", reason="Second thoughts"), "alice")
+    assert linking.group(svc.store, svc.get(checkout)) == []
+    with pytest.raises(Conflict, match="bad version back"):
+        svc.approve(checkout, ACTION, "bob")
+
+
+def test_nothing_is_kept_before_a_fix_runs(svc):
+    first, second = case(svc, "paymentservice"), case(svc, "checkoutservice")
+    svc.record_review(first, ReviewIn(decision="reject", reason="Wrong"), "alice")
+    assert not [row for item in (first, second) for row in svc.audit(item) if row["event"] == "incident_links_kept"]
+
+
 def test_unlinked_and_suggested_cases_do_not_hold_each_other(svc, cluster):
     first, second = case(svc, "paymentservice", diff=None), case(svc, "checkoutservice", diff=None)
     assert states(svc, first) == {second: "suggested"}
@@ -272,7 +314,8 @@ def test_the_simulators_own_evidence_links(simulator, svc, monkeypatch):
     now = datetime.now(timezone.utc)
     window = (now - timedelta(minutes=15)).isoformat(), now.isoformat()
     found = []
-    for n, service in enumerate(("checkoutservice", "frontend")):
+    # Two alerts about checkout. A frontend trace can be of a healthy page, and then nothing ties it to the change.
+    for n, service in enumerate(("checkoutservice", "checkoutservice")):
         inc = svc.get(case(svc, service, cause="checkoutservice"))
         records = [get_recent_changes("default", *window, f"CHG-9{n}"), get_traces(service, *window, 20, f"TRACE-9{n}")]
         for record in records:

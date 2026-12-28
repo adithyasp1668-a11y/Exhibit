@@ -2,6 +2,7 @@ import type { SessionInfo } from "@/types/contracts";
 import { explain, OFFLINE } from "@/lib/messages";
 import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
 import type {
+  Autopilot,
   Case,
   Config,
   CorrectedCause,
@@ -218,6 +219,9 @@ export const api = {
     request<EvidenceRecord>(`/api/exhibits/${id(evidenceId)}`),
   health: (service: string) => request<Health>(`/api/health/${id(service)}`),
   evaluation: () => request<Evaluation>("/api/eval/latest"),
+  autopilot: () => request<Autopilot>("/api/autopilot"),
+  stopAutopilot: () => post<Autopilot>("/api/autopilot/stop", {}),
+  resumeAutopilot: () => post<Autopilot>("/api/autopilot/resume/review", {}),
   lab: () => request<LabState>("/api/lab"),
   startLab: (choice: string) =>
     post<{ incident: string }>(`/api/lab/start/${id(choice)}`),

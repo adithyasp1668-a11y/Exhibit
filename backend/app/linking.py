@@ -6,7 +6,8 @@ leading cause of both is that kind of fault in that service. Change records cove
 so a shared change alone proves nothing. The same alerting service or the same diagnosis is only a
 suggestion for a reviewer. A reviewer's decision always wins.
 
-Links are worked out from the saved cases each time and never stored or copied into a case.
+Links are worked out from the saved cases each time and never copied into a case. Only the lock on fixes
+remembers them, see keep().
 Refused orders are left out: each is its own case with its own retry protection.
 """
 
@@ -136,6 +137,11 @@ def _changes(records: List[Dict[str, Any]]) -> Dict[Change, str]:
     return found
 
 
+def recorded_changes(store: CaseStore, inc: Incident) -> Dict[Change, str]:
+    """The rollouts in this case's evidence, each with the ID of the record that shows it."""
+    return _changes(_records(store, inc))
+
+
 def _failing_trace(records: List[Dict[str, Any]], service: str) -> Optional[str]:
     """A saved request with an error in this service, or in a call to it."""
     for record in records:
@@ -244,9 +250,39 @@ def _unfinished(inc: Incident, trail: List[Dict[str, Any]]) -> bool:
     return result is None
 
 
+def keep(store: CaseStore, unit: Unit, inc: Incident, running: bool = False) -> None:
+    """Save the links of a case that a fix depends on. Call it before the diagnosis changes or a fix starts.
+
+    Links are worked out from the diagnoses, so rejecting one or investigating again makes them disappear.
+    What already ran on the cluster does not disappear, and neither may the lock.
+    """
+    others = group(store, inc)
+    if not others or not (running or any(store.list_transactions(incident_id=c.id, kind="execute")[1] for c in (inc, *others))):
+        return
+    for case, linked in [(inc.id, {o.id for o in others}), *((o.id, {inc.id}) for o in others)]:
+        new = linked - _kept(store, case)
+        if new:
+            unit.audit(case, "incident_links_kept", {"others": sorted(new)})
+
+
+def _kept(store: CaseStore, incident_id: str) -> Set[str]:
+    return {other for row in store.list_audit(incident_id) if row["event"] == "incident_links_kept" for other in row["payload"]["others"]}
+
+
+def _held_with(store: CaseStore, inc: Incident) -> List[Incident]:
+    """The linked cases, and those that were linked when a fix ran. Only a reviewer's unlink ends the second kind."""
+    others = {other.id: other for other in group(store, inc)}
+    decisions = store.link_decisions(inc.id)
+    for key in _kept(store, inc.id) - set(others):
+        other = store.get_incident(key)
+        if other and decisions.get(key, {}).get("state") != "unlinked":
+            others[key] = other
+    return list(others.values())
+
+
 def blocker(store: CaseStore, unit: Unit, inc: Incident, command: str) -> Optional[str]:
     """Why this command must not run now because of a linked case, or None. Call it while holding the write lock."""
-    for other in group(store, inc):
+    for other in _held_with(store, inc):
         if any(tx.kind == "execute" for tx in unit.running_transactions(other.id)):
             return f"A fix is running on {other.id}, which has the same cause. Wait for its result"
         trail = store.list_audit(other.id)

@@ -44,7 +44,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:
-          "/api/:section(incidents|exhibits|transactions|health|eval|lab)/:path*",
+          "/api/:section(incidents|exhibits|transactions|health|eval|lab|autopilot)/:path*",
         destination: `${apiInternalUrl}/api/:section/:path*`,
       },
     ];

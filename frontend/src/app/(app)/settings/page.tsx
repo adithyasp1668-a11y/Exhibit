@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { AutopilotSettings } from "@/components/live/autopilot";
 import { LinkBadge, Problem } from "@/components/live/bits";
 import { useAction, useLive, useSignIn } from "@/components/live/provider";
 import { Heading, Panel } from "@/components/workspace/common";
@@ -77,6 +78,7 @@ export default function SettingsPage() {
         </div>
         <Problem>{error}</Problem>
       </Panel>
+      <AutopilotSettings />
       <Panel title="Connection" action={<LinkBadge />}>
         <div className="case-body">
           <dl className="facts">

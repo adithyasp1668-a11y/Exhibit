@@ -21,6 +21,7 @@ from . import action_api, audit_trail, case_api, investigations, observations, r
 from .action_gate import simulator_url
 from .api import api_router
 from .api.errors import case_error, http_error, store_unavailable, validation_error
+from .autopilot import Autopilot
 from .cases import CaseError, CaseService
 from .lab import lab_router
 from .orchestrator import InvestigationOrchestrator
@@ -67,6 +68,8 @@ def create_app(
         refusals = threading.Thread(target=watch.run, args=(lambda: investigations.start_refused(app.state.store), stopped),
                                     name="refused-orders", daemon=True)
         refusals.start()
+        # Its own thread too: it waits for investigations and commands. Without the setting it only finishes what it began.
+        threading.Thread(target=app.state.autopilot.run, args=(stopped,), name="autopilot", daemon=True).start()
         yield
         stopped.set()
         await asyncio.to_thread(watcher.join, 10)
@@ -98,6 +101,8 @@ def create_app(
     app.state.cases = cases
     app.state.orchestrator = orchestrator or InvestigationOrchestrator(store)
     app.state.copilot = copilot or Copilot(store)
+    app.state.autopilot = Autopilot(cases, app.state.orchestrator)
+    app.state.autopilot.start()
 
     app.state.sessions = sessions.Sessions()
     app.include_router(sessions.router)

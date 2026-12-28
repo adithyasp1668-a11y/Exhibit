@@ -21,6 +21,7 @@ import { useAction, useCase, useLive } from "@/components/live/provider";
 import { Freshness } from "@/components/live/freshness";
 import { IncidentTimeline } from "@/components/live/incident-timeline";
 import { ProviderChoice } from "@/components/live/provider-choice";
+import { AutomationPanel } from "@/components/live/autopilot";
 import { RelatedIncidents } from "@/components/live/related-incidents";
 import { ReviewForm } from "@/components/live/review-form";
 import {
@@ -379,6 +380,7 @@ export function Investigation({ id }: { id: string }) {
           )}
         </section>
         <section className="case-side">
+          <AutomationPanel item={item} />
           <Panel title="Is this the cause?">
             <div className="panel-copy">
               <ReviewForm

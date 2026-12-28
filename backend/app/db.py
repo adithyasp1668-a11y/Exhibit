@@ -73,6 +73,18 @@ class IncidentLinkRow(Base):
     decided_at: Mapped[str] = mapped_column(Text)
 
 
+class AutopilotSwitchRow(Base):
+    """Every time automatic fixes were turned on or stopped. The newest row counts."""
+
+    __tablename__ = "autopilot_switches"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    running: Mapped[bool]
+    changed_by: Mapped[str] = mapped_column(Text)
+    changed_at: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+
+
 class LabAnswerRow(Base):
     __tablename__ = "lab_answers"
 

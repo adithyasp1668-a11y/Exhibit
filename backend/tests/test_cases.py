@@ -330,3 +330,10 @@ def test_whoami(client):
     http, _ = client
     assert http.get("/api/me").status_code == 401
     assert http.get("/api/me", headers={"Authorization": f"Bearer {BOB}"}).json() == {"reviewer": "bob"}
+
+
+def test_a_pasted_command_or_a_shared_token_signs_nobody_in():
+    pasted = "$(openssl rand -hex 16)"
+    assert load_reviewers(f"alice:{pasted},bob:{pasted}") == {}
+    assert load_reviewers(f"alice:{ALICE},bob:{ALICE}") == {}
+    assert load_reviewers(f"alice:{ALICE},bob:{pasted}") == {ALICE: "alice"}

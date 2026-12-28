@@ -14,6 +14,11 @@ export EXHIBIT_ROLES="${roles%,}"
 export EXHIBIT_SIMULATOR_URL=http://127.0.0.1:19900 FRONTEND_ORIGIN=http://127.0.0.1:3101
 export PROMETHEUS_URL="$EXHIBIT_SIMULATOR_URL" LOKI_URL="$EXHIBIT_SIMULATOR_URL" JAEGER_URL="$EXHIBIT_SIMULATOR_URL"
 export ALERT_WEBHOOK_URL=http://127.0.0.1:18001/api/alerts/alertmanager K8S_NAMESPACE=default
+# The simulator signs its alerts with a token that only this run knows.
+export ALERTMANAGER_TOKEN=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+mode=${EXHIBIT_DEMO_MODE:-review}
+export EXHIBIT_AUTOPILOT=""
+if [[ "$mode" == auto ]]; then EXHIBIT_AUTOPILOT=1; fi
 export PYTHONPATH="$PWD/backend:$PWD/demo"
 python=backend/.venv/bin/python
 if [[ ! -x "$python" ]]; then python=demo/.local/venv/bin/python; fi
@@ -35,5 +40,5 @@ for attempt in {1..60}; do
 done
 kill -0 "$sim"
 kill -0 "$api"
-"$python" demo/seed.py
+if [[ "$mode" != auto ]]; then "$python" demo/seed.py; fi
 wait "$api"

@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Trace the fault. Prove the fix.</strong><br />
-  Evidence-backed incident investigation, Fault DNA root-cause analysis, and approval-gated recovery for distributed systems.
+  Evidence-backed incident investigation, Fault DNA root-cause analysis, and recovery within limits you set for distributed systems.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Kubernetes-kind-0e0e11?style=flat-square&logo=kubernetes&logoColor=326ce5" alt="Kubernetes" />
 </p>
 
-Exhibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exhibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini or OpenAI** to rank candidate root causes, anchors every claim to retained telemetry evidence, and requires **explicit human review and dry-run verification** before any remediation can execute.
+Exhibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exhibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini or OpenAI** to rank candidate root causes, anchors every claim to retained telemetry evidence, and checks every remediation with a dry run. A reviewer approves each fix, or you turn on [automatic fixes](#automatic-fixes): Exhibit then deploys a proven fix by itself and **hands every unclear case to a person**.
 
 Built in Bengaluru by **Team Telepath**.
 
@@ -66,7 +66,7 @@ Modern incident response breaks down in three ways:
 Exhibit enforces strict engineering discipline:
 - **Zero execution authority for the AI.** The model only proposes hypotheses and requests read-only observations.
 - **Facts vs. hypotheses are visually separated.** Claims backed by retained artifacts are marked as verified; unsupported ideas remain clearly provisional or inconclusive.
-- **Human-in-the-loop action gate.** Proposed remediations pass through dry-run checks and require explicit reviewer approval (with separation of duties) before execution.
+- **Gated actions.** Every remediation passes a dry run, and then needs a reviewer (with separation of duties) or, if you turned on automatic fixes, every one of their limits. Plain rules decide that, not the model.
 - **Honest failure states.** If a telemetry source or model is unavailable, Exhibit surfaces an explicit `unavailable` or `inconclusive` state rather than inventing confidence.
 
 ---
@@ -83,7 +83,8 @@ flowchart TB
     subgraph API["Backend · FastAPI + SQLite (Port 8000)"]
         ORCH["Orchestrator & Case Engine"]
         PL["Proof Linker"]
-        AG["Action Gate (Dry-Run + Reviewer Approval)"]
+        AG["Action Gate (Dry-Run + Reviewer or Limits)"]
+        AUTO["Autopilot (off by default)"]
         OD["Order DNA Bridge (order_dna.py)"]
         WATCH["Post-Fix Recovery Watch (5 min)"]
     end
@@ -107,6 +108,8 @@ flowchart TB
     WS -->|"REST + SSE"| API
     ORCH --> PL
     ORCH --> AG
+    AUTO --> ORCH
+    AUTO --> AG
     ORCH --> WATCH
     OD --> HF
     HF --> ADK
@@ -124,6 +127,7 @@ flowchart TB
 - **Evidence-Linked Root Cause Analysis:** Queries Prometheus, Loki, Jaeger, and Kubernetes events/diffs within scoped incident windows. Links every diagnosis claim to retained evidence IDs via `proof_linker.py`.
 - **Fault DNA Matrix (`member3/intelligence/dna.py`):** Classifies observations as supporting, contradicting, neutral, or unknown; isolates distinguishing evidence pairs; and abstains when unresolved alternatives remain.
 - **Approval-Gated Action Controls (`action_gate.py`):** Enforces dry-run verification, token-authenticated reviewers (`EXHIBIT_REVIEWERS`), and separation of duties (a different reviewer approves execution from the one who opened the case).
+- **Automatic Fixes (`autopilot.py`):** Takes a new alert through investigation, trial run, dry run, fix and recovery check without a person. Off by default. See [Automatic fixes](#automatic-fixes).
 - **Transaction Safety & Recovery Review:** Distinguishes uncertain dispatch timeouts from verified pre-dispatch rejections so operators never blindly trigger duplicate shipments or repeat charges.
 - **Post-Fix Watch (`watch.py`):** Monitors affected services for five minutes after remediation before confirming recovery.
 - **Built-in Simulator & Evaluation Harness:** Reproducible fault scenarios, offline seeded demo mode, and paired comparison against a raw-log baseline (`baseline/raw_log_prompt.py`).
@@ -164,6 +168,19 @@ Open **http://127.0.0.1:3101/incidents**
 Pre-configured demo sign-ins (name and code):
 - `Asha Demo`, `demo-reviewer-0001` — opened the seeded incidents
 - `Ben Demo`, `demo-reviewer-0002` — authorized to approve remediations
+
+**Automatic fixes, start to finish (about six minutes):**
+
+```bash
+./demo.sh auto
+```
+
+It breaks the simulated shop twice and tells you in the terminal what Exhibit does, while the website shows the same incidents:
+
+1. **A slow page.** Exhibit finds a likely cause but no safe fix, so it hands the incident to a person.
+2. **A broken checkout.** Cause and fix are clear, so Exhibit rolls the bad setting back within seconds, checks the service for five minutes, and closes the incident. Nobody approves anything.
+
+Press Enter to start each part. This runs on the simulator with local rules instead of an AI model, not on a real cluster. See [Automatic fixes](#automatic-fixes) for the limits.
 
 ### Option 2: Local Development
 
@@ -235,6 +252,7 @@ Key modules inside `backend/app/`:
 | `gemini_client.py`, `openai_client.py` | Provider selection, request handling and token accounting |
 | `proof_linker.py` | Validates and links diagnosis claims to retained evidence records |
 | `action_gate.py` | Enforces dry-run checks, reviewer authentication, and separation of duties |
+| `autopilot.py`, `autopilot_policy.py` | Fixes clear incidents by itself, and the limits it must stay within |
 | `auth.py` | Parses and validates `EXHIBIT_REVIEWERS` tokens |
 | `order_dna.py` | Bridges backend case evidence to `member3` (`intelligence.handoff.investigate`) |
 | `watch.py` | Tracks five-minute post-remediation recovery windows |
@@ -273,6 +291,16 @@ See [`member3/README.md`](member3/README.md) for limitations, integration decisi
 
 ---
 
+## Connect a microservices application
+
+Run the [Prometheus connector](integration/prometheus_connector.py) inside the application's network. It reads selected services and sends only request rate, error percentage and p95 latency to Exhibit over HTTPS. It needs Python 3.10+ and `httpx`, and a Prometheus instance exposing OpenTelemetry server span metrics (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket` with `service_name` and `span_kind` labels).
+
+1. Enable `EXHIBIT_V2=1` on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Set `EXHIBIT_V2_SOURCES` to a workspace and unique source with a private token, for example `acme/production:<token>`. Assign reviewers through `EXHIBIT_V2_MEMBERS`, for example `alice:acme`.
+2. On the connector host, set `EXHIBIT_URL` to the HTTPS origin of the Exhibit API, `PROMETHEUS_URL` to the local Prometheus origin, `EXHIBIT_SERVICES` to a comma-separated list of up to 50 service names, and `EXHIBIT_V2_TOKEN` to the matching source token. Keep the token in the host's secret store.
+3. Run `python integration/prometheus_connector.py` as a supervised process. Use a distinct source per environment. Open **Data sources → Connected services** as a workspace reviewer. Reports older than 90 seconds show as stale.
+
+The connector posts to `/api/v2/service-snapshots`. The workspace comes from the credential. Each source retains its latest snapshot only. The connector supports monitoring without granting access to application logs, traces, cluster credentials or recovery commands. Incident investigation still uses the configured investigation tools.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and configure the variables you need. Never commit real keys or tokens.
@@ -294,12 +322,38 @@ Copy `.env.example` to `.env` and configure the variables you need. Never commit
 | `KUBECONFIG` | — | Read-only kubeconfig for investigation tools |
 | `REMEDIATION_KUBECONFIG` | — | Narrowly scoped kubeconfig used only by the action gate |
 | `EXHIBIT_REVIEWERS` | — | Comma-separated `name:token` pairs (min 16-char tokens). Empty disables review/approval endpoints |
+| `EXHIBIT_AUTOPILOT` | — | `1` sets up automatic fixes. Empty means a person approves every fix |
 | `EXHIBIT_SIMULATOR_URL` | `http://127.0.0.1:9900` | Optional local simulator target |
 | `MAX_TOOL_CALLS` | `12` | Maximum read-only tool calls per investigation |
 | `MAX_ATTEMPTS` | `3` | Maximum investigation attempts |
 | `CONFIDENCE_THRESHOLD` | `0.6` | Minimum threshold for surfacing a lead |
 | `CONTEXT_BUDGET_TOKENS` | `30000` | Token budget cap per case |
 | `FRONTEND_ORIGIN` | `http://localhost:3000` | Allowed CORS origin for the backend |
+
+---
+
+## Automatic fixes
+
+Set `EXHIBIT_AUTOPILOT=1` on the backend. Exhibit then handles each new alert from Alertmanager by itself:
+
+```text
+alert → investigation → limits → trial on a copy → dry run → fix → five minutes of recovery checks → closed
+                          any limit not met, any failure, or a person stepping in → a person continues
+```
+
+It deploys a fix only while **all** of these hold. They are checked again at the moment the command starts:
+
+- One cause clearly stands out, with at least 80% confidence and two kinds of evidence, and nothing collected speaks against it.
+- The fix is a rollback, a restart, a scale or a memory limit, on the service that caused the problem.
+- A rollback undoes a change that Exhibit found in the records.
+- The fix worked in a trial on a copy, and the dry run passed.
+- Exhibit can measure whether the service recovers.
+- No related incident has a fix in progress.
+- The same service was not fixed automatically in the last 30 minutes.
+
+Exhibit tries one fix per incident and never a second one. Any operator can stop automatic fixes on the Settings page or with `POST /api/autopilot/stop`; only a reviewer can turn them on again. The switch survives a restart. The audit trail records automatic steps under `Exhibit autopilot`, never under a person's name.
+
+**Today the trial and the recovery measurement need the simulator.** On a real cluster Exhibit investigates by itself and hands every fix to a person, because it cannot copy the cluster or measure the recovery there. Exhibit repairs running services. It does not write or ship code.
 
 ---
 
@@ -327,6 +381,7 @@ Member 3's standalone tests live in `member3/intelligence/tests/` (`pytest -q in
 - **Product & API**
   - [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) — REST & SSE API contracts
   - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Visual and UI conventions
+  - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — What is built and what is planned, with diagrams
   - [`docs/LOCAL_DEMO.md`](docs/LOCAL_DEMO.md) — Walkthrough of the local demo
   - [`docs/LIVE_CHECK.md`](docs/LIVE_CHECK.md) — Live environment verification checklist
   - [`docs/MASTER_ROADMAP.md`](docs/MASTER_ROADMAP.md) — Roadmap and milestones

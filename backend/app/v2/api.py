@@ -1,4 +1,4 @@
-"""V2 routes. The only write is event intake. Nothing here can approve or run a recovery."""
+"""V2 routes. Only event and service snapshot intake can write. Nothing here can approve or run a recovery."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ from .. import sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
 from .access import Source, identify_source, load_members, load_sources
-from .contract import Event, load_workflows
+from .contract import Event, ServiceSnapshot, load_workflows
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 
 ROOT = Path(__file__).resolve().parents[3]
 intake = APIRouter(prefix="/api/v2", tags=["v2"])
+monitoring = APIRouter(prefix="/api/v2", tags=["v2"])
 reading = APIRouter(prefix="/api/v2/transactions", tags=["v2"])
 
 
@@ -33,6 +34,7 @@ def mount(app: FastAPI, store: CaseStore) -> None:
     if directory:
         app.state.v2.import_workflows(load_workflows(ROOT / directory))
     app.include_router(intake)  # has its own credential, see require_source
+    app.include_router(monitoring, dependencies=[Depends(sessions.authorize)])
     app.include_router(reading, dependencies=[Depends(sessions.authorize)])
 
 
@@ -78,3 +80,18 @@ def transaction(workflow: str, transaction_id: str, request: Request, response: 
     if found is None:
         raise HTTPException(404, "Unknown transaction")
     return found
+
+
+@intake.post("/service-snapshots", status_code=202)
+def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source = Depends(require_source)):
+    try:
+        stored = request.app.state.v2.record_snapshot(source.workspace, source.name, snapshot)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    return {"stored": stored}
+
+
+@monitoring.get("/service-snapshots")
+def service_snapshots(request: Request, response: Response, workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"sources": request.app.state.v2.snapshots(workspace)}

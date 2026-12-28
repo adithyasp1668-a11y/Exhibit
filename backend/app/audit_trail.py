@@ -14,6 +14,7 @@ from .api.deps import get_store
 from .case_api import page
 from .db import AuditRow
 from .recovery_api import utc
+from .autopilot_policy import ACTOR as AUTOPILOT
 from .watch import ACTOR as WATCHER
 
 router = APIRouter(prefix="/api/v1/recovery/audit", tags=["recovery"])
@@ -123,7 +124,7 @@ def read(db, incident_id=None):
         for entry in _entries(row.event_type, said, known):
             items.append({**empty, **entry, "id": row.id, "incident_id": row.incident_id, "occurred_at": utc(row.created_at),
                           "reason": entry.get("reason") or None,
-                          "actor_type": "system" if entry["actor_id"] in ("system", WATCHER) else "person"})
+                          "actor_type": "system" if entry["actor_id"] in ("system", WATCHER, AUTOPILOT) else "person"})
     return sorted(items, key=lambda item: (item["occurred_at"], item["id"]), reverse=True)
 
 

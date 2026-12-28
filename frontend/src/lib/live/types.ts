@@ -126,7 +126,25 @@ export interface ServiceImpact {
   total_requests: number | null;
   error_rate_pct: number | null;
 }
+/** What Exhibit did with an incident by itself. */
+export interface Automation {
+  status: "working" | "watching" | "fixed" | "handed_over";
+  step: string;
+  started_at: string;
+  finished_at: string | null;
+  reason: string | null;
+  checks: { label: string; ok: boolean; detail: string }[];
+}
+export interface Autopilot {
+  available: boolean;
+  running: boolean;
+  changed_by: string | null;
+  changed_at: string | null;
+  reason: string | null;
+  limits: string[];
+}
 export interface Case {
+  automation?: Automation | null;
   review_before_dry_run?: boolean;
   id: string;
   alert_name: string;

@@ -8,11 +8,11 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from typing import Any, Dict, Iterable, List, Optional
 
-from sqlalchemy import Engine, func, insert, select, tuple_
+from sqlalchemy import Engine, func, insert, select, tuple_, update
 
-from .contract import Event, Workflow, WorkflowError
+from .contract import Event, ServiceSnapshot, Workflow, WorkflowError
 from .state import derive
-from .tables import ConflictRow, EventRow, TransactionRow, V2Base, WorkflowRow
+from .tables import ConflictRow, EventRow, ServiceSnapshotRow, TransactionRow, V2Base, WorkflowRow
 
 
 class UnknownWorkflow(ValueError):
@@ -56,6 +56,38 @@ class Ledger:
     def _workflow(db: Any, name: str, version: int) -> Optional[Workflow]:
         data = db.scalar(select(WorkflowRow.data).where(WorkflowRow.id == name, WorkflowRow.version == version))
         return Workflow.model_validate_json(data) if data else None
+
+    def record_snapshot(self, workspace: str, source: str, snapshot: ServiceSnapshot) -> bool:
+        """A delayed delivery must never replace a newer sample."""
+        sampled = snapshot.sampled_at.astimezone(timezone.utc)
+        with self._write() as db:
+            now = datetime.now(timezone.utc)
+            if (sampled - now).total_seconds() > 30:
+                raise ValueError("Sample time is ahead of the server clock")
+            target = ServiceSnapshotRow
+            scope = (target.workspace == workspace, target.source == source)
+            previous = db.scalar(select(target.sampled_at).where(*scope))
+            if previous and sampled <= datetime.fromisoformat(previous):
+                return False
+            values = dict(sampled_at=sampled.isoformat(), received_at=now.isoformat(),
+                          data=snapshot.model_dump_json())
+            if previous:
+                db.execute(update(target).where(*scope).values(**values))
+            else:
+                db.execute(insert(target).values(workspace=workspace, source=source, **values))
+        return True
+
+    def snapshots(self, workspace: str) -> list[dict]:
+        with self._engine.connect() as db:
+            rows = db.execute(select(ServiceSnapshotRow).where(
+                ServiceSnapshotRow.workspace == workspace).order_by(ServiceSnapshotRow.source)).all()
+        now = datetime.now(timezone.utc)
+        return [
+            {"source": row.source, "sampled_at": row.sampled_at, "received_at": row.received_at,
+             "stale": (now - datetime.fromisoformat(row.sampled_at)).total_seconds() > 90,
+             "services": json.loads(row.data)["services"]}
+            for row in rows
+        ]
 
     def record(self, workspace: str, source: str, event: Event) -> bool:
         """Stores the event and returns True, or returns False for an identical replay."""

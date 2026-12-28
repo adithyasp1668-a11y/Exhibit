@@ -130,7 +130,7 @@ function AfterRun({ item, fix }: { item: Case; fix: Fix }) {
   );
 }
 
-/** From a suggested command to a checked repair. Nothing runs without a person. */
+/** From a suggested command to a checked repair. A person approves it here; autopilot.tsx shows the ones Exhibit runs by itself. */
 export function FixPanel({ item }: { item: Case }) {
   const { reload, refresh, openSteps } = useLive();
   const { reviewer } = useSignIn();
@@ -144,7 +144,7 @@ export function FixPanel({ item }: { item: Case }) {
         <p className="quiet-note">
           {item.status === "new" || item.status === "investigating"
             ? "A fix may be suggested once the cause is known."
-            : "No safe automatic fix was suggested. This one needs a person."}
+            : "No safe fix was suggested. This one needs a person."}
         </p>
         <FixOptions item={item} />
       </div>

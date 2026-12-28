@@ -89,3 +89,25 @@ def load_workflows(directory: Union[str, Path]) -> List[Workflow]:
     if not paths:
         raise WorkflowError(f"No workflow files in {directory}")
     return [load_workflow(path) for path in paths]
+
+
+class ServiceSample(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    service: Slug
+    requests_per_second: float | None = Field(ge=0)
+    error_percent: float | None = Field(ge=0, le=100)
+    p95_ms: float | None = Field(ge=0)
+    unavailable: bool = False
+
+
+class ServiceSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sampled_at: AwareDatetime
+    services: List[ServiceSample] = Field(min_length=1, max_length=50)
+
+    @field_validator("services")
+    @classmethod
+    def unique_services(cls, services: List[ServiceSample]) -> List[ServiceSample]:
+        if len({sample.service for sample in services}) != len(services):
+            raise ValueError("Duplicate service")
+        return services

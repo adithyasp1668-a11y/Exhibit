@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, ApiError, followCase, restoreSession } from "@/lib/live/client";
-import { mergeSteps } from "@/lib/live/cases";
+import { mergeSteps, stepsForPeople } from "@/lib/live/cases";
 import { getReviewer, useReviewer } from "@/lib/live/reviewer";
 import type { Case, Config, OpenStep, Step } from "@/lib/live/types";
 
@@ -79,7 +79,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       signedOut.current = false;
       setLink("online");
       setConfig(settings);
-      setOpenSteps(open);
+      setOpenSteps(stepsForPeople(open, list));
       if (before === changes.current) setCases(list);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -95,7 +95,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const busy = cases?.some((item) => item.status === "investigating") ?? false;
+  const busy = cases?.some(
+      (item) =>
+        item.status === "investigating" ||
+        item.automation?.status === "working",
+    ) ?? false;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;

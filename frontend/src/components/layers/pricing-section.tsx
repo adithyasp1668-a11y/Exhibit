@@ -162,7 +162,8 @@ export function PricingSection() {
           <span>
             No payment processing is active during the pilot. Plan limits and commercial pricing
             are indicative and validated during onboarding. A tier enables capabilities — only your
-            customer policy and an explicit human approval can authorize execution.
+            customer policy can authorize execution: a person approves each fix, or you turn on
+            automatic fixes within fixed limits.
           </span>
         </p>
       </div>

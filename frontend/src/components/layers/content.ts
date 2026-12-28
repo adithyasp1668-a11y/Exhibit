@@ -1,10 +1,10 @@
 /** The product in one sentence. The words light up as the page scrolls. */
 export const STATEMENT =
-  "When a cloud service fails, Exhibit finds the likely cause, shows you the evidence, and waits for your approval before anything changes.";
+  "When a cloud service fails, Exhibit finds the likely cause, shows you the evidence, and deploys a proven fix within the limits you set. Everything else waits for a person.";
 
 /** Key guarantees displayed beneath the hero CTA. */
 export const HERO_METRICS = [
-  { value: "0", label: "Autonomous writes without human approval" },
+  { value: "0", label: "Automatic fixes outside your limits" },
   { value: "≤ 3", label: "Ranked causes anchored to retained telemetry" },
   { value: "Read-only", label: "Outbound connector keeps credentials inside your VPC" },
 ] as const;
@@ -15,7 +15,7 @@ export const FEATURES = [
   { name: "Evidence for every claim", text: "Each claim links to the metric, log or trace behind it. Anything without proof is marked as a guess.", image: "evidence", alt: "Glass plates engraved with log lines, a trace and a rising metric" },
   { name: "Fault DNA", text: "The smallest set of evidence that tells one cause from another.", image: "dna", alt: "A board of copper pins with four raised above the rest" },
   { name: "Honest uncertainty", text: "When the evidence isn’t enough, Exhibit says so and lists what is missing.", image: "uncertain", alt: "A copper ring with one section left as clear glass" },
-  { name: "Human approval", text: "Exhibit proposes a fix and checks it first. Nothing runs until a person approves.", image: "approve", alt: "A single copper button set in a graphite plate" },
+  { name: "You set the limits", text: "Exhibit tries a fix on a copy first. It deploys only what you allowed, and asks a person about the rest.", image: "approve", alt: "A single copper button set in a graphite plate" },
   { name: "Recovery checks", text: "After a fix, it keeps watching the service and warns you if the problem returns.", image: "recover", alt: "A copper line that swings sharply, then runs smooth" },
 ] as const;
 
@@ -36,7 +36,7 @@ export const ARCHITECTURE_FLOW = [
   { title: "Read-only connector", detail: "Outbound HTTPS · no inbound ports" },
   { title: "Redaction & allowlist", detail: "Strips secrets & PII before export" },
   { title: "Evidence engine", detail: "Fault DNA & cited AI findings" },
-  { title: "Approval gate", detail: "Dry-run + human sign-off to execute" },
+  { title: "Approval gate", detail: "Dry-run, then a person or your limits" },
 ] as const;
 
 export type IntegrationStep = {
@@ -184,7 +184,7 @@ steps: [payment, activation]
     summary:
       "Replay a synthetic fault, inspect the correlated timeline and Fault DNA matrix, and run Shadow Mode with zero production writes. Enable policy-gated recovery only once your team trusts the evidence.",
     duration: "14-day pilot",
-    guarantee: "0 production writes until policy and human approval are enabled",
+    guarantee: "0 production writes until you enable them",
     fileLabel: "CLI · quick local rehearsal",
     highlights: [
       "Test offline with zero API keys using ./demo.sh",
@@ -264,7 +264,7 @@ export const PRICING_TIERS: PricingTier[] = [
       "Two-person approval & separation of duties",
       "Optional Enterprise SSO (OIDC)",
     ],
-    footnote: "Every remediation still requires explicit human approval.",
+    footnote: "Automatic fixes are off until you turn them on.",
   },
   {
     id: "enterprise",
