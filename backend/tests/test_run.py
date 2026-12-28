@@ -25,7 +25,6 @@ def rehearsal(monkeypatch, tmp_path, capsys):
             monkeypatch.delenv(name)
     assert run.init(tmp_path / "new") == 0
     settings = dotenv_values(tmp_path / "new" / "backend.env")
-    monkeypatch.setattr(run, "check_programs", lambda found: True)
 
     def look(**changes):
         for name, value in {**settings, **changes}.items():

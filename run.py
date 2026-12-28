@@ -239,12 +239,11 @@ def check_gemini(found: Found, places, investigator: str) -> None:
 
 
 def check(found: Found) -> bool:
-    if check_programs(found):
-        check_basics(found)
-        if on("EXHIBIT_V2"):
-            check_v2(found)
-        else:
-            found.notes.append("V2 is off.")
+    check_basics(found)
+    if on("EXHIBIT_V2"):
+        check_v2(found)
+    else:
+        found.notes.append("V2 is off.")
     return found.show()
 
 
@@ -359,14 +358,13 @@ def main() -> int:
     if (args.action == "init") != (args.folder is not None):
         parser.error("init needs a folder, and only init takes one")
     found = Found()
-    if not check_programs(found) or (args.action != "init" and found.errors):
+    if not check_programs(found):
         found.show()
         return 1
     if args.action == "init":
         return init(args.folder)
     load(args.env)
     print("Checking the settings ...", flush=True)
-    found = Found()
     if args.action == "start":
         check_ports(found)
     if not check(found):
