@@ -37,7 +37,10 @@ def generate(model, contents, config):
     config = config or types.GenerateContentConfig()
     instruction = config.system_instruction or ""
     payload = {"model": model, "store": False}
-    if config.temperature is not None:
+    if model.startswith("gpt-6"):
+        # Chat Completions only allows function tools on GPT-6 with reasoning off.
+        payload["reasoning_effort"] = "none"
+    elif config.temperature is not None:
         payload["temperature"] = config.temperature
     if config.response_mime_type == "application/json":
         payload["response_format"] = {"type": "json_object"}

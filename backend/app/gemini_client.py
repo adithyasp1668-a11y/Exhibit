@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 import re
@@ -10,6 +11,8 @@ from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .tools.redact import redact_text
+
+log = logging.getLogger("exhibit")
 
 MAX_RETRIES = 3
 # With a fallback configured, an overloaded model gets one retry before we move on.
@@ -55,8 +58,9 @@ def price_per_1m(model: str, today: Optional[date] = None) -> Tuple[float, float
     GEMINI_PRICE_INPUT_PER_1M and GEMINI_PRICE_OUTPUT_PER_1M override it, e.g. for another model.
     """
     if model.startswith("gpt-"):
-        return (float(os.getenv("OPENAI_PRICE_INPUT_PER_1M") or 0.40),
-                float(os.getenv("OPENAI_PRICE_OUTPUT_PER_1M") or 1.60))
+        default = (0.10, 0.50) if model.startswith("gpt-6-luna") else (0.40, 1.60)
+        return (float(os.getenv("OPENAI_PRICE_INPUT_PER_1M") or default[0]),
+                float(os.getenv("OPENAI_PRICE_OUTPUT_PER_1M") or default[1]))
     if "flash-lite" in model:
         default = (0.30, 2.50)
     elif (today or date.today()) < date(2027, 1, 1):
@@ -83,7 +87,7 @@ def configured_models() -> List[str]:
 def provider_models() -> Dict[str, List[str]]:
     return {
         "gemini": configured_models(),
-        "openai": [os.getenv("OPENAI_MODEL") or "gpt-4.1-mini"],
+        "openai": [os.getenv("OPENAI_MODEL") or "gpt-6-luna"],
     }
 
 
@@ -196,13 +200,17 @@ class GeminiClient:
         if self.openai:
             from .openai_client import generate
             if not os.getenv("OPENAI_API_KEY"):
-                raise GeminiUnavailable("OPENAI_API_KEY is not configured")
+                log.warning("OPENAI_API_KEY is not configured")
+                raise GeminiUnavailable("The AI model is not configured")
             try:
                 response = generate(self.model, contents, config)
             except Exception as exc:
+                # Case messages reach the website, so only the server log names the provider.
+                log.warning("OpenAI request failed: %s %s", type(exc).__name__,
+                            getattr(getattr(exc, "response", None), "status_code", ""))
                 if getattr(exc, "response", None) is not None:
-                    raise GeminiUnavailable(f"OpenAI HTTP {exc.response.status_code}") from exc
-                raise GeminiUnavailable(f"OpenAI request failed: {type(exc).__name__}") from exc
+                    raise GeminiUnavailable(f"AI model HTTP {exc.response.status_code}") from exc
+                raise GeminiUnavailable(f"AI model request failed: {type(exc).__name__}") from exc
             self._account(response)
             return response
         client = self._get_client()

@@ -9,13 +9,13 @@ services:
     autoDeploy: false
     envVars:
       - key: EXHIBIT_AI_PROVIDER
-        value: gemini
+        value: openai
       - key: EXHIBIT_AI_MODE
         value: compact
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_MODEL
-        value: gpt-4.1-mini
+        value: gpt-6-luna
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

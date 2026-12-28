@@ -43,7 +43,7 @@ def diagnostic(exc):
             getattr(exc, "response", None), "status_code", None
         )
         if str(code).isdigit() and 400 <= int(code) <= 599:
-            return ("OpenAI" if isinstance(exc, httpx.HTTPStatusError) and exc.request.url.host == "api.openai.com" else "Gemini") + " HTTP " + str(code)
+            return ("AI model" if isinstance(exc, httpx.HTTPStatusError) and exc.request.url.host == "api.openai.com" else "Gemini") + " HTTP " + str(code)
         if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
             return "Request timed out"
         if isinstance(exc, (httpx.TransportError, ConnectionError)):
@@ -73,6 +73,8 @@ async def openai(model, payload, usage):
                 ],
                 "response_format": {"type": "json_object"},
                 "max_completion_tokens": 2048,
+                # Reasoning would use up the token limit above.
+                **({"reasoning_effort": "none"} if model.startswith("gpt-6") else {}),
             },
         )
         response.raise_for_status()
@@ -254,7 +256,7 @@ async def run(
         return finish("quota_exhausted")
     provider = os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
     if provider == "openai":
-        configured = os.getenv("OPENAI_API_KEY") and job.model_id == (os.getenv("OPENAI_MODEL") or "gpt-4.1-mini")
+        configured = os.getenv("OPENAI_API_KEY") and job.model_id == (os.getenv("OPENAI_MODEL") or "gpt-6-luna")
         propose = openai
     else:
         configured = (provider == "gemini" and (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
@@ -338,7 +340,7 @@ async def run(
                         hypothesis_id="H" + str(len(hs) + 1),
                         service=c.service,
                         fault_type=c.fault_type,
-                        rationale="Gemini candidate for review",
+                        rationale="AI candidate for review",
                         supporting_ids=c.citations,
                         contradicting_ids=[],
                         uncertainty="Unverified",
@@ -414,9 +416,9 @@ async def run(
             await emit("fault_dna", "completed", critical)
             winner = next((h for h in hs if h.hypothesis_id == lead), None)
             reason = (
-                "Gemini supplied no candidate. Review the positive readings and missing checks."
+                "The AI supplied no candidate. Review the positive readings and missing checks."
                 if not hs
-                else "Gemini marked this case uncertain."
+                else "The AI marked this case uncertain."
                 if p.unknown
                 else "No candidate has independent positive evidence."
                 if not any(h.supporting_ids for h in hs)

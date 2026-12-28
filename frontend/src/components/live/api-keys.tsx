@@ -9,7 +9,7 @@ import {
   type CreatedKey,
 } from "@/lib/live/api-keys";
 import { when } from "@/lib/live/cases";
-import { request } from "@/lib/live/client";
+import { ApiError, request } from "@/lib/live/client";
 import { Problem, SignInFirst, Tag } from "./bits";
 import { useAction, useLoad, useSignIn } from "./provider";
 import "./api-keys.css";
@@ -42,9 +42,9 @@ function NewKey({ made, close }: { made: CreatedKey; close: () => void }) {
         <span role="status">{copied}</span>
       </div>
       <p className="quiet-note">
-        For the Prometheus connector, set it as <code>EXHIBIT_V2_TOKEN</code>.
-        Other systems send it as <code>Authorization: Bearer</code> to{" "}
-        <code>/api/v2/events</code>.
+        For the Exhibit CLI, paste this key into guided setup or set{" "}
+        <code>EXHIBIT_API_KEY</code> in your telemetry worker. The Prometheus
+        connector uses <code>EXHIBIT_V2_TOKEN</code>.
       </p>
     </section>
   );
@@ -62,7 +62,18 @@ function Keys() {
   const { busy, error, run, setError } = useAction();
   const { data, error: failed, reload } = useLoad(
     reviewer ? `api-keys:${reviewer.name}` : null,
-    () => request<{ workspace: string; keys: ApiKey[] }>(PATH),
+    async () => {
+      try {
+        return await request<{ workspace: string; keys: ApiKey[] }>(PATH);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          throw new Error(
+            "The API key endpoint is unavailable. Ask your Exhibit admin to check the dashboard’s backend URL and enable V2 on the backend.",
+          );
+        }
+        throw error;
+      }
+    },
   );
   const [made, setMade] = useState<CreatedKey>();
   const [source, setSource] = useState("");

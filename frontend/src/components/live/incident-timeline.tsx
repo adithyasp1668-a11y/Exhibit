@@ -43,7 +43,7 @@ function Events({ items }: { items: TimelineItem[] }) {
           </time>
           <p>{plainCauses(event.text)}</p>
           {(event.actor_id || event.source !== "system") && (
-            <small>By {event.actor_id ?? (event.source === "openai" ? "OpenAI" : "Gemini")}</small>
+            <small>By {event.actor_id ?? "AI"}</small>
           )}
           {event.reason && <small>Reason: {event.reason}</small>}
           {event.transaction_id && (

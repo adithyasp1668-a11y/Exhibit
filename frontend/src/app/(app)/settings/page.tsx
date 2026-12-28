@@ -93,15 +93,12 @@ export default function SettingsPage() {
               </dd>
             </div>
             <div>
-              <dt>Default AI model</dt>
-              <dd>{config?.models[0] ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Available providers</dt>
+              <dt>AI analysis</dt>
               <dd>
                 {config
-                  ? Object.keys(config.ai_providers ?? {}).map((name) =>
-                      name === "openai" ? "OpenAI" : "Gemini").join(", ") || "None configured"
+                  ? Object.keys(config.ai_providers ?? {}).length
+                    ? "Set up"
+                    : "Not set up"
                   : "—"}
               </dd>
             </div>

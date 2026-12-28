@@ -401,12 +401,16 @@ def test_openai_diagnosis(monkeypatch):
     monkeypatch.setenv("EXHIBIT_AI_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
     monkeypatch.setenv("OPENAI_API_KEY", "test")
+    for name in ("OPENAI_MODEL", "OPENAI_PRICE_INPUT_PER_1M", "OPENAI_PRICE_OUTPUT_PER_1M"):
+        monkeypatch.delenv(name, raising=False)
     def post(url, **kwargs):
         assert kwargs["headers"]["Authorization"] == "Bearer test"
         assert kwargs["json"]["store"] is False
         assert kwargs["json"]["response_format"] == {"type": "json_object"}
+        assert kwargs["json"]["model"] == "gpt-6-luna"
+        assert kwargs["json"]["reasoning_effort"] == "none" and "temperature" not in kwargs["json"]
         return httpx.Response(200, json={
-            "model": "gpt-4.1-mini",
+            "model": "gpt-6-luna",
             "choices": [{"finish_reason": "stop", "message": {"content": diagnosis(["CHG-1"]).text}}],
             "usage": {"prompt_tokens": 100, "total_tokens": 120},
         })
@@ -414,9 +418,10 @@ def test_openai_diagnosis(monkeypatch):
     monkeypatch.setattr(httpx, "post", post)
     client = GeminiClient(provider="openai")
     result = client.generate("Diagnose", types.GenerateContentConfig(
-        response_mime_type="application/json", response_schema=GeminiDiagnosisOut))
+        response_mime_type="application/json", response_schema=GeminiDiagnosisOut, temperature=0.1))
     assert GeminiDiagnosisOut.model_validate_json(result.text).causes
     assert client.calls == 1 and client.total_tokens == 120
+    assert client.cost_usd == pytest.approx((100 * 0.10 + 20 * 0.50) / 1_000_000)
 
 
 def test_approved_rollback_fixes_the_simulated_fault_and_a_dry_run_does_not(lab):

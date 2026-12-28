@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { readFile, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { parseArgs, styleText } from "node:util";
 
 const configPath = "exhibit.json";
@@ -16,6 +18,8 @@ function showHelp() {
   console.log(`${ink(["bold", "yellow"], "EXHIBIT")}  Telemetry CLI
 
 ${ink("bold", "SETUP")}
+  exhibit
+    Start guided setup in an interactive terminal.
   exhibit init --url <backend-origin> --service <service-slug>
     Create exhibit.json in your project.
   exhibit connect
@@ -64,21 +68,24 @@ function configFrom(url, service) {
   return { url: origin.origin, service };
 }
 
-async function loadConfig() {
+async function loadConfig({ optional = false } = {}) {
   let data;
   try {
     data = JSON.parse(await readFile(configPath, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") throw new Error("Run exhibit init from this project directory first.");
+    if (error.code === "ENOENT") {
+      if (optional) return null;
+      throw new Error("Run exhibit from this project directory to set up the connection.");
+    }
     throw new Error("Could not read exhibit.json as JSON.");
   }
   return configFrom(data?.url, data?.service);
 }
 
-function keyFromEnvironment() {
-  const key = process.env.EXHIBIT_API_KEY?.trim();
+function workspaceKey(value) {
+  const key = value?.trim();
   if (!key || !/^exh_[A-Za-z0-9_-]+$/.test(key)) {
-    throw new Error("Set EXHIBIT_API_KEY to an Exhibit workspace key.");
+    throw new Error("Use an Exhibit workspace API key beginning with exh_.");
   }
   return key;
 }
@@ -124,8 +131,89 @@ async function sendSnapshot(config, key, metrics) {
   }
 }
 
+const testMetrics = {
+  requests_per_second: null,
+  error_percent: null,
+  p95_ms: null,
+};
+
+async function saveConfig(config) {
+  try {
+    await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
+    return true;
+  } catch (error) {
+    if (error.code !== "EEXIST") throw new Error("Could not write exhibit.json.");
+    const previous = await loadConfig();
+    if (previous.url !== config.url || previous.service !== config.service) {
+      throw new Error("exhibit.json already exists. Edit it to change the backend or service.");
+    }
+    return false;
+  }
+}
+
+async function guidedSetup() {
+  const configOnDisk = await loadConfig({ optional: true });
+  let hideInput = false;
+  const output = new Writable({
+    write(chunk, encoding, done) {
+      if (hideInput) done();
+      else process.stdout.write(chunk, encoding, done);
+    },
+  });
+  const terminal = createInterface({ input: process.stdin, output, terminal: true });
+  const cancelled = new AbortController();
+  terminal.on("SIGINT", () => cancelled.abort());
+  const ask = (prompt) => terminal.question(prompt, { signal: cancelled.signal });
+
+  try {
+    console.log(`\n${ink(["bold", "yellow"], "EXHIBIT")}  Connect your project\n`);
+    console.log(ink("bold", "1  Sign in or create an account"));
+    console.log("   https://exhibit-smoky.vercel.app/login");
+    console.log("   In Exhibit, open Data sources → API keys and create a staging key.");
+    await ask("   Press Enter when you have the key. ");
+
+    console.log(`\n${ink("bold", "2  Set up telemetry")}`);
+    const config = configOnDisk ?? configFrom(
+      (await ask("   Exhibit backend URL: ")).trim(),
+      (await ask("   Service slug (e.g. customworks-backend): ")).trim(),
+    );
+    if (configOnDisk) {
+      console.log(`   Using ${config.service} at ${config.url}`);
+    }
+
+    process.stdout.write("   Paste your workspace API key (hidden): ");
+    hideInput = true;
+    let key;
+    try {
+      key = workspaceKey(await ask(""));
+    } finally {
+      hideInput = false;
+      process.stdout.write("\n");
+    }
+
+    console.log(`\n${ink("bold", "3  Verify connection")}`);
+    await sendSnapshot(config, key, testMetrics);
+    await saveConfig(config);
+    report("Connected to Exhibit", config, [
+      ["Intake", "Test snapshot stored · HTTP 202"],
+      ["Config file", configPath],
+      ["Next", "Set EXHIBIT_API_KEY in your monitoring worker to send metrics later."],
+    ]);
+  } catch (error) {
+    if (!cancelled.signal.aborted) throw error;
+    console.log("\nSetup cancelled.");
+    process.exitCode = 130;
+  } finally {
+    terminal.close();
+  }
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (!command && process.stdin.isTTY && process.stdout.isTTY) {
+    await guidedSetup();
+    return;
+  }
   if (!command || command === "--help" || command === "help") {
     showHelp();
     return;
@@ -154,14 +242,7 @@ async function main() {
 
   if (command === "init") {
     const config = configFrom(values.url, values.service);
-    try {
-      await writeFile(configPath, JSON.stringify(config, null, 2) + "\n", { flag: "wx" });
-    } catch (error) {
-      if (error.code !== "EEXIST") throw new Error("Could not write exhibit.json.");
-      const previous = await loadConfig();
-      if (previous.url !== config.url || previous.service !== config.service) {
-        throw new Error("exhibit.json already exists. Edit it to change the backend or service.");
-      }
+    if (!(await saveConfig(config))) {
       report("Configuration already up to date", config, [["Config file", configPath]]);
       return;
     }
@@ -173,7 +254,7 @@ async function main() {
   }
 
   const config = await loadConfig();
-  const key = keyFromEnvironment();
+  const key = workspaceKey(process.env.EXHIBIT_API_KEY);
   if (command === "doctor" && !values.send) {
     report("Local configuration valid", config, [
       ["API key", "Present in environment"],
@@ -186,11 +267,7 @@ async function main() {
     requests_per_second: metric(values.rps, "rps"),
     error_percent: metric(values["error-percent"], "error-percent", 100),
     p95_ms: metric(values["p95-ms"], "p95-ms"),
-  } : {
-    requests_per_second: null,
-    error_percent: null,
-    p95_ms: null,
-  };
+  } : testMetrics;
   await sendSnapshot(config, key, metrics);
   const details = [["Intake", "Stored · HTTP 202"]];
   if (command === "snapshot") {

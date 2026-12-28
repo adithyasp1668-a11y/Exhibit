@@ -45,7 +45,7 @@ function Benchmark() {
     <>
       <p className="quiet-note">
         {data.scenarios_count} known faults, {data.runs_per_scenario} run
-        {data.runs_per_scenario === 1 ? "" : "s"} each, using {data.model}.
+        {data.runs_per_scenario === 1 ? "" : "s"} each.
       </p>
       <div className="table-scroll">
         <table>

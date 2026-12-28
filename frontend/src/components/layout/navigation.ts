@@ -60,7 +60,7 @@ export const destinations = [
     href: "/investigations",
     label: "Investigations",
     hint: "See what the AI checked",
-    keywords: "analysis investigate gemini openai chatgpt history diagnosis",
+    keywords: "analysis investigate ai history diagnosis",
     icon: ScanLine,
   },
   {

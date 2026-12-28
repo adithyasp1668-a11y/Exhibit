@@ -211,7 +211,7 @@ export default function IntegrationsPage() {
     };
   });
   const online = link === "online" && config;
-  const models = Object.values(config?.ai_providers ?? {}).flat();
+  const aiReady = Object.keys(config?.ai_providers ?? {}).length > 0;
   const byAlert = cases?.find((item) => !item.submitted_by);
   cards.push(
     {
@@ -224,14 +224,14 @@ export default function IntegrationsPage() {
       seen: byAlert ? `Last alert ${when(byAlert.firing_time)} UTC` : "",
     },
     {
-      name: "AI model",
-      type: online && models.length ? models.join(", ") : "Investigator",
+      name: "AI analysis",
+      type: "Investigator",
       icon: ScanLine,
       description: online
-        ? `Reads the evidence and suggests a cause. ${models.length ? "Default: " + config.models[0] + "." : "No API key configured."}`
+        ? `Reads the evidence and suggests a cause.${aiReady ? "" : " No API key configured."}`
         : "Reads the evidence and suggests a cause.",
-      tone: online && models.length ? "good" : "quiet",
-      state: !online ? "Not known" : models.length ? "Configured" : "Missing key",
+      tone: online && aiReady ? "good" : "quiet",
+      state: !online ? "Not known" : aiReady ? "Configured" : "Missing key",
       seen: "",
     },
     {
@@ -287,12 +287,8 @@ export default function IntegrationsPage() {
         <Problem>Can’t connect to Exhibit. We’ll retry automatically.</Problem>
       )}
       <LinkBadge />
-      {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && (
-        <>
-          <ApiKeysPanel />
-          <ServiceMetrics />
-        </>
-      )}
+      <ApiKeysPanel />
+      {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ServiceMetrics />}
       <div className="source-grid">
         {cards.map(
           ({ name, type, icon: Icon, description, tone, state, seen }) => (

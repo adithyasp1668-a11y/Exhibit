@@ -293,7 +293,7 @@ Copy `.env.example` to `.env` and configure the variables you need. Never commit
 | `EXHIBIT_AI_PROVIDER` | `gemini` | Default provider for investigations, Copilot and order analysis. Set to `openai` to use OpenAI. |
 | `EXHIBIT_AI_MODE` | `compact` | One diagnosis request with review before dry run. Use `agent` for iterative tool calls. |
 | `OPENAI_API_KEY` | — | Server-only OpenAI API key |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI Chat Completions model |
+| `OPENAI_MODEL` | `gpt-6-luna` | OpenAI Chat Completions model |
 | `GEMINI_API_KEY` | — | Gemini API key for live investigations |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model |
 | `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash` | Fallback model order in agent mode |

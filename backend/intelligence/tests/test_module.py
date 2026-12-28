@@ -362,6 +362,7 @@ def test_openai_proposal(monkeypatch):
     async def fake(self, url, **kwargs):
         assert kwargs["headers"]["Authorization"] == "Bearer test"
         assert kwargs["json"]["store"] is False
+        assert kwargs["json"]["reasoning_effort"] == "none"
         return httpx.Response(200, request=httpx.Request("POST", url), json={
             "usage": {"prompt_tokens": 10, "completion_tokens": 5},
             "choices": [{"finish_reason": "stop", "message": {
@@ -371,6 +372,6 @@ def test_openai_proposal(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake)
     usage = {}
-    result = asyncio.run(engine.openai("gpt-4.1-mini", "{}", usage))
+    result = asyncio.run(engine.openai("gpt-6-luna", "{}", usage))
     assert result.unknown and not result.candidates
     assert usage == {"input_tokens": 10, "output_tokens": 5}

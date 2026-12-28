@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { request } from "@/lib/live/client";
+import { ApiError, request } from "@/lib/live/client";
 import { parseServiceManifest } from "@/lib/live/service-map";
 import { Problem } from "./bits";
 import { useLive, useLoad, useSignIn } from "./provider";
@@ -14,9 +14,18 @@ export function ServiceMapImport() {
   const installation = params.get("installation_id");
   const code = params.get("code");
   const state = params.get("state");
-  const connection = useLoad(reviewer?.name ?? null, () =>
-    request<{ install_url: string | null; repositories: string[] }>("/api/v2/github/connection"),
-  );
+  const connection = useLoad(reviewer?.name ?? null, async () => {
+    try {
+      return await request<{ install_url: string | null; repositories: string[] }>(
+        "/api/v2/github/connection",
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        throw new Error("GitHub connection is unavailable. Ask your Exhibit admin to check the dashboard’s backend URL and enable V2 on the backend.");
+      }
+      throw error;
+    }
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -132,6 +141,9 @@ export function ServiceMapImport() {
         )}
       </div>
       {loading && <p role="status">Working…</p>}
+      {reviewer.roles.includes("operator") && connection.data && !connection.data.install_url && (
+        <Problem>Ask your Exhibit admin to configure the GitHub App on the backend to connect a repository.</Problem>
+      )}
       {!!connection.data?.repositories.length && (
         <p className="quiet-note">Connected repositories: {connection.data.repositories.join(", ")}</p>
       )}

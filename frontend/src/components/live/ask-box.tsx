@@ -5,7 +5,6 @@ import { api } from "@/lib/live/client";
 import type { Case } from "@/lib/live/types";
 import { Problem } from "./bits";
 import { EvidenceChips } from "./evidence";
-import { ProviderChoice } from "./provider-choice";
 import { useAction } from "./provider";
 
 const STARTERS = [
@@ -23,7 +22,6 @@ export function AskBox({
   onOpen: (id: string) => void;
 }) {
   const { busy, error, run } = useAction();
-  const [provider, setProvider] = useState("");
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<
     { question: string; answer: string; cited: string[] }[]
@@ -39,7 +37,7 @@ export function AskBox({
     const asked = text.trim();
     if (asked.length < 2 || busy) return;
     void run("ask", async () => {
-      const reply = await api.ask(item.id, asked, provider);
+      const reply = await api.ask(item.id, asked);
       setAnswers((list) => [
         {
           question: asked,
@@ -53,7 +51,6 @@ export function AskBox({
   };
   return (
     <div className="stack">
-      <ProviderChoice onChange={setProvider} disabled={Boolean(busy)} />
       <form
         className="ask"
         onSubmit={(event) => {

@@ -7,13 +7,18 @@ cd /path/to/Exhibit
 npm pack ./packages/exhibit-cli
 ```
 
-From the CustomWorks repo, install that tarball and create the connection config.
+From the CustomWorks repo, install that tarball and open the guided setup.
 
 ```sh
-npm install --no-save --package-lock=false /path/to/Exhibit/exhibit-cli-0.1.1.tgz
-npx exhibit init --url https://your-exhibit-backend.example --service customworks-backend
+npm install --no-save --package-lock=false /path/to/Exhibit/exhibit-cli-0.1.2.tgz
+npx exhibit
 ```
 
+The CLI guides you through signing in to the dashboard in your browser, creating
+a workspace key, and pasting it into a hidden terminal prompt. It sends a test
+snapshot before saving the non-secret connection settings. Use a staging key.
+
+For scripted setup, use `npx exhibit init --url <backend-origin> --service customworks-backend`.
 Use the Exhibit backend origin with V2 enabled. For a local backend, an origin such as
 `http://localhost:8000` works. The generated `exhibit.json` contains the backend
 origin and service slug. Running the same init command again is safe.
