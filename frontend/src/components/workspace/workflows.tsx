@@ -205,7 +205,7 @@ function Details({
         <p>{data.reason}</p>
         <p className="quiet-note">
           Follows {data.workflow} version {data.workflow_version}. No transaction
-          retry endpoint exists in V2; outcome recording documents what an
+          retry endpoint is available; outcome recording documents what an
           operator verified externally.
         </p>
       </section>
@@ -236,7 +236,7 @@ function Details({
           <h2>Retry eligibility</h2>
           <Tag tone={data.retry.allowed ? "wait" : "bad"}>
             {data.retry.allowed
-              ? "Checks passed (no V2 retry executor)"
+              ? "Checks passed (retry execution unavailable)"
               : "Retry blocked"}
           </Tag>
           <ul className="plain-list" style={{ marginTop: 8 }}>
@@ -297,10 +297,10 @@ export function Workflows() {
     <>
       <Heading
         title="Workflows"
-        description="Follow any multi-step transaction, inspect step evidence and retry eligibility, open linked V2 incidents, or record a verified external outcome."
+        description="Follow any multi-step transaction, inspect step evidence and retry eligibility, open linked workflow incidents, or record a verified external outcome."
       >
         <Link className="control" href="/v2-incidents">
-          V2 Incidents
+          Workflow incidents
         </Link>
       </Heading>
       {!reviewer ? (

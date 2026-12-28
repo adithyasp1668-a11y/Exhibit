@@ -8,7 +8,7 @@ export default function Page() {
     <Suspense
       fallback={
         <p className="quiet-note" role="status">
-          Loading V2 incidents…
+          Loading workflow incidents…
         </p>
       }
     >

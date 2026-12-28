@@ -21,7 +21,7 @@ export function ServiceMapImport() {
       );
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
-        throw new Error("GitHub connection is unavailable. Ask your Exhibit admin to check the dashboard’s backend URL and enable V2 on the backend.");
+        throw new Error("GitHub connection is unavailable. Ask your Exhibit admin to check the backend URL and workspace configuration.");
       }
       throw error;
     }

@@ -68,7 +68,7 @@ function Keys() {
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) {
           throw new Error(
-            "The API key endpoint is unavailable. Ask your Exhibit admin to check the dashboard’s backend URL and enable V2 on the backend.",
+            "The API key endpoint is unavailable. Ask your Exhibit admin to check the backend URL and workspace configuration.",
           );
         }
         throw error;

@@ -537,7 +537,7 @@ function IncidentDetailView({
     <div className="stack" style={{ width: "100%" }}>
       <div className="case-line" style={{ width: "100%" }}>
         <button className="text-link" onClick={onBack}>
-          ← All V2 incidents
+          ← All workflow incidents
         </button>
         <code>{detail.incident_id}</code>
         <Tag tone="quiet">env: {detail.environment}</Tag>
@@ -934,7 +934,7 @@ export function V2Incidents() {
   return (
     <>
       <Heading
-        title="V2 Incidents"
+        title="Workflow incidents"
         description="Inspect multi-step workflow failures, cited findings, missing evidence, human reviews, and policy-gated recovery plans."
       >
         <Link className="control" href="/workflows">
@@ -944,7 +944,7 @@ export function V2Incidents() {
 
       {!reviewer ? (
         <SignInFirst>
-          Sign in to inspect your workspace&apos;s V2 incidents and recovery plans.
+          Sign in to inspect your workspace&apos;s workflow incidents and recovery plans.
         </SignInFirst>
       ) : selectedId ? (
         <IncidentDetailView
@@ -1004,7 +1004,7 @@ export function V2Incidents() {
                 Loading…
               </p>
             ) : items.length === 0 ? (
-              <Blank title={statusFilter === "all" && !envFilter ? "No V2 incidents yet" : "No incident matches these filters"}>
+              <Blank title={statusFilter === "all" && !envFilter ? "No workflow incidents yet" : "No incident matches these filters"}>
                 An incident opens when a connected source reports a rejected,
                 timed out or conflicting workflow step, or when monitoring sees
                 a service fail twice in a row.

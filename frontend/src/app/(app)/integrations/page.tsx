@@ -50,7 +50,7 @@ function ServiceMetrics() {
   const sources: V2ServiceSnapshot[] = shown?.sources ?? [];
   return (
     <Panel
-      title="Connected services (V2 snapshots)"
+      title="Connected services"
       action={
         <button className="control" disabled={loading} onClick={reload}>
           {loading ? "Checking…" : "Refresh snapshots"}

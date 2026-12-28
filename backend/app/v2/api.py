@@ -101,7 +101,7 @@ def require_observer(request: Request, authorization: str = Header(""), source: 
 def workspace_of(request: Request, actor: str = Depends(require_reviewer)) -> str:
     workspace = request.app.state.v2_members.get(actor)
     if workspace is None:
-        raise HTTPException(403, "Your account is not in a V2 workspace")
+        raise HTTPException(403, "Your account is not assigned to an Exhibit workspace")
     return workspace
 
 

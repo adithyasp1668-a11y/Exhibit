@@ -7,10 +7,7 @@ import {
   ShieldCheck,
   ChartNoAxesCombined,
   Cable,
-  HeartPulse,
   Settings2,
-  Workflow,
-  Siren,
 } from "lucide-react";
 
 export const destinations = [
@@ -22,33 +19,6 @@ export const destinations = [
       "home dashboard report a problem new incident create alert failure start",
     icon: LayoutDashboard,
   },
-  {
-    href: "/business-recovery",
-    label: "Business recovery",
-    hint: "See if customers have recovered, not only the services",
-    keywords:
-      "dashboard money exposure orders transactions pending recovered percentage timeline health",
-    icon: HeartPulse,
-  },
-  // V2 preview. The pages themselves are not found when the flag is off.
-  ...(process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
-    ? ([
-        {
-          href: "/v2-incidents",
-          label: "V2 Incidents",
-          hint: "Investigate V2 failures, review diffs, approve recovery",
-          keywords: "v2 incidents findings plans approvals verify reconcile policy",
-          icon: Siren,
-        },
-        {
-          href: "/workflows",
-          label: "Workflows",
-          hint: "Follow any multi-step transaction",
-          keywords: "v2 subscription activation checkout events steps",
-          icon: Workflow,
-        },
-      ] as const)
-    : []),
   {
     href: "/incidents",
     label: "Incidents",
@@ -112,6 +82,9 @@ const at = (href: (typeof destinations)[number]["href"]) =>
   destinations.find((item) => item.href === href)!;
 
 export function currentSection(path: string) {
+  if (path === "/business-recovery") return { href: path, label: "Business recovery" };
+  if (path === "/v2-incidents") return { href: path, label: "Workflow incidents" };
+  if (path === "/workflows") return { href: path, label: "Workflows" };
   if (path === "/transactions" || path === "/approvals") return at("/recovery");
   if (path === "/evaluation") return at("/reports");
   if (path.startsWith("/incidents/")) return at("/incidents");
