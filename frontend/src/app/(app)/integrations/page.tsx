@@ -205,9 +205,9 @@ export default function IntegrationsPage() {
       name: "GitHub",
       type: "Source code",
       icon: GitBranch,
-      description: "Open an incident’s Git tab to inspect a commit and a local patch. Repository access requires a server-side connection.",
+      description: "Scan repositories configured for this workspace from the Services page. Use an incident’s Git tab to inspect a commit or local patch.",
       tone: "quiet",
-      state: "Manual review only",
+      state: "Workspace configuration required",
       seen: "",
     });
   }

@@ -40,6 +40,7 @@ import {
   type EvidenceKind,
 } from "@/lib/live/cases";
 import { api } from "@/lib/live/client";
+import { connectedEdges, mapEdges } from "@/lib/live/service-map";
 import type { Case, Step } from "@/lib/live/types";
 
 const VIEWS = ["Summary", "Evidence", "Map", "Timeline", "Git", "Ask"] as const;
@@ -202,10 +203,18 @@ function Evidence({
 }
 
 function ServiceView({ item }: { item: Case }) {
+  const { manifest, compareTraces } = useLive();
+  const declared = compareTraces ? manifest : undefined;
   const cause = item.corrected_cause?.service ?? item.causes[0]?.service;
   const edges = useMemo(
-    () => edgesNear(serviceEdges([item]), [item.service, cause ?? ""]),
-    [item, cause],
+    () => {
+      const observed = serviceEdges([item]);
+      const roots = [item.service, cause ?? ""];
+      return process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
+        ? connectedEdges(mapEdges(observed, declared), roots)
+        : edgesNear(observed, roots);
+    },
+    [item, cause, declared],
   );
   const marks = useMemo(() => {
     const found: Record<string, Mark> = { [item.service]: "alert" };
@@ -227,9 +236,21 @@ function ServiceView({ item }: { item: Case }) {
         </span>
         An arrow means “calls”.
       </p>
-      <CaseMap edges={edges} marks={marks} />
+      {declared && <p className="quiet-note">
+        {declared.environment} · Dashed connections come from the imported map.
+      </p>}
+      <CaseMap edges={edges} marks={marks} describe={declared ? (id) => {
+        const service = declared.services.find((entry) => entry.id === id);
+        return service ? <>
+          <strong>{service.label}</strong>
+          <code>{id}</code>
+          <span>{service.kind} · {service.provider}</span>
+        </> : id;
+      } : undefined} />
       <p className="quiet-note">
-        Only the services next to the problem are shown.{" "}
+        {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
+          ? "Showing connected services in this incident."
+          : "Only the services next to the problem are shown."}{" "}
         <Link className="text-link" href="/services">
           See all services
         </Link>

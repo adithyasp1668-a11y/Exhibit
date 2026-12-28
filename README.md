@@ -291,6 +291,12 @@ See [`member3/README.md`](member3/README.md) for limitations, integration decisi
 
 ---
 
+## Discover services from GitHub
+
+Enable V2 on the backend and build the frontend with `NEXT_PUBLIC_EXHIBIT_V2=1`. Assign the operator to a V2 workspace, then set `EXHIBIT_V2_GITHUB_REPOS` on the backend to comma-separated `workspace:owner/repository` entries. Configure `EXHIBIT_V2_GITHUB_TOKEN` server-side with read-only Contents access for private repositories. Public repositories can be scanned without a token.
+
+Open **Services → Scan GitHub repositories**. The scan reads a bounded selection of source and configuration files at each repository's default-branch commit. It maps Vercel configuration, Render Blueprints, literal calls to recognized Render hosts, and supported SDK imports. The resulting map is a source-derived view. Deployment records and traces are required to establish what is running and which paths were exercised.
+
 ## Connect a microservices application
 
 Run the [Prometheus connector](integration/prometheus_connector.py) inside the application's network. It reads selected services and sends only request rate, error percentage and p95 latency to Exhibit over HTTPS. It needs Python 3.10+ and `httpx`, and a Prometheus instance exposing OpenTelemetry server span metrics (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket` with `service_name` and `span_kind` labels).

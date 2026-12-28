@@ -11,6 +11,7 @@ import {
 } from "react";
 import { api, ApiError, followCase, restoreSession } from "@/lib/live/client";
 import { mergeSteps, stepsForPeople } from "@/lib/live/cases";
+import type { ServiceManifest } from "@/lib/live/service-map";
 import { getReviewer, useReviewer } from "@/lib/live/reviewer";
 import type { Case, Config, OpenStep, Step } from "@/lib/live/types";
 
@@ -20,6 +21,10 @@ interface Live {
   /** False when the backend has nobody set up who could sign in. */
   canSignIn: boolean;
   config: Config | null;
+  manifest?: ServiceManifest;
+  setManifest: (manifest?: ServiceManifest) => void;
+  compareTraces: boolean;
+  setCompareTraces: (enabled: boolean) => void;
   /** Newest first. Null until they have loaded once. */
   cases: Case[] | null;
   /** Steps that ended without a clear result and need a person. */
@@ -44,7 +49,22 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const changes = useRef(0);
   const loaded = useRef(false);
   const signedOut = useRef(true);
-  const name = useReviewer()?.name;
+  const reviewer = useReviewer();
+  const name = reviewer?.name;
+  const [localMap, setLocalMap] = useState<{
+    owner: typeof reviewer;
+    manifest: ServiceManifest;
+    compare: boolean;
+  }>();
+  const active = localMap?.owner === reviewer ? localMap : undefined;
+  const manifest = active?.manifest;
+  const compareTraces = active?.compare ?? false;
+  const setManifest = useCallback((next?: ServiceManifest) => {
+    setLocalMap(reviewer && next ? { owner: reviewer, manifest: next, compare: false } : undefined);
+  }, [reviewer]);
+  const setCompareTraces = useCallback((compare: boolean) => {
+    setLocalMap((previous) => previous && { ...previous, compare });
+  }, []);
 
   const put = useCallback((item: Case) => {
     changes.current++;
@@ -127,8 +147,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [busy, name, refresh]);
 
   const value = useMemo(
-    () => ({ link, canSignIn, config, cases, openSteps, refresh, put, reload }),
-    [link, canSignIn, config, cases, openSteps, refresh, put, reload],
+    () => ({ link, canSignIn, config, cases, openSteps, refresh, put, reload, manifest, setManifest, compareTraces, setCompareTraces }),
+    [link, canSignIn, config, cases, openSteps, refresh, put, reload, manifest, setManifest, compareTraces, setCompareTraces],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

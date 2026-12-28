@@ -6,12 +6,15 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
+import httpx
+import yaml
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 
 from .. import sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
+from . import github_map
 from .access import Source, identify_source, load_members, load_sources
 from .contract import Event, ServiceSnapshot, load_workflows
 from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
@@ -125,3 +128,19 @@ def revoke_key(key_id: str, request: Request, response: Response, actor: str = D
     if revoked is None:
         raise HTTPException(404, "Unknown API key")
     return revoked
+
+
+@monitoring.post("/github/service-map")
+def github_service_map(response: Response, workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    repos = github_map.repositories(workspace)
+    if not repos:
+        raise HTTPException(503, "No GitHub repositories are configured for this workspace.")
+    try:
+        return github_map.scan(repos)
+    except httpx.HTTPStatusError as error:
+        status = error.response.status_code
+        detail = "GitHub could not read the configured repositories."
+        raise HTTPException(502, f"{detail} GitHub returned HTTP {status}.") from None
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError, yaml.YAMLError, RecursionError):
+        raise HTTPException(502, "GitHub scan failed or returned unsupported repository data.") from None
