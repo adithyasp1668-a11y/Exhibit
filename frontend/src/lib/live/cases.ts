@@ -308,7 +308,11 @@ export const edgesNear = (edges: Edge[], services: string[]) =>
   );
 
 /** Callers on the left, what they depend on to the right. Loops do not hang it. */
-export function layoutServices(names: string[], edges: Edge[]) {
+export function layoutServices(
+  names: string[],
+  edges: Edge[],
+  gap = { x: 215, y: 76 },
+) {
   const depth = new Map(names.map((name) => [name, 0]));
   for (let pass = 0; pass < names.length; pass++) {
     let moved = false;
@@ -333,8 +337,8 @@ export function layoutServices(names: string[], edges: Edge[]) {
       const members = columns.get(column)!;
       return members.map((name, y) => ({
         name,
-        x: x * 215,
-        y: (y + (tallest - members.length) / 2) * 76,
+        x: x * gap.x,
+        y: (y + (tallest - members.length) / 2) * gap.y,
       }));
     });
 }

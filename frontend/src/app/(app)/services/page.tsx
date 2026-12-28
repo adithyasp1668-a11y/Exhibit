@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Expand, Minimize, Network, RotateCw } from "lucide-react";
 import { LinkBadge, Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
@@ -9,6 +9,15 @@ import { ServiceInspector } from "@/components/live/service-inspector";
 import { Blank, Heading } from "@/components/workspace/common";
 import { alertTitle, caseState, serviceEdges, when } from "@/lib/live/cases";
 import { api, request } from "@/lib/live/client";
+import {
+  calledBy,
+  callersOf,
+  dependents,
+  serviceRole,
+  serviceState,
+} from "@/lib/live/services";
+import type { Edge } from "@/lib/live/types";
+import type { ServiceSummary } from "@/types/contracts";
 
 const METRICS: [string, string][] = [
   ["error_rate", "Failed requests"],
@@ -62,10 +71,93 @@ function ServiceReadings({ service }: { service: string }) {
   );
 }
 
+const MARK: Partial<Record<Mark, string>> = {
+  alert: "Raised an alert",
+  cause: "Likely cause",
+};
+const titles = (names: string[]) =>
+  names.map((name) => serviceRole(name).title).join(", ");
+
+/** What one service is for, and how far a fault in it can reach. */
+function About({ service, edges }: { service: string; edges: Edge[] }) {
+  const { does } = serviceRole(service);
+  const reach = dependents(edges, service);
+  return (
+    <section>
+      <h2>What it does</h2>
+      <p>{does ?? "Exhibit has no description of this service."}</p>
+      <p className="quiet-note">
+        {reach.length
+          ? `If it fails, this can affect: ${titles(reach)}.`
+          : "No other service was seen depending on it."}
+      </p>
+    </section>
+  );
+}
+
+function Directory({
+  names,
+  edges,
+  services,
+  onSelect,
+}: {
+  names: string[];
+  edges: Edge[];
+  services: ServiceSummary[];
+  onSelect: (service: string) => void;
+}) {
+  return (
+    <section className="work-panel">
+      <div className="panel-head">
+        <h2>What each service does</h2>
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>What it does</th>
+              <th>Called by</th>
+              <th>Calls</th>
+              <th>State</th>
+            </tr>
+          </thead>
+          <tbody>
+            {names.map((name) => {
+              const { title, does } = serviceRole(name);
+              const state = serviceState(services, name);
+              return (
+                <tr key={name}>
+                  <td>
+                    <button className="text-link" onClick={() => onSelect(name)}>
+                      {title}
+                    </button>
+                    {title !== name && <small className="tech-name">{name}</small>}
+                  </td>
+                  <td>{does ?? "No description"}</td>
+                  <td>{titles(callersOf(edges, name)) || "None seen"}</td>
+                  <td>{titles(calledBy(edges, name)) || "None seen"}</td>
+                  <td>
+                    <Tag tone={state.tone}>{state.label}</Tag>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function ServicesPage() {
   const { cases } = useLive();
   const recent = useLoad("checkout", () =>
-    request<{ edges: ReturnType<typeof serviceEdges>; trace_count: number }>("/api/v1/services"),
+    request<{
+      items: ServiceSummary[];
+      edges: Edge[];
+      trace_count: number;
+    }>("/api/v1/services"),
   );
   const refresh = recent.reload;
   useEffect(() => {
@@ -99,6 +191,36 @@ export default function ServicesPage() {
       ...(cases ?? []).map((item) => item.service),
     ]),
   ].sort();
+  const known = recent.data?.items ?? recent.last?.items;
+  const services = useMemo(() => known ?? [], [known]);
+  const describe = useCallback(
+    (name: string) => {
+      const { title, does } = serviceRole(name);
+      const mark = marks[name];
+      return (
+        <>
+          <strong>{title}</strong>
+          {title !== name && <code>{name}</code>}
+          {does && <span>{does}</span>}
+          <em>
+            {[mark && MARK[mark], serviceState(services, name).label]
+              .filter(Boolean)
+              .join(" · ")}
+          </em>
+        </>
+      );
+    },
+    [marks, services],
+  );
+  const choose = (name: string) => {
+    setPicked(name);
+    // The details open below the map, out of sight on most screens.
+    requestAnimationFrame(() =>
+      document
+        .getElementById("service-details")
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  };
   const related = (cases ?? []).filter(
     (item) =>
       item.service === picked ||
@@ -123,7 +245,7 @@ export default function ServicesPage() {
     <>
       <Heading
         title="Service map"
-        description="Each service handles part of the app. Follow the arrows to see which services call each other."
+        description="Each box is one part of the app and says what it does. An arrow points from a service to one it needs, so trouble usually travels against the arrows."
       />
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">
@@ -149,17 +271,29 @@ export default function ServicesPage() {
               >
                 <option value="">Choose a service</option>
                 {names.map((name) => (
-                  <option key={name}>{name}</option>
+                  <option key={name} value={name}>
+                    {serviceRole(name).title === name
+                      ? name
+                      : `${serviceRole(name).title} (${name})`}
+                  </option>
                 ))}
               </select>
               <p className="map-key">
                 <span className="map-alert">Raised an alert</span>
                 <span className="map-cause">Likely cause</span>
+                {names.length} services, {edges.length} connections. Choose a
+                box to see only its connections.
               </p>
             </div>
             <Problem>{error}</Problem>
             {edges.length ? (
-              <CaseMap edges={edges} marks={marks} onSelect={setPicked} />
+              <CaseMap
+                edges={edges}
+                marks={marks}
+                describe={describe}
+                picked={picked}
+                onSelect={choose}
+              />
             ) : (
               <Blank icon={Network} title="No map yet">
                 Run an investigation. The map is drawn from the calls it sees.
@@ -173,11 +307,16 @@ export default function ServicesPage() {
         )}
       </section>
       {picked && (
-        <section className="work-panel">
+        <section className="work-panel" id="service-details">
           <div className="panel-head">
-            <h2>{picked}</h2>
+            <h2>{serviceRole(picked).title}</h2>
+            <code className="tech-name">{picked}</code>
+            <button className="control" onClick={() => setPicked("")}>
+              Show all services
+            </button>
           </div>
           <div className="case-body">
+            <About service={picked} edges={edges} />
             <ServiceReadings service={picked} />
             <ServiceInspector
               key={picked}
@@ -203,6 +342,14 @@ export default function ServicesPage() {
             )}
           </div>
         </section>
+      )}
+      {names.length > 0 && (
+        <Directory
+          names={names}
+          edges={edges}
+          services={services}
+          onSelect={choose}
+        />
       )}
     </>
   );

@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/live/client";
 import { alertTitle, requestsThrough, spansOf, when } from "@/lib/live/cases";
+import { serviceRole } from "@/lib/live/services";
 import type { Case, Edge, TraceRecord } from "@/lib/live/types";
 import { Problem, Tag } from "./bits";
 import { TraceBars } from "./evidence";
@@ -49,7 +50,7 @@ function Neighbours({
           {names.map((name) => (
             <li key={name}>
               <button className="text-link" onClick={() => onSelect(name)}>
-                {name}
+                {serviceRole(name).title}
               </button>
               <Part record={record} service={name} />
             </li>
@@ -145,7 +146,7 @@ export function ServiceInspector({
             {record && (
               <>
                 <p className="quiet-note">
-                  {service} in this request: <Part record={record} service={service} />
+                  {serviceRole(service).title} in this request: <Part record={record} service={service} />
                 </p>
                 <TraceBars record={record} service={service} />
               </>

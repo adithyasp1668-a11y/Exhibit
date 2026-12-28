@@ -1467,3 +1467,39 @@ tr[data-preview] {
 .rail-content nav a svg {
   flex: none;
 }
+
+/* Described services */
+.workspace .case-map .map-detail {
+  display: grid;
+  gap: 4px;
+  width: 250px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
+.map-detail strong {
+  font-size: 17px;
+  font-weight: 650;
+}
+.map-detail code,
+.tech-name {
+  font: 12px var(--font-mono);
+}
+.tech-name {
+  display: block;
+  color: var(--muted-foreground);
+}
+.map-detail em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+}
+.workspace .case-map .map-picked {
+  outline: 3px solid var(--foreground);
+  outline-offset: 2px;
+}
+.workspace .case-map .map-faded {
+  opacity: 0.25;
+}
