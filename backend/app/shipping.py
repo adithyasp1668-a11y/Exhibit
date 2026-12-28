@@ -15,6 +15,7 @@ from .api.deps import get_store
 from .auth import require_reviewer, load_reviewers
 from .db import ShippingPlan as Plan
 from .purchases import canonical, current, writer, guard, check
+from . import safety
 
 router = APIRouter(prefix="/orders")
 ENV = "exibit-lab"
@@ -32,6 +33,8 @@ def lab(path, body=None):
                               headers={"Authorization":"Bearer "+token}, timeout=25, trust_env=False)
         if reply.status_code == 409:
             raise HTTPException(409,"Adapter refused this order. Check retained inputs, revision and health.")
+        if reply.status_code == 404 and path.startswith("/operations/"):
+            raise HTTPException(404,"The lab has no record of this shipment. It is not sent again.")
         result = reply.raise_for_status().json()
         check(isinstance(result,dict),"Invalid adapter response",502)
         return result
@@ -66,15 +69,34 @@ def health(actor=Depends(require_reviewer)):
     return {"checked_at":result["checked_at"],"state":"healthy"}
 
 
+def healthy():
+    """A fresh answer that shipping works. Silence is not health."""
+    try:
+        checked_at = datetime.fromisoformat(health()["checked_at"])
+        # The lab's clock may be a little ahead of ours.
+        return abs((datetime.now(timezone.utc) - checked_at).total_seconds()) <= 60
+    except (HTTPException, KeyError, TypeError, ValueError):
+        return False
+
+
+def look(key):
+    """The lab's own record of the order and its health, for the safeguards."""
+    try:
+        remote = lab("/orders/"+key)
+    except HTTPException:
+        return safety.Seen(None, False)
+    return safety.Seen(remote, healthy())
+
+
 def prepare(order, store):
     key = str(order)
     with store.engine.connect() as db:
+        safety.require(safety.judge(db, key))  # refuse on our own records before asking the lab
         last = eligible(db,key)
-    remote = lab("/orders/"+key)
-    check(remote.get("transaction_id")==key and remote.get("revision")==5 and
-          remote.get("payment_calls")==1 and remote.get("receipt_ref")==last["receipt_ref"] and
-          remote.get("shipment_count")==0 and remote.get("dispatch_state")=="rejected_before_dispatch"
-          and remote.get("confirmed") is False)
+    seen = look(key)
+    with store.engine.connect() as db:
+        checked = safety.judge(db, key, seen)
+        safety.require(checked)
     action = str(uuid4())
     request = dict(action_id=action, environment_id=ENV, kind="retry_shipping",
                    target=dict(environment_id=ENV,namespace="boutique",service="shippingservice"),
@@ -85,7 +107,7 @@ def prepare(order, store):
           and p.get("estimated_effect")=={"max_shipments":1,"new_payments":0}
           and all(p.get(k) for k in ("target_revision","expires_at","preview_ref","checks","scope")),
           "Preview failed scope checks")
-    return p
+    return dict(p, safety=checked)
 
 
 @router.post("/{order}/preview")
@@ -136,12 +158,15 @@ def record(db, key, aid):
 @router.post("/{order}/actions/{action}/approve")
 def approve(order:UUID, action:UUID, approval:Approval, actor=Depends(require_reviewer),store=Depends(get_store)):
     key, aid = str(order),str(action)
+    seen = look(key)
     with writer(store) as db:
         last = eligible(db,key)
         state, doc = record(db,key,aid)
         check("binding" not in doc, "Use the case action route", 403)
         require_legacy_order(db, key)
         p = doc["preview"]
+        p["safety"] = safety.judge(db, key, seen, doc)
+        safety.require(p["safety"])
         now = datetime.now(timezone.utc)
         check(state=="preview" and actor==doc["reviewer"] and approval.accept_rejection and
               str(approval.preview_ref)==p["preview_ref"] and approval.target_revision==p["target_revision"]
@@ -158,6 +183,7 @@ def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
             actor=Depends(require_reviewer),store=Depends(get_store)):
     key, aid = str(order),str(action)
     check(idempotency_key==aid,"Use the action ID as the idempotency key",422)
+    seen = look(key)
     with writer(store) as db:
         state, doc = record(db,key,aid)
         check("binding" not in doc, "Use the case action route", 403)
@@ -165,9 +191,9 @@ def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
         check(doc["reviewer"]==actor and state in ("approved","submitted","verified"),"Approval required",403)
         if state!="approved":
             return dict(action_id=aid,state=state)
+        safety.require(safety.judge(db, key, seen, doc))
         rows, view = current(db,key)
-        check(view["action_id"]==aid and not db.scalar(select(Plan.id).where(
-            Plan.purchase==key,Plan.id!=aid,Plan.state.in_(["submitted","verified"]))))
+        check(view["action_id"]==aid)
         signed = doc["signed"]
         check(view["state"]=="awaiting_verification" and len(rows)==5 and
               rows[-1]["event_id"]==signed["parameters"]["rejected_event_id"] and

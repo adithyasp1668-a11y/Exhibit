@@ -40,6 +40,24 @@ Member 1: the website only passes on the API sections listed in frontend/next.co
 
 The backend asks the lab adapter for shipping health every 15 seconds while a refused order waits. It notes the first healthy answer that is at least a minute newer than the refusal. This never sends a shipment and does not change the order.
 
+## Safeguards for a shipping retry
+
+backend/app/safety.py checks six things when a retry is prepared, approved and sent, each time with fresh answers from the lab adapter. The action returns the latest results as safety, a list of check, ok and detail. A refusal is 409 with every reason in the message, or 503 when the lab does not answer. Nothing is sent on a guess.
+
+| Check | Refused when |
+| --- | --- |
+| one_payment | The journal or the lab shows anything but exactly one payment. |
+| not_shipped | The order was shipped, or another retry of it was approved or sent. |
+| complete_evidence | Events are missing or conflict, the receipt or revision differs, or the order changed after the plan was made. |
+| known_outcome | Nobody knows whether an earlier shipment was sent. |
+| healthy_shipping | The lab does not confirm that shipping is healthy right now. |
+| valid_approval | The 180 seconds of the plan ran out. The action becomes expired. |
+
+- One receipt or one tracking number on two orders puts both in manual_review.
+- When the reply to a sent retry is lost, the action is unknown and the order needs manual_review. The backend keeps asking the lab about the same action and never sends it again.
+- An unknown action becomes failed only when the lab has no record of it, the approval has run out and the lab still shows the order as not shipped. Then a new retry can be prepared.
+- A refused or late attempt is kept in the action's audit as denied or expired, with the person and the reason.
+
 ## Verification boundary
 
 The backend tests use isolated SQLite databases. The signed shipping test replaces the lab transport with a fixture and checks the payment count, tracking, replay, blocking and exposure. The HTTP loopback check exercised cookie login, CSRF, stream replay from id 1 to 2 and logout. The combined suite runs with the following command.

@@ -283,6 +283,7 @@ _ACTION = {
     "pending": "Shipping retry prepared", "approved": "Shipping retry approved", "blocked": "Shipping retry blocked",
     "denied": "Shipping retry refused", "executing": "Shipping retry sent", "unknown": "No clear answer about the shipping retry",
     "verified": "Shipping retry verified", "invalidated": "Shipping retry withdrawn", "expired": "Shipping retry expired",
+    "failed": "Shipping retry was never sent",
 }
 _JOB = {"job.started": "Investigation started", "finding.ready": "Investigation finished", "job.failed": "Investigation failed"}
 _REVIEW = {"confirm": "Cause confirmed", "correct": "Cause corrected", "reject": "Cause rejected"}

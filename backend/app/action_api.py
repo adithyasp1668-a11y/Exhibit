@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import select, update
 
-from . import records as r, shipping
+from . import records as r, safety, shipping
 from .api.deps import get_store
 from .case_api import Input, page, replay
 from .db import PurchaseEvent, ShippingPlan as Plan
@@ -17,6 +17,7 @@ from .purchases import canonical, case_id, check, writer
 router = APIRouter(prefix="/api/v1/actions")
 # The lab calls shipping healthy after one success in the last minute, which must not be one from before the refusal.
 SETTLES = timedelta(seconds=60)
+LATE = timedelta(seconds=60)  # allowed for between the lab's clock and ours
 
 
 class Target(Input):
@@ -76,7 +77,8 @@ def view(doc, state):
     return dict(**doc["binding"], action_id=plan["action_id"], plan_version=plan["plan_version"],
                 target_revision=plan["target_revision"], expires_at=plan["expires_at"],
                 scope=plan["scope"], preconditions=plan["checks"], state=status,
-                effect="At most one shipment and no new payment", verification=doc.get("verification"))
+                effect="At most one shipment and no new payment", verification=doc.get("verification"),
+                safety=plan.get("safety", []))
 
 
 def read(db, aid):
@@ -125,6 +127,7 @@ def preview(body: Preview, request: Request, store=Depends(get_store)):
         if prior:
             return prior
         binding(db, body)
+        safety.require(safety.judge(db, str(order)))
         last = shipping.eligible(db, str(order))
         check(last["event_id"] == str(body.parameters.rejected_event_id) and
               last["receipt_ref"] == str(body.parameters.receipt_ref), "Order changed")
@@ -144,22 +147,38 @@ def preview(body: Preview, request: Request, store=Depends(get_store)):
         return replay(db, request, data, persist)
 
 
+def refused(store, aid, actor, refusal):
+    """Keep a record of an attempt that was stopped, and close the plan if its time ran out."""
+    with writer(store) as db:
+        state, doc = read(db, aid)
+        over = state in ("preview", "approved") and safety.expired(doc)
+        audit(db, r.get_case(db, doc["binding"]["incident_id"]), doc, actor, "expired" if over else "denied", refusal.detail)
+        db.execute(update(Plan).where(Plan.id == aid).values(state="expired" if over else state, data=canonical(doc)))
+
+
+def order_of(store, aid):
+    with store.engine.connect() as db:
+        return read(db, aid)[1]["binding"]["parameters"]["transaction_id"]
+
+
 def decide(aid, body, request, store, approve):
     actor = request.state.actor
+    order = order_of(store, aid)
+    seen = shipping.look(order) if approve else None
 
     def apply():
         state, doc = read(db, aid)
         target = Preview.model_validate(doc["binding"])
         case = r.get_case(db, target.incident_id)
-        check(state in ("preview", "approved") and body.plan_version == doc["preview"]["plan_version"])
+        check(state in ("preview", "approved"), "This retry was already decided")
+        check(body.plan_version == doc["preview"]["plan_version"])
         if approve:
             binding(db, target)
-            check(state == "preview")
-            order = str(target.parameters.transaction_id)
-            shipping.eligible(db, order)
+            check(state == "preview", "This retry was already decided")
             plan = doc["preview"]
-            check(not db.scalar(select(Plan.id).where(Plan.purchase == order,
-                  Plan.state.in_(["approved", "submitted", "verified"]))), "Order already claimed")
+            plan["safety"] = safety.judge(db, order, seen, doc)
+            safety.require(plan["safety"])
+            shipping.eligible(db, order)
             doc["signed"] = shipping.sign_plan(plan, actor)
             doc["reviewer"] = actor
         state = "approved" if approve else "blocked"
@@ -167,8 +186,13 @@ def decide(aid, body, request, store, approve):
         db.execute(update(Plan).where(Plan.id == aid).values(state=state, data=canonical(doc)))
         return view(doc, state)
 
-    with writer(store) as db:
-        return replay(db, request, body.model_dump(), apply)
+    try:
+        with writer(store) as db:
+            return replay(db, request, body.model_dump(), apply)
+    except HTTPException as refusal:
+        if refusal.status_code != 422:
+            refused(store, aid, actor, refusal)
+        raise
 
 
 @router.post("/{action_id}/approve")
@@ -186,40 +210,44 @@ def execute(action_id: UUID, body: Version, request: Request, store=Depends(get_
     aid = str(action_id)
     actor = request.state.actor
     data = body.model_dump()
-    with writer(store) as db:
+    with store.engine.connect() as db:
         prior = replay(db, request, data, None)
         if prior:
             return prior
+    order = order_of(store, aid)
+    seen = shipping.look(order)
+
+    def claim():
         state, doc = read(db, aid)
         target = Preview.model_validate(doc["binding"])
         case = r.get_case(db, target.incident_id)
-        if state != "approved" or actor != doc["reviewer"]:
-            audit(db, case, doc, actor, "denied", "Approval required")
-            db.execute(update(Plan).where(Plan.id == aid).values(data=canonical(doc)))
-            denied = True
-        else:
-            denied = False
-            binding(db, target)
-            key = str(target.parameters.transaction_id)
-            rows, order = shipping.current(db, key)
-            signed = doc["signed"]
-            check(order["action_id"] == aid and order["state"] == "awaiting_verification"
-                  and len(rows) == 5 and rows[-1]["event_id"] == signed["parameters"]["rejected_event_id"]
-                  and body.plan_version == signed["plan_version"]
-                  and datetime.fromisoformat(signed["expires_at"]) > datetime.now(UTC))
-            audit(db, case, doc, actor, "executing")
-            db.execute(update(Plan).where(Plan.id == aid, Plan.state == "approved")
-                       .values(state="submitted", data=canonical(doc)))
-            result = replay(db, request, data, lambda: dict(action_id=aid, state="verifying"))
-    if denied:
-        raise HTTPException(403, "Approval required")
+        check(state == "approved" and actor == doc["reviewer"], "Approval required", 403)
+        binding(db, target)
+        doc["preview"]["safety"] = safety.judge(db, order, seen, doc)
+        safety.require(doc["preview"]["safety"])
+        check(body.plan_version == doc["signed"]["plan_version"])
+        audit(db, case, doc, actor, "executing")
+        db.execute(update(Plan).where(Plan.id == aid, Plan.state == "approved")
+                   .values(state="submitted", data=canonical(doc)))
+        sending.update(signed=doc["signed"], incident_id=target.incident_id)
+        return dict(action_id=aid, state="verifying")
+
+    sending = {}
     try:
-        shipping.lab("/execute", signed)
+        with writer(store) as db:
+            result = replay(db, request, data, claim)
+    except HTTPException as refusal:
+        refused(store, aid, actor, refusal)
+        raise
+    if not sending:
+        return result  # the same request came twice at once, and the other one sends it
+    try:
+        shipping.lab("/execute", sending["signed"])
     except HTTPException:
         with writer(store) as db:
             state, doc = read(db, aid)
             if state == "submitted":
-                audit(db, r.get_case(db, target.incident_id), doc, actor, "unknown")
+                audit(db, r.get_case(db, sending["incident_id"]), doc, actor, "unknown")
                 doc["unknown"] = True
                 db.execute(update(Plan).where(Plan.id == aid).values(data=canonical(doc)))
     return result
@@ -235,13 +263,7 @@ def reconcile(store, aid, actor):
         _, doc = read(db, aid)
     target = Preview.model_validate(doc["binding"])
     shipping.verify(target.parameters.transaction_id, UUID(aid), actor, store)
-    healthy = False
-    try:
-        sample = shipping.health()
-        age = datetime.now(UTC) - datetime.fromisoformat(sample["checked_at"])
-        healthy = 0 <= age.total_seconds() <= 60
-    except (HTTPException, KeyError, TypeError, ValueError):
-        pass
+    healthy = shipping.healthy()
     with writer(store) as db:
         state, doc = read(db, aid)
         case = r.get_case(db, target.incident_id)
@@ -292,4 +314,24 @@ def reconcile_pending(store):
         try:
             reconcile(store, aid, "system")
         except HTTPException:
-            continue
+            follow_up(store, aid, doc)
+
+
+def follow_up(store, aid, doc):
+    """A sent retry that cannot be verified yet: note what the lab knows about it. Never send it again."""
+    order = doc["binding"]["parameters"]["transaction_id"]
+    try:
+        found, reason = shipping.lab("/operations/" + aid).get("state"), "The lab cannot tell whether the shipment was sent"
+    except HTTPException as answer:
+        # Without a record the lab never started, and it refuses an approval that ran out. So this can't be sent any more.
+        over = datetime.fromisoformat(doc["signed"]["expires_at"]) + LATE <= datetime.now(UTC)
+        lab = shipping.look(order).order if answer.status_code == 404 and over else None
+        untouched = lab and lab.get("shipment_count") == 0 and lab.get("dispatch_state") == "rejected_before_dispatch"
+        found, reason = "failed" if untouched else None, "The lab never started this shipment, so nothing was sent"
+    with writer(store) as db:
+        state, doc = read(db, aid)
+        if state != "submitted" or found not in ("unknown", "failed") or (found == "unknown" and doc.get("unknown")):
+            return
+        doc["unknown"] = found == "unknown"
+        audit(db, r.get_case(db, doc["binding"]["incident_id"]), doc, "system", found, reason)
+        db.execute(update(Plan).where(Plan.id == aid).values(state="failed" if found == "failed" else state, data=canonical(doc)))

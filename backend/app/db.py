@@ -36,6 +36,10 @@ class PurchaseConflict(Base):
 
 class ShippingPlan(Base):
     __tablename__ = "shipping_plans"
+    __table_args__ = (
+        # A second retry of the same order is refused by the database itself.
+        Index("one_claimed_retry_per_order", "purchase", unique=True, sqlite_where=text("state IN ('approved', 'submitted', 'verified')")),
+    )
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     purchase: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(Text)
@@ -132,4 +136,6 @@ def open_database(path: str) -> Engine:
     event.listen(engine, "connect", _configure)
     event.listen(engine, "begin", _begin)
     Base.metadata.create_all(engine)
+    for index in ShippingPlan.__table__.indexes:
+        index.create(engine, checkfirst=True)  # an older database has the table but not its index
     return engine

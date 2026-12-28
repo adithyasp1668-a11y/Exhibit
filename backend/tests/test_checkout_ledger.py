@@ -146,6 +146,10 @@ def test_reviewed_shipping_action(client, monkeypatch, tmp_path):
                         checks=["receipt"], target_revision="rev1",
                         expires_at=(datetime.now(timezone.utc)+timedelta(seconds=120)).isoformat(),
                         estimated_effect=dict(max_shipments=1, new_payments=0))
+        if path == "/health":
+            return dict(environment_id="exibit-lab", cluster_context="kind-exibit-lab", namespace="boutique",
+                        checked_at=datetime.now(timezone.utc).isoformat(),
+                        services=[dict(service="shippingservice", state="healthy")])
         assert path == "/execute" and body["approval_assertion"]
         dispatched.append(body)
         return {"state": "submitted"}

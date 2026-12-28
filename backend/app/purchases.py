@@ -123,9 +123,10 @@ def receive(event: dict, authorization: str = Header(""), idempotency_key: str =
         if match and match.data == body:
             return {"event_id": eid, "duplicate": True}
         reused = None
-        if event["receipt_ref"]:
-            reused = db.scalar(select(Event.purchase).where(
-                Event.purchase != key, func.json_extract(Event.data,"$.receipt_ref")==event["receipt_ref"]))
+        for ref in ("receipt_ref", "tracking_ref"):  # one payment or one shipment can't count for two orders
+            if event[ref] and not reused:
+                reused = db.scalar(select(Event.purchase).where(
+                    Event.purchase != key, func.json_extract(Event.data,"$."+ref)==event[ref]))
         previous = history(db, key)
         ordered = sorted(previous + [event], key=lambda row: row["sequence"])
         prefix = contiguous(ordered)
@@ -170,7 +171,9 @@ def summary(db, rows):
             db.execute(ShippingPlan.__table__.update().where(ShippingPlan.id==attempt.id).values(state="expired"))
         attempt = None
     if attempt and state == "rejected":
-        state = "awaiting_verification"
+        # Sent, but the reply was lost and the journal shows nothing new: only a person or the lab's record can tell.
+        lost = attempt.state == "submitted" and json.loads(attempt.data).get("unknown")
+        state = "manual_review" if lost else "awaiting_verification"
     if state == "recovered" and (not attempt or attempt.state != "verified"):
         state = "awaiting_verification"
     return dict(transaction_id=key, trace_id=first["trace_id"], state=state, revision=len(prefix),
