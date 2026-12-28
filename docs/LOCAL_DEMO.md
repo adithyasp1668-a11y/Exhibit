@@ -4,7 +4,7 @@ The homepage contains labeled static examples. Open /incidents for the workspace
 
 ## Local rehearsal on Windows
 
-Use Python 3.11 or newer, Node.js 22 LTS or newer and npm. For a source ZIP, extract into a new folder and open PowerShell inside Exhibit, beside README.md. Git is optional for this route. For Git checkouts, use the same revision on both machines. Compare `git rev-parse --short HEAD` and `git status --short`. Local edits require a separate source handoff until published. Keep all three servers on the same laptop. Both laptops can use the same port numbers on loopback.
+Use Python 3.12 or newer, Node.js 22 LTS or newer and npm. For a source ZIP, extract into a new folder and open PowerShell inside Exhibit, beside README.md. Git is optional for this route. For Git checkouts, use the same revision on both machines. Compare `git rev-parse --short HEAD` and `git status --short`. Local edits require a separate source handoff until published. Keep all three servers on the same laptop. Both laptops can use the same port numbers on loopback.
 
 Create your own virtual environment, tokens and database. Never copy another installation’s .env, .venv, node_modules, .next, SQLite files or private kubeconfigs. If upgrading a checkout with a previously tracked backend/.venv, create the new root environment below before relying on it. The simulator uses the bundled simulator/kubeconfig.yaml. Run each block from the repository root in PowerShell. In the first terminal install the dependencies once.
 

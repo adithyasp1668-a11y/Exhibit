@@ -24,65 +24,68 @@ This runs actual V2 routes in a FastAPI test client with an isolated DB,
 temporary signing key, two disposable reviewer identities and an HTTP executor
 on a random loopback port. One human controls both identities in this rehearsal.
 The prompts stage one fault, confirm the evidence and authorize one repair.
-The CLI invokes the backend investigation worker after the real settle interval.
+The CLI invokes the backend investigation worker after the real settle interval,
+with the plugin and the two sources that the shared backend uses too.
 It stops when evidence is insufficient. Expect one supported finding, a plan,
-waiting after one healthy read, verified after two, zero orders and cleanup.
-The incident's failed synthetic read remains historical. This does not prove
+waiting after one healthy read, verified after two, a closed incident, zero
+orders and cleanup. This does not prove
 customer transaction recovery, UI wiring or production readiness.
 
-## Shared local backend and website
+## Rehearsal with the backend and the website
 
-Use an isolated V2 database for each rehearsal. A stale open incident can group
-multiple runs. Keep the original website, orders and production data separate.
-Start the existing backend from the repository root with backend and repository
-root on PYTHONPATH so that the integration module can load. Configure these
-settings privately, never in version control.
+Every start here needs fresh permission, because it causes one fault in a disposable Docker project. Keep the original
+website, orders and production data separate. Backend, website and connector run on the same computer.
 
-- Enable EXHIBIT_V2=1, disable EXHIBIT_AUTOPILOT and keep the V2 background workers enabled.
-- Add customworks/probe@staging with a new random source token to EXHIBIT_V2_SOURCES.
-  Give two reviewers access to workspace customworks through EXHIBIT_V2_MEMBERS
-  and the normal reviewer authentication settings.
-- Include workflows/customworks.yaml from this directory in EXHIBIT_V2_WORKFLOWS.
-  Use its absolute parent directory for a dedicated lab.
-- Set EXHIBIT_V2_POLICY to the absolute path of customworks-policy.yaml here,
-  or include this exact entry in the backend policy list. Use a separate
-  EXHIBIT_V2_EXECUTOR_TOKEN of at least 32 random characters.
-- Set EXHIBIT_V2_INVESTIGATOR=integration.hybrid.cw_evidence:investigate for
-  the lab. That wrapper delegates other cases to the existing rule adapter.
-  The ordinary rule adapter alone does not bind these two port observations.
-- Configure APPROVAL_SIGNING_KEY_FILE on the backend only. Export its Ed25519
-  public key as PEM SubjectPublicKeyInfo for the connector. Keep the private key
-  and reviewer credentials out of the connector process.
-- In a separate terminal supply CUSTOMWORKS_V2_TOKEN (source) and
-  EXHIBIT_V2_EXECUTOR_TOKEN (executor). Neither is a dashboard API key.
-  Run on the same machine as the backend with port 8770 free. Use a private
-  journal path outside the repository. Replace the paths below.
+1. **Prepare.** Install as described in [Start Exhibit](../../docs/STARTUP.md). Docker Desktop runs, and ports 3000, 8000
+   and 8770 are free. The CustomWorks clone contains 72d248b434734420a1c0be85112a625a8c1aab4a.
 
-```powershell
-python -B -m integration.hybrid.cw_connect --repo /mnt/d/CoderedFinal/CustomWorks --public-key ../.work/approval-public.pem --journal ../.work/cw-journal.sqlite --backend-port 8000 --minutes 10
-```
+2. **New settings.** Each rehearsal gets its own folder with a database, codes and keys. An older open incident would
+   otherwise take in the new failures.
 
-After explicit confirmation the worker starts the isolated project and stages
-the failing configuration. Every ten seconds it checks the real local catalogue
-and publishes observations and rolling synthetic metrics. Only the first
-refusal emits the synthetic-catalogue event. An inconclusive read stops the
-session. The dashboard should never assign revenue loss to this probe.
+   ```powershell
+   .venv\Scripts\python.exe run.py init ..\exhibit-rehearsal
+   ```
 
-Review the incident through /api/v2/incidents. The three linked records are
-the listener serving the product, Docker's health target and a refused request.
-Check all three evidence IDs. Propose service customworks-api, base_revision
-786936802a0679edf91e07fd4284ded8ed9892d5, change
-`{"type":"set_config","key":"PORT","from_value":"4001","to_value":"4000"}`.
-Use the existing plan API for preview, separate reviewer approval and execution.
-Only a valid signed plan can apply the correction. The preview checks the
-healthy startup control, current failed base and GitHub CI. It does not launch
-an additional copy. The connector cannot approve a plan.
+3. **Start the backend and the website.** Wait until the website's address is printed. `no executor yet` is normal here.
 
-Leave the worker running through two fresh successful reads and backend
-verification. The session expires after the configured minutes and destroys
-the disposable stack. A lost response requires lookup by plan ID. Never resend
-an uncertain action. The journal preserves unknown outcomes. A verified plan
-does not settle an earlier transaction or close the incident by itself.
+   ```powershell
+   .venv\Scripts\python.exe run.py --build --env ..\exhibit-rehearsal\backend.env
+   ```
+
+4. **Start the connector** in a second terminal. It first checks both of its codes against the backend, and asks before
+   it starts Docker and again before it causes the fault.
+
+   ```powershell
+   .venv\Scripts\python.exe -B -m integration.hybrid.cw_connect --env ..\exhibit-rehearsal\connector.env --public-key ..\exhibit-rehearsal\approval-public.pem --journal ..\exhibit-rehearsal\journal.sqlite --repo /mnt/d/CoderedFinal/CustomWorks --minutes 20
+   ```
+
+5. **Investigate.** Sign in as `proposer` at http://localhost:3000 with the code from `backend.env`. The second refused read
+   opens one incident for `customworks-api`, without any order. About 15 seconds later it shows the finding `4001 differs
+   from intended port 4000`, with three pieces of evidence: the refused read and the running port from `probe`, and the
+   health target from `target`. Confirm the diagnosis.
+
+6. **Propose.** Service `customworks-api`, base revision `786936802a0679edf91e07fd4284ded8ed9892d5`, setting `PORT` from
+   `4001` to `4000`, and the three pieces of evidence. The preview checks the healthy start, the failing base and the CI of
+   PR 46. It does not start another copy.
+
+7. **Approve and send.** Sign in as `reviewer` in a private window. The proposer cannot approve. Approving sends nothing.
+   Then execute the plan once.
+
+8. **Prove and close.** Leave the connector running. Two healthy reads after the change make the plan `verified`. Then
+   close the incident.
+
+9. **Clean up.** The connector removes its Docker project when its time is over. Stop the website and backend with Ctrl+C.
+   Keep the folder for its audit trail, or delete it with its codes.
+
+A lost answer leaves the plan `unknown`. Look it up, never send it again. An inconclusive read ends the session.
+
+**What the evidence proves.** The worker reads the product from the port that the container listens on, and reads the port
+that Docker's health check aims at. It gives no reading when either is not as expected. `cw_connect` sends the first under
+the source `probe` (`LISTENER_PORT`, and `PORT` for the plan) and the second under `target` (`EXPECTED_PORT`). The two
+codes keep the values apart, so neither can stand in for the other. Both are still held by one connector on one computer.
+They are two measurements, not two independent observers.
+
+A verified plan does not settle an order. This rehearsal has none, so its business impact stays unknown.
 
 ## Checks without Docker or GitHub
 

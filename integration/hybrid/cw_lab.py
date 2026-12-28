@@ -27,6 +27,11 @@ from integration.hybrid.staging import require
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = Path(__file__).parent.resolve() / "workflows"
+# cw_worker.sample() gives no reading at all unless Docker's health check of the running container aims at this port.
+HEALTH_TARGET = "4000"
+INVESTIGATOR = "v2_investigation.integration:investigate"
+# Which source reports the listener and which one the health target. Both are measured by the same worker.
+PORT_BINDING = "customworks/staging/customworks-api/catalogue-listener/probe/LISTENER_PORT/target/EXPECTED_PORT"
 sys.path.insert(0, str(ROOT / "backend"))
 
 
@@ -101,14 +106,15 @@ def isolated(worker, ci):
                        executor=dict(url=url, token_env="EXHIBIT_V2_EXECUTOR_TOKEN"))
         path = root / "policy.yaml"
         path.write_text(json.dumps([setting]))
-        source, proposer, reviewer, token = [secrets.token_hex(32) for _ in range(4)]
+        probe, target, proposer, reviewer, token = [secrets.token_hex(32) for _ in range(5)]
         env = dict(EXHIBIT_V2="1", EXHIBIT_AUTOPILOT="0", EXHIBIT_ROLES="",
                    EXHIBIT_V2_WORKFLOWS=str(WORKFLOWS), EXHIBIT_V2_POLICY=str(path),
-                   EXHIBIT_V2_SOURCES=f"customworks/probe@staging:{source}",
+                   EXHIBIT_V2_SOURCES=f"customworks/probe@staging:{probe},customworks/target@staging:{target}",
                    EXHIBIT_REVIEWERS=f"proposer:{proposer},reviewer:{reviewer}",
                    EXHIBIT_V2_MEMBERS="proposer:customworks,reviewer:customworks",
                    EXHIBIT_V2_EXECUTOR_TOKEN=token, APPROVAL_SIGNING_KEY_FILE=str(pem),
-                   EXHIBIT_V2_INVESTIGATOR="integration.hybrid.cw_evidence:investigate")
+                   EXHIBIT_V2_INVESTIGATOR=INVESTIGATOR, EXHIBIT_V2_PORT_BINDING=PORT_BINDING,
+                   EXHIBIT_V2_GEMINI_SCOPE="")
         with patch.dict(os.environ, env):
             revision = policy.Policy.model_validate(setting).revision
             sidecar = executor(token, key.public_key(), revision, root/"journal.sqlite", worker, ci)
@@ -123,21 +129,25 @@ def isolated(worker, ci):
                         if not result.is_success:
                             raise RuntimeError(f"{path}: HTTP {result.status_code} {result.text[:300]}")
                         return result.json()
-                    yield call, source, reviewer, app.state.v2_work, client
+                    yield call, (probe, target), reviewer, app.state.v2_work, client
             finally:
                 store.engine.dispose()
 
 
-def publish(call, source, reading, *, event=True):
+def publish(call, sources, reading, *, event=False):
+    """One reading of the worker. `sources` are the tokens of probe and target. An event is only for a real order."""
+    source, target = sources
     ok, trace = reading["healthy"], reading["trace"]
     require((reading["sha"], reading["port"], ok) in ((BASE, "4001", False), (HEAD, "4000", True)),
             "Unexpected observation")
     stamp = datetime.now(timezone.utc).isoformat()
-    for prefix, config, summary in [
-        ("running", {"PORT": reading["port"]}, "API container listener checked by reading the test product."),
-        ("target", {"EXPECTED_PORT": "4000"}, "The active Docker health check targets port 4000.")]:
+    for who, prefix, config, summary in [
+        # The worker read the product from this port. PORT is the setting that a plan changes.
+        (source, "running", {"LISTENER_PORT": reading["port"], "PORT": reading["port"]},
+         "API container listener checked by reading the test product."),
+        (target, "target", {"EXPECTED_PORT": HEALTH_TARGET}, "The active Docker health check targets port 4000.")]:
         call("/observations", dict(service=SERVICE, kind="deployment", evidence_id=prefix+"-"+trace,
-             observed_at=stamp, fresh_for_s=120, deployed_sha=reading["sha"], config=config, summary=summary), source)
+             observed_at=stamp, fresh_for_s=120, deployed_sha=reading["sha"], config=config, summary=summary), who)
     result = call("/observations", dict(
         service=SERVICE, kind="request", evidence_id="read-"+trace, observed_at=stamp, fresh_for_s=120,
         deployed_sha=reading["sha"], healthy=ok,
@@ -153,10 +163,11 @@ def publish(call, source, reading, *, event=True):
 
 
 def exercise(worker, ci, approve):
-    with isolated(worker, ci) as (call, source, reviewer, work, _):
+    with isolated(worker, ci) as (call, sources, reviewer, work, _):
         require(ci(), "CI or PR mismatch")
         approve("STAGE 4001")
-        evidence = publish(call, source, worker("base"))
+        publish(call, sources, worker("base"))
+        evidence = publish(call, sources, worker("read"))  # one refusal opens nothing
         incidents = call("/incidents")["items"]
         require(len(incidents) == 1, "Expected one incident")
         path = "/incidents/" + incidents[0]["incident_id"]
@@ -190,10 +201,13 @@ def exercise(worker, ci, approve):
             sent = call(route)
         require(sent["state"] == "applied", "Outcome: " + sent["state"] + ". Do not retry.")
         for expected in ("applied", "verified"):
-            publish(call, source, worker("read"))
+            publish(call, sources, worker("read"))
             result = call(route+"/verify", {}, reviewer)
             log(state=result["state"], verification=result["verification"])
             require(result["state"] == expected, "Unexpected verification result")
+        approve("CLOSE INCIDENT")
+        closed = call(path+"/close", dict(reason="Two reads in a row passed on 4000 after the approved change."))
+        log(incident=path, status=closed["status"], service=closed["service_state"], orders=closed["affected"])
 
 
 def confirm(text):
