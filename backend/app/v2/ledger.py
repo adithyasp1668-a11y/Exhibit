@@ -38,6 +38,8 @@ class Ledger:
         self._engine = engine
         # Called with (db, workspace, summary) after every stored change of a transaction, in the same database transaction.
         self.on_change: Callable[[Any, str, Dict[str, Any]], None] = lambda db, workspace, summary: None
+        # Called with (db, workspace, environment, source, service) after every new failed request check, likewise.
+        self.on_failure: Callable[[Any, str, str, str, str], None] = lambda db, *where: None
         upgrade(engine)
         with self._write() as db:  # rows from before version 2, or written by older code since
             for row in db.execute(select(TransactionRow).where(TransactionRow.state_at != TransactionRow.updated_at)).all():
@@ -180,6 +182,8 @@ class Ledger:
                 workspace=workspace, source=source, evidence_id=observation.evidence_id, environment=environment,
                 service=observation.service, kind=observation.kind, observed_at=observation.observed_at.isoformat(),
                 received_at=received.isoformat(), data=body))
+            if observation.kind == "request" and not observation.healthy:
+                self.on_failure(db, workspace, environment, source, observation.service)
         return True
 
     def settle(self, workspace: str, workflow: str, transaction_id: str, given: OutcomeIn, actor: str) -> None:

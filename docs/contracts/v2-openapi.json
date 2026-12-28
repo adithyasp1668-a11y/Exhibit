@@ -812,7 +812,8 @@
      "business_state": {
       "enum": [
        "open",
-       "settled"
+       "settled",
+       "unknown"
       ],
       "title": "Business State",
       "type": "string"
@@ -868,7 +869,8 @@
       "enum": [
        "rejected",
        "timed_out",
-       "conflicting"
+       "conflicting",
+       "request_failed"
       ],
       "title": "Problem",
       "type": "string"
@@ -893,6 +895,17 @@
        }
       ]
      },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service"
+     },
      "service_state": {
       "enum": [
        "unknown",
@@ -911,8 +924,15 @@
       "type": "string"
      },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "title": {
       "title": "Title",
@@ -934,8 +954,15 @@
       "type": "string"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      }
     },
     "required": [
@@ -943,6 +970,7 @@
      "environment",
      "workflow",
      "step",
+     "service",
      "problem",
      "title",
      "status",
@@ -973,7 +1001,8 @@
      "business_state": {
       "enum": [
        "open",
-       "settled"
+       "settled",
+       "unknown"
       ],
       "title": "Business State",
       "type": "string"
@@ -1008,10 +1037,22 @@
       "enum": [
        "rejected",
        "timed_out",
-       "conflicting"
+       "conflicting",
+       "request_failed"
       ],
       "title": "Problem",
       "type": "string"
+     },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service"
      },
      "service_state": {
       "enum": [
@@ -1031,8 +1072,15 @@
       "type": "string"
      },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "title": {
       "title": "Title",
@@ -1047,8 +1095,15 @@
       "type": "string"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      }
     },
     "required": [
@@ -1056,6 +1111,7 @@
      "environment",
      "workflow",
      "step",
+     "service",
      "problem",
      "title",
      "status",
@@ -1151,13 +1207,38 @@
       "title": "Problem",
       "type": "string"
      },
+     "service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service"
+     },
      "step": {
-      "title": "Step",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
      },
      "workflow": {
-      "title": "Workflow",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Workflow"
      },
      "workspace": {
       "title": "Workspace",
@@ -1170,6 +1251,7 @@
      "environment",
      "workflow",
      "step",
+     "service",
      "problem",
      "opened_at",
      "deadline_at",

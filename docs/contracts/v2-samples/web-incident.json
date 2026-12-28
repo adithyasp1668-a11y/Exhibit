@@ -3,6 +3,7 @@
   "environment": "staging",
   "workflow": "checkout",
   "step": "shipping",
+  "service": null,
   "problem": "rejected",
   "title": "checkout: shipping rejected",
   "status": "open",

@@ -1,0 +1,76 @@
+{
+  "incident_id": "3fb3f284-a110-4667-bb0a-47a9383cffc6",
+  "environment": "staging",
+  "workflow": null,
+  "step": null,
+  "service": "catalog",
+  "problem": "request_failed",
+  "title": "catalog: requests fail",
+  "status": "open",
+  "opened_at": "2026-12-28T18:54:52.794848+00:00",
+  "updated_at": "2026-12-28T18:54:52.794848+00:00",
+  "closed_at": null,
+  "affected": 0,
+  "unresolved": 0,
+  "service_state": "failing",
+  "business_state": "unknown",
+  "investigation": {
+    "status": "waiting",
+    "detail": "No investigator is connected, so nobody has looked yet."
+  },
+  "transactions": [],
+  "evidence": [
+    {
+      "evidence_id": "observation:monitor/check-2",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T18:54:52.786089+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "probe": null,
+      "summary": "GET /products answered 503",
+      "evidence_ref": null
+    },
+    {
+      "evidence_id": "observation:monitor/check-1",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T18:54:52.669489+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "probe": null,
+      "summary": "GET /products answered 503",
+      "evidence_ref": null
+    }
+  ],
+  "report": null,
+  "review": null,
+  "plans": [],
+  "close_checks": [
+    {
+      "check": "customers",
+      "ok": true,
+      "detail": "No transaction is linked to this incident, so whether customers were hit is not known."
+    },
+    {
+      "check": "service",
+      "ok": false,
+      "detail": "The newest request check of the service still fails."
+    },
+    {
+      "check": "changes",
+      "ok": true,
+      "detail": "No change is under way."
+    }
+  ]
+}
