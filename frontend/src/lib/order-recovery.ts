@@ -35,6 +35,12 @@ export function currentAction(actions: ActionRecord[]): ActionRecord | null {
 export const secondsLeft = (action: ActionRecord, now: number) =>
   Math.max(0, Math.ceil((Date.parse(action.expires_at) - now) / 1000));
 
+function uncertainDispatch(order: Transaction) {
+  return order.state === "manual_review" || order.events.some(
+    (event) => event.dispatch_state === "unknown" || event.event_type === "SHIPPING_OUTCOME_UNKNOWN",
+  );
+}
+
 export function orderStage(
   item: Incident,
   order: Transaction,
@@ -43,6 +49,7 @@ export function orderStage(
 ): Stage {
   if (action?.state === "verified") return "done";
   if (action && RUNNING.includes(action.state)) return "check";
+  if (uncertainDispatch(order)) return "blocked";
   if (item.status === "investigating") return "watching";
   if (!item.finding) return "investigate";
   if (!item.review) return "review";
@@ -64,7 +71,8 @@ export function retryRequest(item: Incident, order: Transaction) {
   const rejected = order.events.find(
     (event) => event.event_type === "SHIPPING_REJECTED",
   );
-  if (!item.review || !rejected || !order.receipt_ref) return null;
+  if (!item.review || item.review.decision === "reject" || !order.eligible ||
+      uncertainDispatch(order) || !rejected || !order.receipt_ref) return null;
   return {
     kind: "retry_shipping" as const,
     environment_id: item.environment_id,

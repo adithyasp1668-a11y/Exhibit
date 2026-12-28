@@ -79,7 +79,7 @@ export async function request<T>(
   )
     answer = await send(path, init, timeout);
   if (answer.response.status === 403 && answer.detail === STALE_SESSION) {
-    // Another tab signed in since. Nothing ran, so the same person may repeat it.
+    // Refresh the session, but never repeat a write automatically.
     const now = await restoreSession();
     if (!now || now.name !== sent?.name)
       throw new ApiError(
@@ -88,6 +88,8 @@ export async function request<T>(
           : explain("Sign in required", 401),
         403,
       );
+    if ((init.method ?? "GET") !== "GET")
+      throw new ApiError("Your session changed. Check the latest state before submitting again.", 403);
     answer = await send(path, init, timeout);
   }
   const { response, body, detail } = answer;

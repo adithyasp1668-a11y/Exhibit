@@ -114,3 +114,12 @@ test("the last person to approve is the one who may run it", () => {
     "bo",
   );
 });
+
+test("an uncertain outcome blocks a preview or dispatch even if the approval is current", () => {
+  const uncertain = { ...order, state: "manual_review" };
+  assert.equal(stage(reviewed("confirm"), action("approved"), uncertain), "blocked");
+  assert.equal(retryRequest(item(reviewed("confirm")), uncertain), null);
+  const lost = { ...order, events: [...order.events, { dispatch_state: "unknown" }] };
+  assert.equal(stage(reviewed("confirm"), null, lost), "blocked");
+  assert.equal(retryRequest(item(reviewed("confirm")), lost), null);
+});

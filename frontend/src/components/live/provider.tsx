@@ -145,7 +145,8 @@ export function useLive() {
  */
 export function useCase(id: string) {
   const { cases, reload } = useLive();
-  const [missing, setMissing] = useState(false);
+  const reviewer = useReviewer()?.name;
+  const [failure, setFailure] = useState<{ id: string; status: number; message: string }>();
   const [liveSteps, setLiveSteps] = useState<Step[]>([]);
   const item = cases?.find((other) => other.id === id);
   const running = item?.status === "investigating";
@@ -153,13 +154,13 @@ export function useCase(id: string) {
   useEffect(() => {
     let active = true;
     reload(id).then(
-      () => active && setMissing(false),
-      (error: ApiError) => active && setMissing(error.status === 404),
+      () => active && setFailure(undefined),
+      (error: ApiError) => active && setFailure({ id, status: error.status, message: error.message }),
     );
     return () => {
       active = false;
     };
-  }, [id, reload]);
+  }, [id, reload, reviewer]);
 
   useEffect(() => {
     if (!running) return;
@@ -179,7 +180,8 @@ export function useCase(id: string) {
     () => (running ? mergeSteps(saved ?? [], liveSteps) : (saved ?? [])),
     [running, saved, liveSteps],
   );
-  return { item, steps, missing };
+  const problem = failure?.id === id ? failure : undefined;
+  return { item, steps, missing: problem?.status === 404, problem };
 }
 
 /** Runs one request at a time and keeps its error for the screen. */

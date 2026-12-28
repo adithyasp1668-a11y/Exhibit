@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
+import { EyeTransition } from "@/components/shared/eye-transition";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -38,6 +40,9 @@ export default function RootLayout({
       className={`${geistSans.variable} ${mono.variable} ${headings.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background text-foreground">
+        <Suspense fallback={null}>
+          <EyeTransition />
+        </Suspense>
         {children}
       </body>
     </html>

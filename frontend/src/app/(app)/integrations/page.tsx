@@ -6,6 +6,7 @@ import {
   Binary,
   Boxes,
   FileClock,
+  GitBranch,
   ListTree,
   ScanLine,
   UserRound,
@@ -198,6 +199,17 @@ export default function IntegrationsPage() {
       ...ordersState(ledger),
     },
   );
+  if (process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1") {
+    cards.push({
+      name: "GitHub",
+      type: "Source code",
+      icon: GitBranch,
+      description: "Open an incident’s Git tab to inspect a commit and a local patch. Repository access requires a server-side connection.",
+      tone: "quiet",
+      state: "Manual review only",
+      seen: "",
+    });
+  }
   return (
     <>
       <Heading
