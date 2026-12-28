@@ -4,11 +4,12 @@ import { ArrowRight, Check, Minus, Plus, TriangleAlert, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { BUSINESSES, PLANS, QUESTIONS, STEP_WORDS, STEPS, TEAMS, TOOLS } from "./data";
+import { BUSINESSES, PLANS, QUESTIONS, STEP_WORDS, STEPS, TEAMS } from "./data";
 import { ParticleEye } from "@/components/shared/particle-eye";
 import { Footer } from "./footer";
 import { Header } from "./header";
 import { Note, Reveal, Site } from "./site";
+import { TOOLS } from "./tools";
 
 const SPRING = { type: "spring", bounce: 0, visualDuration: 0.45 } as const;
 
@@ -273,8 +274,15 @@ function Safety() {
       <div className="wrap tools">
         <h3>Works with tools you may already use</h3>
         <ul>
-          {TOOLS.map((name) => (
-            <li key={name}>{name}</li>
+          {TOOLS.map(({ name, logo }) => (
+            <li key={name}>
+              <span className="tool-logo">
+                <svg viewBox="0 0 24 24" fill={logo.color} aria-hidden="true">
+                  <path d={logo.path} />
+                </svg>
+              </span>
+              {name}
+            </li>
           ))}
         </ul>
       </div>

@@ -96,8 +96,6 @@ export const STEPS = [
   },
 ];
 
-export const TOOLS = ["Prometheus", "Loki", "Jaeger", "Kubernetes", "Alertmanager", "OpenTelemetry", "Gemini", "OpenAI"];
-
 export type PlanId = "basic" | "standard" | "enterprise";
 export const PLANS: {
   id: PlanId;
