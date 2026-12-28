@@ -27,6 +27,7 @@ from .contract import (
     PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, TransactionDetail, TransactionPage, load_workflows,
 )
 from .incidents import Incidents, load_investigator
+from .github_app import AuthorizationResult, GitHubApps, InstallRequest
 from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 from .plans import Plans
@@ -63,6 +64,7 @@ def mount(app: FastAPI, store: CaseStore) -> None:
     app.state.v2_plans = Plans(app.state.v2_incidents, lambda actor, workspace: may_review(members, actor, workspace))
     app.state.v2_work = {"v2-investigations": app.state.v2_incidents.investigate, "v2-changes": app.state.v2_plans.follow_up}
     app.state.v2_keys = ApiKeys(store.engine)
+    app.state.v2_github = GitHubApps(store.engine)
     directory = os.getenv("EXHIBIT_V2_WORKFLOWS", "")
     if directory:
         app.state.v2.import_workflows(load_workflows(ROOT / directory))
@@ -76,10 +78,16 @@ def no_store(response: Response) -> None:
 
 
 def require_source(request: Request, authorization: str = Header("")) -> Source:
-    source = identify_source(authorization, request.app.state.v2_sources) or request.app.state.v2_keys.identify(authorization)
-    if source is None:
+    static = identify_source(authorization, request.app.state.v2_sources)
+    if static is not None:
+        return static
+    key_source = request.app.state.v2_keys.identify(authorization)
+    if key_source is None:
         raise HTTPException(401, "Invalid integration credential", {"WWW-Authenticate": "Bearer"})
-    return source
+    reserved = {(s.workspace, s.name) for s in request.app.state.v2_sources.values()}
+    if (key_source.workspace, key_source.name) in reserved:
+        raise HTTPException(403, "This API key conflicts with a server-configured source.")
+    return key_source
 
 
 def require_observer(request: Request, authorization: str = Header(""), source: Source = Depends(require_source)) -> Source:
@@ -282,7 +290,8 @@ def create_key(wanted: NewKey, request: Request, response: Response, actor: str 
     """The only answer that ever contains the key."""
     response.headers["Cache-Control"] = "no-store"
     try:
-        return request.app.state.v2_keys.create(workspace, actor, wanted)
+        reserved = {s.name for s in request.app.state.v2_sources.values() if s.workspace == workspace}
+        return request.app.state.v2_keys.create(workspace, actor, wanted, reserved=reserved)
     except KeyLimit as error:
         raise HTTPException(409, str(error)) from None
 
@@ -297,17 +306,60 @@ def revoke_key(key_id: str, request: Request, response: Response, actor: str = D
     return revoked
 
 
-@monitoring.post("/github/service-map")
-def github_service_map(response: Response, workspace: str = Depends(workspace_of)):
-    response.headers["Cache-Control"] = "no-store"
-    repos = github_map.repositories(workspace)
-    if not repos:
-        raise HTTPException(503, "No GitHub repositories are configured for this workspace.")
+@monitoring.get("/github/connection")
+def github_connection(request: Request, workspace: str = Depends(workspace_of)):
+    return request.app.state.v2_github.info(workspace)
+
+
+def browser_session(request: Request) -> str:
+    sessions.current(request)
+    return request.cookies[sessions.COOKIE]
+
+
+@monitoring.post("/github/authorize")
+def github_authorize(body: InstallRequest, request: Request, workspace: str = Depends(workspace_of),
+                     session: str = Depends(browser_session)):
+    return request.app.state.v2_github.authorize(workspace, request.state.actor, session, body.installation_id)
+
+
+@monitoring.post("/github/complete")
+def github_complete(body: AuthorizationResult, request: Request, workspace: str = Depends(workspace_of),
+                    session: str = Depends(browser_session)):
     try:
+        return request.app.state.v2_github.complete(workspace, request.state.actor, session, body)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code in (401, 403, 404):
+            raise HTTPException(403, "GitHub did not grant access to this installation.") from None
+        raise HTTPException(502, "GitHub authorization could not be checked.") from None
+    except (httpx.RequestError, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "GitHub authorization could not be checked.") from None
+
+
+@monitoring.delete("/github/connection", status_code=204)
+def github_disconnect(request: Request, workspace: str = Depends(workspace_of)):
+    request.app.state.v2_github.disconnect(workspace)
+
+
+@monitoring.post("/github/service-map")
+def github_service_map(request: Request, workspace: str = Depends(workspace_of)):
+    app = request.app.state.v2_github
+    binding = app.binding(workspace)
+    try:
+        if binding:
+            repos, token = app.scan_context(binding)
+            result = github_map.scan(repos, token=token)
+            if app.binding(workspace) != binding:
+                raise HTTPException(409, "GitHub connection changed during the scan.")
+            return result
+        repos = github_map.repositories(workspace)
+        if not repos:
+            raise HTTPException(503, "Connect GitHub or configure repositories for this workspace.")
         return github_map.scan(repos)
     except httpx.HTTPStatusError as error:
         status = error.response.status_code
         detail = "GitHub could not read the configured repositories."
         raise HTTPException(502, f"{detail} GitHub returned HTTP {status}.") from None
+    except OSError:
+        raise HTTPException(503, "GitHub App signing key is unavailable.") from None
     except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError, yaml.YAMLError, RecursionError):
         raise HTTPException(502, "GitHub scan failed or returned unsupported repository data.") from None

@@ -40,3 +40,24 @@ def test_sink_rejects_stale_and_excludes_unrelated_fields():
 def test_reject_bad_input(monkeypatch, bad):
     monkeypatch.setattr(watch, "invoke", lambda *a, **k: bad)
     assert watch.read([]) == (None, None, None)
+
+def test_request_ingestion():
+    from integration.hybrid.check_api import isolated_api
+    with isolated_api() as (client, token, reader, _):
+        for ok in (False, True, None):
+            code = 200 if ok else None
+            row = dict(observation=watch.aggregate(deque(), 0, (code, ok, 10)),
+                       evidence_id="obs-" + watch.uuid4().hex, deployed_sha=watch.SHA,
+                       observed_at=datetime.now(timezone.utc).isoformat(), http_status=code,
+                       catalogue_ok=ok, secret="never forward")
+            evidence = watch.request_evidence(row)
+            if ok is None:
+                assert evidence is None
+                continue
+            assert "never forward" not in str(evidence)
+            assert evidence["healthy"] is ok
+            assert not watch.submit(client, evidence, headers={"Authorization": "Bearer " + reader})
+            auth = {"Authorization": "Bearer " + token}
+            assert watch.submit(client, evidence, headers=auth)
+            assert watch.submit(client, evidence, headers=auth)
+            assert not watch.submit(client, dict(evidence, healthy=not ok), headers=auth)

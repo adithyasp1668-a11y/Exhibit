@@ -1,0 +1,3 @@
+id: synthetic-catalogue
+version: 1
+steps: [read-catalogue]

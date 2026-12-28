@@ -151,8 +151,9 @@ def discover(snapshots):
     return list(services.values())
 
 
-def scan(repos):
-    token = os.getenv("EXHIBIT_V2_GITHUB_TOKEN", "").strip()
+def scan(repos, *, token=None):
+    if token is None:
+        token = os.getenv("EXHIBIT_V2_GITHUB_TOKEN", "").strip()
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10"}
     if token:
         headers["Authorization"] = f"Bearer {token}"

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -20,7 +21,7 @@ PROBE = """
   let code = null, valid = false
   try {
     const res = await fetch('http://127.0.0.1:4000/api/products/public',
-                            {signal: AbortSignal.timeout(4000), redirect: 'error'})
+                            {headers: {traceparent: '00-' + process.argv[1] + '-'+require('node:crypto').randomBytes(8).toString('hex')+'-01'}, signal: AbortSignal.timeout(4000), redirect: 'error'})
     code = res.status
     const data = await res.json()
     const p = data.products?.[0]
@@ -33,9 +34,9 @@ PROBE = """
 NAME = "customworks-catalog-probe"
 
 
-def read(compose):
+def read(compose, trace=None):
     try:
-        raw = invoke(*compose, "exec", "-T", "api", "node", "-e", PROBE, limit=10)
+        raw = invoke(*compose, "exec", "-T", "api", "node", "-e", PROBE, trace or uuid4().hex, limit=10)
         code, valid, duration = json.loads(raw)
         if ((code is None or type(code) is int and 100 <= code <= 599)
                 and type(valid) is bool and type(duration) is int and 0 <= duration <= 10000):
@@ -65,10 +66,11 @@ def produce(repo, count, interval):
         i = 0
         while not count or i < count:
             start = time.monotonic()
-            result = read(compose)
+            trace = uuid4().hex
+            result = read(compose, trace)
             point = aggregate(history, time.monotonic(), result)
             i += 1
-            print(json.dumps(dict(environment=project, deployed_sha=SHA, evidence_id="obs-"+uuid4().hex,
+            print(json.dumps(dict(environment=project, deployed_sha=SHA, evidence_id="obs-"+trace,
                                   observed_at=datetime.now(timezone.utc).isoformat(), sequence=i,
                                   http_status=result[0], catalogue_ok=result[1], sample_count=len(history),
                                   observation=point)), flush=True)
@@ -92,12 +94,40 @@ def snapshot(row):
     return {"sampled_at": stamp.isoformat(), "services": [safe]}
 
 
+def request_evidence(row):
+    snapshot(row)
+    ok = row["catalogue_ok"]
+    if row["observation"]["unavailable"]:
+        if ok is not None:
+            raise ValueError("Inconsistent probe availability")
+        return None
+    if (type(ok) is not bool or (ok and row["http_status"] != 200)
+            or not re.fullmatch(r"obs-[a-f0-9]{32}", row["evidence_id"])):
+        raise ValueError("Invalid request evidence")
+    return dict(evidence_id=row["evidence_id"], service=NAME, kind="request",
+                observed_at=row["observed_at"], fresh_for_s=45, deployed_sha=SHA, healthy=ok,
+                summary="Synthetic catalogue read " + ("passed" if ok else "failed"),
+                probe=dict(dependency="customworks-api", trace_id=row["evidence_id"][4:],
+                           check="call_ok" if ok else "call_failed"))
+
+
+def submit(client, evidence, **kwargs):
+    if evidence is None:
+        return True
+    response = client.post("/api/v2/observations", json=evidence, **kwargs)
+    return (response.status_code == 202 and
+            response.json()["evidence_id"].endswith("/" + evidence["evidence_id"]))
+
+
 @contextmanager
 def sink(mode):
     if mode == "verify":
         from integration.hybrid.check_api import isolated_api, verify_snapshot
         with isolated_api() as api:
-            yield lambda payload: all(verify_snapshot(api, payload).values())
+            def verify(payload, evidence):
+                return all(verify_snapshot(api, payload).values()) and submit(
+                    api[0], evidence, headers={"Authorization": "Bearer " + api[1]})
+            yield verify
     else:
         import httpx
         from integration.hybrid.__main__ import origin
@@ -107,9 +137,9 @@ def sink(mode):
             raise ValueError("Invalid dedicated credential")
         with httpx.Client(base_url=origin(os.environ["EXHIBIT_URL"], remote=True), trust_env=False,
                           timeout=6, headers={"Authorization": "Bearer " + token}) as client:
-            def upload(payload):
+            def upload(payload, evidence):
                 deliver(client, payload)
-                return True
+                return submit(client, evidence)
             yield upload
 
 
@@ -119,7 +149,7 @@ def consume(mode, expected):
     with sink(mode) as write:
         for line in sys.stdin:
             row = json.loads(line)
-            if row["sequence"] != count + 1 or not write(snapshot(row)):
+            if row["sequence"] != count + 1 or not write(snapshot(row), request_evidence(row)):
                 raise RuntimeError("Check source sequence or V2 readback")
             count += 1
             healthy += row["catalogue_ok"] is True

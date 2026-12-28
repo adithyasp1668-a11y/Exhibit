@@ -41,7 +41,8 @@ def simulator_url() -> Optional[str]:
 def simulator_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     """Run the command on the simulated cluster. In this mode the real kubectl is never started."""
     try:
-        resp = httpx.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv}, timeout=timeout)
+        with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
+            resp = client.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv})
         resp.raise_for_status()
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.HTTPStatusError) as exc:
         raise RuntimeError(f"The cluster simulator did not answer: {exc}")

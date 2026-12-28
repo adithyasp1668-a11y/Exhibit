@@ -217,3 +217,21 @@ def upgrade(engine: Engine) -> None:
                 f"CREATE TRIGGER IF NOT EXISTS v2_audit_no_{change.lower()} BEFORE {change} ON v2_audit "
                 "BEGIN SELECT RAISE(ABORT, 'The audit trail cannot be changed'); END")
         db.exec_driver_sql(f"INSERT OR IGNORE INTO v2_schema (version) VALUES ({VERSION})")
+
+
+class GitHubConnectionRow(V2Base):
+    __tablename__ = "v2_github_connections"
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    installation: Mapped[str] = mapped_column(Text)
+    repositories: Mapped[str] = mapped_column(Text)
+
+
+class GitHubGrantRow(V2Base):
+    __tablename__ = "v2_github_grants"
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
+    actor: Mapped[str] = mapped_column(Text)
+    session: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(Text)
+    verifier: Mapped[str] = mapped_column(Text)
+    installation: Mapped[str] = mapped_column(Text)
+    expires: Mapped[int] = mapped_column(Integer)

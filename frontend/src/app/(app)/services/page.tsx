@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Expand, Minimize, RotateCw } from "lucide-react";
 import { LinkBadge, Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
@@ -280,7 +280,7 @@ export default function ServicesPage() {
         title="Service map"
         description="Each box is one part of the app and says what it does. An arrow points from a service to one it needs, so trouble usually travels against the arrows."
       />
-      {v2 && <ServiceMapImport />}
+      {v2 && <Suspense fallback={null}><ServiceMapImport /></Suspense>}
       <section className="work-panel map-panel" ref={map}>
         <div className="panel-head">
           <h2>Services</h2>

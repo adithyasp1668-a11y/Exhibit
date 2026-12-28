@@ -1,25 +1,58 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { request } from "@/lib/live/client";
 import { parseServiceManifest } from "@/lib/live/service-map";
 import { Problem } from "./bits";
-import { useLive, useSignIn } from "./provider";
+import { useLive, useLoad, useSignIn } from "./provider";
 
 export function ServiceMapImport() {
   const { manifest, setManifest, compareTraces, setCompareTraces } = useLive();
   const { reviewer } = useSignIn();
+  const params = useSearchParams();
+  const installation = params.get("installation_id");
+  const code = params.get("code");
+  const state = params.get("state");
+  const connection = useLoad(reviewer?.name ?? null, () =>
+    request<{ install_url: string | null; repositories: string[] }>("/api/v2/github/connection"),
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   if (!reviewer) return null;
 
-  async function scanGitHub() {
+  async function githubAction(action: "authorize" | "complete" | "scan" | "disconnect") {
     setLoading(true);
     setError("");
+    const base = "/api/v2/github";
     try {
+      if (action === "authorize") {
+        const result = await request<{ url: string }>(base + "/authorize", {
+          method: "POST", body: JSON.stringify({ installation_id: installation }),
+        });
+        const url = new URL(result.url);
+        if (url.origin !== "https://github.com" || url.pathname !== "/login/oauth/authorize")
+          throw new Error("Invalid GitHub authorization URL.");
+        window.location.assign(url);
+        return;
+      }
+      if (action === "disconnect") {
+        await request(base + "/connection", { method: "DELETE" });
+        if (manifest?.github) setManifest(undefined);
+        connection.reload();
+        return;
+      }
+      if (action === "complete") {
+        await request(base + "/complete", {
+          method: "POST", body: JSON.stringify({ code, state }),
+        });
+        window.history.replaceState(null, "", "/services");
+        connection.reload();
+      }
+      if (manifest?.github) setManifest(undefined);
       const result = await request<{ partial: boolean; services: unknown[] }>(
-        "/api/v2/github/service-map", { method: "POST" }, 30_000,
+        base + "/service-map", { method: "POST" }, 35_000,
       );
       if (!result.services.length) {
         setError("No services were found in the GitHub files scanned.");
@@ -27,7 +60,7 @@ export function ServiceMapImport() {
       }
       setManifest({ ...parseServiceManifest(JSON.stringify(result)), github: true, partial: result.partial });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "GitHub scan failed.");
+      setError(error instanceof Error ? error.message : "GitHub request failed.");
     } finally {
       setLoading(false);
     }
@@ -51,9 +84,37 @@ export function ServiceMapImport() {
     <div className="case-body">
       <div className="button-row">
         {reviewer.roles.includes("operator") && (
-          <button className="control" disabled={loading} onClick={scanGitHub}>
-            {loading ? "Reading…" : "Scan GitHub repositories"}
-          </button>
+          <>
+            {connection.data?.install_url && !code && !installation && (
+              <a className="control" href={connection.data.install_url}>
+                {connection.data.repositories.length ? "Update GitHub connection" : "Connect GitHub"}
+              </a>
+            )}
+            {installation && !code && (
+              <button className="control" disabled={loading} onClick={() => githubAction("authorize")}>
+                Authorize GitHub access
+              </button>
+            )}
+            {code && state && (
+              <button className="control strong" disabled={loading} onClick={() => githubAction("complete")}>
+                Finish connecting and build map
+              </button>
+            )}
+            {(installation || code || params.has("error")) && (
+              <button className="control" disabled={loading} onClick={() => {
+                window.history.replaceState(null, "", "/services");
+                setError("");
+              }}>Clear GitHub callback</button>
+            )}
+            <button className="control" disabled={loading} onClick={() => githubAction("scan")}>
+              Scan GitHub repositories
+            </button>
+            {!!connection.data?.repositories.length && (
+              <button className="control" disabled={loading} onClick={() => githubAction("disconnect")}>
+                Disconnect GitHub
+              </button>
+            )}
+          </>
         )}
         <label className="field">
           Import service map from your project
@@ -70,7 +131,12 @@ export function ServiceMapImport() {
           }}>Remove imported map</button>
         )}
       </div>
-      <Problem>{error}</Problem>
+      {loading && <p role="status">Working…</p>}
+      {!!connection.data?.repositories.length && (
+        <p className="quiet-note">Connected repositories: {connection.data.repositories.join(", ")}</p>
+      )}
+      {params.has("error") && <Problem>GitHub authorization was cancelled. Connect again to retry.</Problem>}
+      <Problem>{error || connection.error}</Problem>
       {manifest && (
         <>
           <p role="status">

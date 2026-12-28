@@ -1,5 +1,8 @@
 # CustomWorks monitoring and staging delivery
 
+For the incident, signed approval and deployment flow, use the [V2 staging runbook](V2_STAGING.md).
+The standalone monitor below is separate and does not open workflow incidents.
+
 Member 4 owns these tools. Use them from the Exhibit root. No change to the customer repository, backend, UI, CI workflows or running Boutique deployment is needed for the local tests. The two stages require distinct privileges.
 
 ## Continuous catalogue checks
@@ -17,7 +20,7 @@ Omit both count options for continuous operation until stopped. Use --interval 5
 
 **Authorized dashboard connection.** Replace verify with publish only after M2 registers a dedicated source per environment and provides an HTTPS Exhibit origin. Configure EXHIBIT_URL and CUSTOMWORKS_V2_TOKEN privately on the receiving process. Use separate credentials from Boutique because a snapshot replaces the previous one for that source. Run the producer and sink under a supervisor for ongoing use. Check the service customworks-catalog-probe under the correct workspace. The service identifies a synthetic check and does not report actual user throughput.
 
-The sink sends only sampled_at and the fixed service's numeric fields and availability to POST /api/v2/service-snapshots. The local evidence ID, environment, probe status, source SHA and individual samples stay local. Failures stop the sink. Investigate credential rejection, clock skew and relay outages before restarting. No automatic replay or raw HTTP body forwarding.
+The sink sends only sampled_at and the fixed service's numeric fields and availability to POST /api/v2/service-snapshots. For each completed probe it then sends a request to POST /api/v2/observations with the pinned app SHA, evidence ID, timestamp, health and trace ID carried by the synthetic request. Use a server-registered source credential. An unavailable monitor sends only a snapshot. These writes are separate, so an observation failure can leave a stored snapshot. Observations alone do not create workflow incidents. Failures stop the sink. Investigate credential rejection, clock skew and relay outages before restarting. No automatic replay or raw HTTP body forwarding.
 
 ## Local Git rehearsal
 

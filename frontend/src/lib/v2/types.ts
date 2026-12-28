@@ -1,0 +1,351 @@
+/** Exact TypeScript mirror of backend/app/v2/contract.py and ledger.py snapshots. */
+
+export type V2Check = {
+  check: string;
+  ok: boolean;
+  detail: string;
+};
+
+export type V2ProbeCheck =
+  | "call_ok"
+  | "call_failed"
+  | "connection_refused"
+  | "dns_ok"
+  | "endpoints_ready"
+  | "auth_ok"
+  | "error_percent"
+  | "log_error"
+  | "revision_changed";
+
+export type V2Probe = {
+  dependency: string;
+  check: V2ProbeCheck;
+  trace_id: string | null;
+  value: number | null;
+};
+
+export type V2EvidenceKind =
+  | "event"
+  | "request"
+  | "metric"
+  | "log"
+  | "trace"
+  | "deployment";
+
+export type V2Evidence = {
+  evidence_id: string;
+  kind: V2EvidenceKind;
+  source: string;
+  service: string | null;
+  observed_at: string;
+  stale: boolean;
+  healthy: boolean | null;
+  deployed_sha: string | null;
+  config: Record<string, string>;
+  probe: V2Probe | null;
+  summary: string;
+  evidence_ref: string | null;
+};
+
+export type V2SetConfig = {
+  type: "set_config";
+  key: string;
+  from_value: string;
+  to_value: string;
+};
+
+export type V2DeployRevision = {
+  type: "deploy_revision";
+  revision: string;
+};
+
+export type V2Change = V2SetConfig | V2DeployRevision;
+
+/** Note: backend/app/v2/contract.py Finding does not supply numeric confidence. */
+export type V2Finding = {
+  service: string;
+  summary: string;
+  supporting_ids: string[];
+  conflicting_ids: string[];
+  uncertainty: string;
+};
+
+export type V2Risk = "low" | "medium" | "high" | "unknown";
+
+export type V2Report = {
+  incident_id: string;
+  model: string | null;
+  findings: V2Finding[];
+  gaps: string[];
+  risk: V2Risk;
+  proposed_change: V2Change | null;
+};
+
+export type V2Cause = {
+  service: string;
+  summary: string;
+  evidence_ids: string[];
+};
+
+export type V2ReviewDecision = "accept" | "correct" | "reject";
+
+export type V2ReviewOut = {
+  decision: V2ReviewDecision;
+  reason: string;
+  cause: V2Cause | null;
+  reviewed_by: string;
+  reviewed_at: string;
+};
+
+export type V2ReviewIn = {
+  decision: V2ReviewDecision;
+  reason: string;
+  cause?: V2Cause | null;
+};
+
+export type V2OutcomeValue = "completed" | "refunded" | "cancelled";
+
+export type V2Outcome = {
+  outcome: V2OutcomeValue;
+  evidence_ref: string;
+  reason: string;
+  recorded_by: string;
+  recorded_at: string;
+};
+
+export type V2OutcomeIn = {
+  outcome: V2OutcomeValue;
+  evidence_ref: string;
+  reason: string;
+  seen_updated_at: string;
+};
+
+export type V2TransactionState =
+  | "complete"
+  | "incomplete"
+  | "in_progress"
+  | "uncertain";
+
+export type V2StepStatus =
+  | "succeeded"
+  | "rejected"
+  | "timed_out"
+  | "not_reported"
+  | "conflicting";
+
+export type V2Transaction = {
+  transaction_id: string;
+  environment: string;
+  workflow: string;
+  workflow_version: number;
+  updated_at: string;
+  state: V2TransactionState;
+  reason: string;
+  failed_step: string | null;
+  missing_sequences: number[];
+  steps: { name: string; status: V2StepStatus }[];
+  recovery_available: boolean;
+  outcome: V2Outcome | null;
+  settled: boolean;
+  incident_id: string | null;
+};
+
+export type V2Investigation = {
+  status: "waiting" | "running" | "done" | "failed";
+  detail: string;
+};
+
+export type V2IncidentProblem = "rejected" | "timed_out" | "conflicting";
+export type V2ServiceState = "unknown" | "failing" | "healthy";
+export type V2BusinessState = "open" | "settled";
+
+export type V2Incident = {
+  incident_id: string;
+  environment: string;
+  workflow: string;
+  step: string;
+  problem: V2IncidentProblem;
+  title: string;
+  status: "open" | "closed";
+  opened_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  affected: number;
+  unresolved: number;
+  service_state: V2ServiceState;
+  business_state: V2BusinessState;
+  investigation: V2Investigation;
+};
+
+export type V2IncidentPage = {
+  workspace: string;
+  items: V2Incident[];
+  total: number;
+};
+
+export type V2PlanState =
+  | "blocked"
+  | "proposed"
+  | "approved"
+  | "rejected"
+  | "expired"
+  | "invalidated"
+  | "executing"
+  | "unknown"
+  | "failed"
+  | "applied"
+  | "verified"
+  | "not_recovered";
+
+export type V2TestResult = {
+  name: string;
+  ok: boolean;
+  detail: string;
+};
+
+export type V2Verification = {
+  result: "waiting" | "verified" | "not_recovered";
+  checked_at: string;
+  checks: V2Check[];
+  evidence_ids: string[];
+};
+
+export type V2Plan = {
+  plan_id: string;
+  incident_id: string;
+  environment: string;
+  service: string;
+  check_service: string;
+  state: V2PlanState;
+  base_revision: string;
+  change: V2Change;
+  evidence_ids: string[];
+  reason: string;
+  tests: V2TestResult[];
+  rollback: string;
+  policy_revision: string;
+  plan_digest: string;
+  expires_at: string;
+  proposed_by: string;
+  proposed_at: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  dispatched_by: string | null;
+  dispatched_at: string | null;
+  applied_at: string | null;
+  detail: string;
+  checks: V2Check[];
+  verification: V2Verification | null;
+};
+
+export type V2PlanPage = {
+  workspace: string;
+  items: V2Plan[];
+  total: number;
+};
+
+export type V2PlanIn = {
+  service: string;
+  check_service?: string;
+  base_revision: string;
+  change: V2Change;
+  evidence_ids: string[];
+  reason: string;
+};
+
+export type V2PlanDecisionIn = {
+  decision: "approve" | "reject";
+  reason: string;
+  plan_digest: string;
+};
+
+export type V2ExecutionIn = {
+  plan_digest: string;
+};
+
+export type V2SettlementOutcome = "applied" | "not_applied" | "not_recovered";
+
+export type V2SettlementIn = {
+  outcome: V2SettlementOutcome;
+  evidence_id: string;
+  reason: string;
+};
+
+export type V2ClosingIn = {
+  reason: string;
+};
+
+export type V2IncidentDetail = V2Incident & {
+  transactions: V2Transaction[];
+  evidence: V2Evidence[];
+  report: V2Report | null;
+  review: V2ReviewOut | null;
+  plans: V2Plan[];
+  close_checks: V2Check[];
+};
+
+export type V2PolicyMode = "observe" | "recommend" | "controlled";
+
+export type V2Policy = {
+  environment: string;
+  mode: V2PolicyMode;
+  services: string[];
+  changes: string[];
+  config_keys: string[];
+  separate_approver: boolean;
+  plan_valid_s: number;
+  executor_connected: boolean;
+  policy_revision: string;
+};
+
+export type V2AuditKind =
+  | "incident"
+  | "investigation"
+  | "diagnosis"
+  | "transaction"
+  | "proposal"
+  | "approval"
+  | "rejection"
+  | "execution"
+  | "verification"
+  | "reconciliation";
+
+export type V2AuditItem = {
+  id: number;
+  occurred_at: string;
+  environment: string;
+  incident_id: string | null;
+  plan_id: string | null;
+  actor: string;
+  actor_type: "person" | "system" | "source";
+  kind: V2AuditKind;
+  result: string;
+  reason: string;
+  data: Record<string, unknown>;
+};
+
+export type V2AuditPage = {
+  workspace: string;
+  items: V2AuditItem[];
+  total: number;
+};
+
+export type V2ServiceSample = {
+  service: string;
+  requests_per_second: number | null;
+  error_percent: number | null;
+  p95_ms: number | null;
+  unavailable?: boolean;
+};
+
+export type V2ServiceSnapshot = {
+  source: string;
+  sampled_at: string;
+  received_at?: string;
+  stale: boolean;
+  services: V2ServiceSample[];
+};
+
+export type V2ServiceSnapshotsResponse = {
+  sources: V2ServiceSnapshot[];
+};
