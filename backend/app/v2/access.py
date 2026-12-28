@@ -65,6 +65,15 @@ def load_members(env: Mapping[str, str] = os.environ) -> Dict[str, str]:
             raise ConfigError(f"EXHIBIT_V2_MEMBERS entry {number} uses the name of Exhibit's own steps")
         if members.setdefault(actor, workspace) != workspace:
             raise ConfigError(f"EXHIBIT_V2_MEMBERS entry {number} puts one person in two workspaces")
+    # Single-team deployments share one workspace. Explicit mappings stay
+    # authoritative so a multi-workspace deployment never grants extra access.
+    if not members:
+        workspace = env.get("EXHIBIT_WORKSPACE", "").strip() or "default"
+        if not re.fullmatch(NAME, workspace):
+            raise ConfigError("EXHIBIT_WORKSPACE must be a lowercase workspace slug")
+        for actor in load_reviewers(env.get("EXHIBIT_REVIEWERS", "")).values():
+            if actor != SYSTEM:
+                members[actor] = workspace
     return members
 
 
