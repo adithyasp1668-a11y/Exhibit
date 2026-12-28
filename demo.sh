@@ -42,16 +42,21 @@ if [[ ! -x frontend/node_modules/.bin/next ]]; then
   npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
 fi
 cleanup() {
-  trap - EXIT INT TERM
+  status=$?
+  trap '' INT TERM HUP # a second Ctrl+C must not interrupt this
+  trap - EXIT
   for pid in "${story:-}" "${web:-}" "${api:-}"; do
     if [[ -n "$pid" ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
   done
   wait || true
+  # After a failure the server log stays, so the cause can be found.
+  if [[ "$mode" == auto && $status -gt 128 ]]; then rm -f "$log"; fi
 }
+log=demo/.local/auto.log
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-log=demo/.local/auto.log
+trap 'exit 129' HUP
 # The automatic demo tells its story in this terminal, so the servers write to a file.
 if [[ "$mode" == auto ]]; then
   : > "$log"
