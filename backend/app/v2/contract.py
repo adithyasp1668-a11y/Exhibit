@@ -10,12 +10,13 @@ Who sends what:
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 import yaml
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictFloat, StrictInt, ValidationError, field_validator, model_validator
 
 from ..tools.redact import redact_text
 
@@ -144,6 +145,29 @@ def _not_secret(key: str, value: str) -> None:
         raise ValueError(f"{key} looks like a credential, which must never be sent")
 
 
+class Probe(_In):
+    """One narrow check of how `service` reaches `dependency`. The investigator draws its findings from these alone."""
+    dependency: Slug
+    check: Literal["call_ok", "call_failed", "connection_refused", "dns_ok", "endpoints_ready", "auth_ok", "error_percent",
+                   "log_error", "revision_changed"]
+    trace_id: Optional[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] = None
+    value: Union[StrictInt, StrictFloat, None] = Field(default=None, description="1 passed or 0 failed for dns_ok, endpoints_ready and auth_ok. 0 to 100 for error_percent. Otherwise left out.")
+
+    @model_validator(mode="after")
+    def _complete(self) -> "Probe":
+        if self.check in ("call_ok", "call_failed", "connection_refused", "log_error") and not self.trace_id:
+            raise ValueError(f"{self.check} needs the trace_id of the request")
+        if self.check in ("dns_ok", "endpoints_ready", "auth_ok"):
+            fits = type(self.value) is int and self.value in (0, 1)
+        elif self.check == "error_percent":
+            fits = self.value is not None and 0 <= self.value <= 100
+        else:
+            fits = self.value is None
+        if not fits:
+            raise ValueError(f"this value does not fit {self.check}")
+        return self
+
+
 class Observation(_In):
     """One permitted reading of one service. The workspace, environment and source come from the credential."""
     evidence_id: Reference
@@ -155,6 +179,7 @@ class Observation(_In):
     deployed_sha: Optional[Revision] = None
     healthy: Optional[bool] = None
     config: Dict[ConfigKey, ConfigValue] = Field(default_factory=dict, max_length=20)
+    probe: Optional[Probe] = None
     summary: str = Field(min_length=1, max_length=500)
 
     @field_validator("observed_at")
@@ -171,6 +196,8 @@ class Observation(_In):
     def _complete(self) -> "Observation":
         if self.kind == "request" and self.healthy is None:
             raise ValueError("a request check must say whether it was healthy")
+        if self.probe and not re.fullmatch("[0-9a-f]{40}", self.deployed_sha or ""):
+            raise ValueError("a probe needs the Git revision that was running in deployed_sha")
         for key, value in self.config.items():
             _not_secret(key, value)
         return self
@@ -212,6 +239,7 @@ class Evidence(BaseModel):
     healthy: Optional[bool]
     deployed_sha: Optional[str]
     config: Dict[str, str]
+    probe: Optional[Probe]
     summary: str
     evidence_ref: Optional[str]
 
@@ -219,6 +247,7 @@ class Evidence(BaseModel):
 class Job(BaseModel):
     """What the investigator gets, once per incident. Only this evidence may be cited."""
     incident_id: str
+    workspace: str
     environment: str
     workflow: str
     step: str

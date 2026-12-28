@@ -2,6 +2,6 @@
   "code": "invalid_request",
   "message": "change: type must be one of 'set_config', 'deploy_revision'",
   "detail": "change: type must be one of 'set_config', 'deploy_revision'",
-  "request_id": "083327d4-34b8-47ce-9dd5-fee16262bfe3",
+  "request_id": "a6bc5cab-bbdb-4fa1-b7ad-0ddfa50cf0d5",
   "retryable": false
 }

@@ -71,7 +71,7 @@ def observations(db: Any, workspace: str, environment: str, since: str, until: O
             "service": item.service, "observed_at": item.observed_at, "received_at": item.received_at,
             "stale": (now - datetime.fromisoformat(item.observed_at)).total_seconds() > said["fresh_for_s"],
             "healthy": said["healthy"], "deployed_sha": said["deployed_sha"], "config": said["config"],
-            "summary": said["summary"], "evidence_ref": None,
+            "probe": said["probe"], "summary": said["summary"], "evidence_ref": None,
         })
     return found
 
@@ -133,7 +133,7 @@ class Incidents:
             found.append({
                 "evidence_id": f"event:{item.source}/{item.event_id}", "kind": "event", "source": item.source, "service": None,
                 "observed_at": said["occurred_at"], "stale": False, "healthy": said["status"] == "succeeded",
-                "deployed_sha": None, "config": {}, "evidence_ref": said["evidence_ref"],
+                "deployed_sha": None, "config": {}, "probe": None, "evidence_ref": said["evidence_ref"],
                 "summary": f"{item.workflow} {item.transaction_id}: {said['operation']} {said['status'].replace('_', ' ')}",
             })
         return found + observations(db, row.workspace, row.environment, since, row.closed_at)
@@ -273,8 +273,8 @@ class Incidents:
             evidence = [Evidence.model_validate(item) for item in self.evidence(db, row)]
             base.note(db, row.workspace, row.environment, base.SYSTEM, "investigation", "started", incident_id=row.id,
                       evidence_ids=[item.evidence_id for item in evidence])
-        return row, Job(incident_id=row.id, environment=row.environment, workflow=row.workflow, step=row.step,
-                        problem=row.problem, opened_at=row.opened_at, deadline_at=(now + DEADLINE).isoformat(), evidence=evidence)
+        return row, Job(incident_id=row.id, workspace=row.workspace, environment=row.environment, workflow=row.workflow,
+                        step=row.step, problem=row.problem, opened_at=row.opened_at, deadline_at=(now + DEADLINE).isoformat(), evidence=evidence)
 
     def _look_into(self, row: Any, job: Job) -> None:
         answer: Dict[str, Any] = {}

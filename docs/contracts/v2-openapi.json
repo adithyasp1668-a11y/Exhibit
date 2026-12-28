@@ -497,6 +497,16 @@
       "title": "Observed At",
       "type": "string"
      },
+     "probe": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Probe"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "service": {
       "anyOf": [
        {
@@ -531,6 +541,7 @@
      "healthy",
      "deployed_sha",
      "config",
+     "probe",
      "summary",
      "evidence_ref"
     ],
@@ -955,10 +966,15 @@
      "workflow": {
       "title": "Workflow",
       "type": "string"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
      }
     },
     "required": [
      "incident_id",
+     "workspace",
      "environment",
      "workflow",
      "step",
@@ -1034,6 +1050,16 @@
       "format": "date-time",
       "title": "Observed At",
       "type": "string"
+     },
+     "probe": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Probe"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "service": {
       "pattern": "^[a-z][a-z0-9_-]{0,63}$",
@@ -1637,6 +1663,65 @@
      "rollback"
     ],
     "title": "Preview",
+    "type": "object"
+   },
+   "Probe": {
+    "additionalProperties": false,
+    "description": "One narrow check of how `service` reaches `dependency`. The investigator draws its findings from these alone.",
+    "properties": {
+     "check": {
+      "enum": [
+       "call_ok",
+       "call_failed",
+       "connection_refused",
+       "dns_ok",
+       "endpoints_ready",
+       "auth_ok",
+       "error_percent",
+       "log_error",
+       "revision_changed"
+      ],
+      "title": "Check",
+      "type": "string"
+     },
+     "dependency": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Dependency",
+      "type": "string"
+     },
+     "trace_id": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9a-f]{32}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trace Id"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "1 passed or 0 failed for dns_ok, endpoints_ready and auth_ok. 0 to 100 for error_percent. Otherwise left out.",
+      "title": "Value"
+     }
+    },
+    "required": [
+     "dependency",
+     "check"
+    ],
+    "title": "Probe",
     "type": "object"
    },
    "Problem": {

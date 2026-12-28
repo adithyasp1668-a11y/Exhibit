@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -15,9 +16,10 @@ from app.v2 import base, tables
 from app.v2.access import ConfigError
 from app.v2.incidents import load_investigator
 from app.v2.ledger import Ledger
-from v2_lab import SOURCES, Lab
+from v2_lab import OLD, SOURCES, Lab
 
 SETTLED = timedelta(seconds=20)
+PROBE = {"dependency": "database", "check": "connection_refused", "trace_id": "1" * 32}
 
 
 @pytest.fixture
@@ -97,11 +99,11 @@ def test_environments_and_workspaces_stay_apart(lab):
 
 def test_a_reading_is_stored_once_and_never_replaced(lab):
     incident = lab.incident()
-    same = dict(evidence_id="same", observed_at="2026-12-29T09:00:00Z")
     lab.ahead = timedelta(days=2)
+    same = dict(evidence_id="same", observed_at=base.now().isoformat())
     lab.reading(**same)
     again = lab.post("/observations", {"evidence_id": "same", "service": "catalog", "kind": "request", "fresh_for_s": 300,
-                                       "observed_at": "2026-12-29T09:00:00Z", "healthy": True, "summary": "fine"}, "monitor")
+                                       "observed_at": same["observed_at"], "healthy": True, "summary": "fine"}, "monitor")
     assert again.status_code == 409
     seen = [e for e in lab.get(f"/incidents/{incident}").json()["evidence"] if e["kind"] == "request"]
     assert seen[-1]["evidence_id"] == "observation:monitor/r-1" and seen[-1]["stale"]
@@ -110,7 +112,9 @@ def test_a_reading_is_stored_once_and_never_replaced(lab):
 @pytest.mark.parametrize("change", [
     {"environment": "production"}, {"workspace": "globex"}, {"observed_at": "2099-01-01T00:00:00Z"}, {"healthy": None},
     {"config": {"DB_PASSWORD": "hunter2"}}, {"config": {"URL": "postgres://u:p@host"}}, {"deployed_sha": "main"}, {"summary": ""},
-    {"fresh_for_s": 86400},
+    {"fresh_for_s": 86400}, {"probe": PROBE}, {"deployed_sha": OLD, "probe": {**PROBE, "trace_id": None}},
+    {"deployed_sha": OLD, "probe": {**PROBE, "check": "reboot"}}, {"deployed_sha": OLD, "probe": {**PROBE, "value": 1}},
+    {"deployed_sha": OLD, "probe": {**PROBE, "check": "dns_ok"}}, {"deployed_sha": OLD, "probe": {**PROBE, "check": "error_percent", "value": 101}},
 ])
 def test_a_reading_outside_the_contract_is_refused_without_repeating_it(lab, change):
     body = {"evidence_id": "r", "service": "catalog", "kind": "request", "fresh_for_s": 60, "healthy": False,
@@ -209,6 +213,55 @@ def test_a_wrong_investigator_setting_stops_the_start():
     for name in ("nowhere:run", "json:nothing", "json", "json:__name__"):
         with pytest.raises(ConfigError):
             load_investigator(name)
+
+
+def probe(lab, check, **changes):
+    return lab.reading(kind="trace" if "call" in check or "connection" in check else "metric", healthy=None, config={}, summary=check,
+                       deployed_sha=changes.pop("deployed_sha", OLD), probe={**PROBE, "check": check, **changes})
+
+
+def ask_member3(lab):
+    """Member 3's own rules, as EXHIBIT_V2_INVESTIGATOR=app.v2.investigator:member3 runs them."""
+    if not (Path(__file__).resolve().parents[2] / "member3" / "v2_investigation").is_dir():
+        pytest.skip("member3/v2_investigation is not in this checkout")
+    lab.api.app.state.v2_incidents.investigator = load_investigator("app.v2.investigator:member3")
+    incident = lab.incident()
+
+    def answer():
+        lab.ahead = SETTLED
+        assert lab.api.app.state.v2_incidents.investigate() == 1
+        return lab.get(f"/incidents/{incident}").json()
+    return answer
+
+
+@pytest.mark.parametrize("check,service", [("endpoints_ready", "database"), ("dns_ok", "catalog"), ("auth_ok", "catalog")])
+def test_member_3_finds_the_cause_in_the_probes(lab, check, service):
+    answer = ask_member3(lab)
+    cited = {probe(lab, "connection_refused"), probe(lab, check, value=0)}
+    probe(lab, check, value=0, dependency="cache")  # another pair
+    seen = answer()
+    assert seen["investigation"] == {"status": "done", "detail": ""} and seen["report"]["proposed_change"] is None
+    finding, = seen["report"]["findings"]
+    assert finding["service"] == service and set(finding["supporting_ids"]) == cited
+    assert lab.post(f"/incidents/{seen['incident_id']}/review", {"decision": "accept", "reason": "It fits"}).status_code == 200
+
+
+def test_member_3_keeps_what_speaks_against_a_cause(lab):
+    answer = ask_member3(lab)
+    for _ in range(12):  # a busy source must not make the report too long
+        probe(lab, "call_failed"), probe(lab, "endpoints_ready", value=0)
+    against = probe(lab, "endpoints_ready", value=1)
+    report = answer()["report"]
+    assert report["findings"][0]["conflicting_ids"] == [against] and "Some readings contradict each other." in report["gaps"]
+
+
+@pytest.mark.parametrize("readings", [[], [("endpoints_ready", dict(value=0))], [("connection_refused", dict(deployed_sha="c" * 40))]])
+def test_member_3_names_no_cause_without_enough_evidence(lab, readings):
+    answer = ask_member3(lab)
+    for check, changes in readings:
+        probe(lab, check, **changes)
+    seen = answer()
+    assert seen["investigation"]["status"] == "done" and seen["report"]["findings"] == [] and seen["report"]["gaps"]
 
 
 # --- people ---

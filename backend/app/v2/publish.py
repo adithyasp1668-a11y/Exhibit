@@ -20,7 +20,7 @@ def samples() -> Dict[str, Type[BaseModel]]:
     """Each file in v2-samples and the model it has to match."""
     return {
         "source-event.json": contract.Event, "source-observation.json": contract.Observation,
-        "source-observation-after-fix.json": contract.Observation,
+        "source-observation-after-fix.json": contract.Observation, "source-observation-probe.json": contract.Observation,
         "investigator-job.json": contract.Job, "investigator-report.json": contract.Report,
         "web-incident.json": contract.IncidentDetail, "web-transaction.json": contract.TransactionDetail,
         "web-review-request.json": contract.Review, "web-plan-request.json": contract.PlanIn, "web-plan.json": contract.PlanOut,
