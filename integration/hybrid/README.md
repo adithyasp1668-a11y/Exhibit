@@ -67,6 +67,8 @@ Before live customer use M2 must integrate authenticated approval, durable one-u
 
 ## CustomWorks on WSL
 
+See [continuous monitoring and GitHub staging](CUSTOMWORKS.md) for the rolling catalogue probe, V2 intake and approved port correction.
+
 With separate approval and a local Git repository containing the pinned revision, run `python3 -B -m integration.hybrid.customworks ../CustomWorks` from WSL. This uses the existing prepare.py, compose.yaml and catalog.sql inside a temporary folder. It installs locked dependencies with lifecycle scripts disabled, starts an internal Compose network without published ports and checks the actual Express catalogue with synthetic PostgreSQL data. The result must contain the expected test product and zero orders. Cleanup removes the temporary project. Downloaded container images can remain cached. This does not deploy the public site or attach its production database.
 
 ## Verified run on 28 December 2026 UTC
