@@ -1,11 +1,20 @@
 import type { Tone } from "./live/cases";
+import type { V2Check, V2Outcome } from "./v2/types";
 
 export type TransactionState =
-  "complete" | "incomplete" | "in_progress" | "uncertain";
+  | "complete"
+  | "incomplete"
+  | "in_progress"
+  | "uncertain";
 export type StepStatus =
-  "succeeded" | "rejected" | "timed_out" | "conflicting" | "not_reported";
+  | "succeeded"
+  | "rejected"
+  | "timed_out"
+  | "conflicting"
+  | "not_reported";
 export type WorkflowTransaction = {
   transaction_id: string;
+  environment?: string;
   workflow: string;
   workflow_version: number;
   updated_at: string;
@@ -14,7 +23,10 @@ export type WorkflowTransaction = {
   failed_step: string | null;
   missing_sequences: number[];
   steps: { name: string; status: StepStatus }[];
-  recovery_available: false;
+  recovery_available: boolean;
+  outcome?: V2Outcome | null;
+  settled?: boolean;
+  incident_id?: string | null;
 };
 export type WorkflowEvent = {
   event_id: string;
@@ -29,6 +41,7 @@ export type WorkflowEvent = {
 export type WorkflowDetail = WorkflowTransaction & {
   timeline: WorkflowEvent[];
   conflicts: (WorkflowEvent & { reason: string })[];
+  retry?: { allowed: boolean; checks: V2Check[] };
 };
 export type WorkflowList = {
   workspace: string;

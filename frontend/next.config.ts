@@ -41,8 +41,36 @@ const nextConfig: NextConfig = {
         destination: `${apiInternalUrl}/api/v2/service-snapshots`,
       },
       {
+        source: "/api/v2/transactions",
+        destination: `${apiInternalUrl}/api/v2/transactions`,
+      },
+      {
         source: "/api/v2/transactions/:path*",
         destination: `${apiInternalUrl}/api/v2/transactions/:path*`,
+      },
+      {
+        source: "/api/v2/incidents",
+        destination: `${apiInternalUrl}/api/v2/incidents`,
+      },
+      {
+        source: "/api/v2/incidents/:path*",
+        destination: `${apiInternalUrl}/api/v2/incidents/:path*`,
+      },
+      {
+        source: "/api/v2/plans",
+        destination: `${apiInternalUrl}/api/v2/plans`,
+      },
+      {
+        source: "/api/v2/plans/:path*",
+        destination: `${apiInternalUrl}/api/v2/plans/:path*`,
+      },
+      {
+        source: "/api/v2/policy/:environment",
+        destination: `${apiInternalUrl}/api/v2/policy/:environment`,
+      },
+      {
+        source: "/api/v2/audit",
+        destination: `${apiInternalUrl}/api/v2/audit`,
       },
       // The API that runs today. Only what the screens use is passed on, so
       // the Alertmanager webhook is not reachable through the website.
