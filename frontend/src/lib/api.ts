@@ -1,4 +1,5 @@
 import { request } from "@/lib/live/client";
+import type { IncidentRecoveryDetail, RecoveryOverview } from "@/lib/recovery";
 import type {
   ActionKind,
   ActionRecord,
@@ -66,6 +67,16 @@ function toQueryString(
 }
 
 export const exhibitApi = {
+  // Recovery figures (docs/contracts/member2-handoff.md)
+  recovery: (cursor?: string | null) =>
+    apiRequest<RecoveryOverview>(
+      `/recovery${toQueryString({ limit: 100, cursor })}`,
+    ),
+  incidentRecovery: (incidentId: string) =>
+    apiRequest<IncidentRecoveryDetail>(
+      `/recovery/${encodeURIComponent(incidentId)}`,
+    ),
+
   // Integrations (§10)
   listIntegrations: () =>
     apiRequest<ListResponse<IntegrationStatus>>("/integrations"),

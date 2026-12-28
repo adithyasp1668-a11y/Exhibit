@@ -70,7 +70,8 @@ function Details({order,refresh}:{order: Order; refresh: () => void}) {
       <h3>{dna.finding.outcome} · {label(dna.finding.model_status)}</h3>
       <p>{dna.finding.summary}</p>
       {dna.finding.hypotheses.map(h=><p key={h.service+h.fault_type}>{h.service} · {label(h.fault_type)} · {h.supporting_ids.length} supporting · {h.contradicting_ids.length} contradicting</p>)}
-      {dna.evidence.map(e=><p key={e.evidence_id}>{dna.finding.critical_ids.includes(e.evidence_id) ? "Critical · " : ""}{e.source} · {e.service} · {label(e.query)} = {e.value ?? e.status}</p>)}
+      {dna.evidence.length>0 && <details className="more"><summary>Evidence ({dna.evidence.length})</summary>
+      {dna.evidence.map(e=><p key={e.evidence_id}>{dna.finding.critical_ids.includes(e.evidence_id) ? "Critical · " : ""}{e.source} · {e.service} · {label(e.query)} = {e.value ?? e.status}</p>)}</details>}
       {dna.finding.sensitivity.filter(s=>s.omitted_source).map(s=><p key={s.omitted_source}>Without {s.omitted_source} · {SENSITIVITY[s.outcome] ?? label(s.outcome)}</p>)}
       {dna.finding.missing_checks.length>0 && <><h3>Not checked</h3>
         <ul className="plain-list">{dna.finding.missing_checks.map(c=><li key={c}>{label(c)}</li>)}</ul></>}
