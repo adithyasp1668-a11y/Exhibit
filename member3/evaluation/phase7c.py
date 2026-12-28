@@ -89,9 +89,7 @@ def parse(reply, data):
         return dict(status="invalid_output")
 
 
-def main(action, root, count=1):
-    if action == "probe":
-        return probe()
+def recorded(root):
     plan, items = inputs(root)
     if digest(root / "operator.json") != plan["operator_digest"]:
         raise ValueError("Changed labels")
@@ -120,6 +118,13 @@ def main(action, root, count=1):
             responses[key] = row
     if len(images) > 1:
         raise ValueError("Mixed images")
+    return plan, items, folder, responses, images, stats
+
+
+def main(action, root, count=1):
+    if action == "probe":
+        return probe()
+    plan, items, folder, responses, images, stats = recorded(root)
     print("7 verified pairs.", dict(stats))
     print(len(responses), "of 7 HolmesGPT attempts saved.")
     pending = [k for k in items if k not in responses]
@@ -177,6 +182,17 @@ def main(action, root, count=1):
         reply = invoke(image, dict(model=model, key=secret, payload=payload))
         row = dict(
             **parse(reply, items[key][1]),
+            usage={
+                k: reply.get(k)
+                for k in (
+                    "input_tokens",
+                    "output_tokens",
+                    "steps",
+                    "rate_limit_retries",
+                )
+            }
+            if isinstance(reply, dict)
+            else {},
             elapsed_ms=round((time.monotonic() - start) * 1000),
             model=model,
             image=image,
