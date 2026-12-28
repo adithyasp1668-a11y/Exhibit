@@ -5,10 +5,12 @@ import json
 import os
 import re
 
+import httpx
 from google import genai
 from google.genai import types
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 from intelligence import quota
-from pydantic import BaseModel, ConfigDict
 
 from .provider import claim
 
@@ -35,22 +37,62 @@ async def generate(model, packet):
                 temperature=0,
                 max_output_tokens=512,
                 response_mime_type="application/json",
-                response_schema=Choice,
+                response_json_schema=Choice.model_json_schema(),
                 system_instruction="Explain this failed call by selecting the most relevant supplied candidate and the best next diagnostic check from its allowed choices. Return its exact cause, all its citation aliases, one exact explanation from explanations and one check key. Use the cautious explanation if the mechanism does not fit the failure. No extra text.",
             ),
         )
+    if not response.candidates:
+        raise ResponseFailure("empty_or_blocked")
+    reason = response.candidates[0].finish_reason
+    if reason == types.FinishReason.MAX_TOKENS:
+        raise ResponseFailure("output_truncated")
+    if reason != types.FinishReason.STOP:
+        raise ResponseFailure("incomplete_response")
     return Choice.model_validate_json(response.text or "")
+
+
+class ResponseFailure(Exception):
+    """Only raised with fixed internal status labels."""
+
+
+def category(exc):
+    """Do not serialize SDK exception messages, URLs, headers or response bodies."""
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return "timeout"
+    if isinstance(exc, (httpx.TransportError, ConnectionError)):
+        return "connection_failed"
+    code = getattr(exc, "code", None) or getattr(
+        getattr(exc, "response", None), "status_code", None
+    )
+    if isinstance(code, (str, int)) and str(code).isdigit() and len(str(code)) == 3:
+        return {
+            400: "request_rejected",
+            401: "authentication_failed",
+            403: "access_denied",
+            404: "model_or_endpoint_not_found",
+            408: "timeout",
+            429: "rate_or_quota_limit",
+            504: "timeout",
+        }.get(
+            int(code),
+            "provider_unavailable" if int(code) >= 500 else "provider_http_error",
+        )
+    if isinstance(exc, (ValueError, TypeError, AttributeError, ImportError)):
+        return "sdk_or_configuration_error"
+    return "provider_runtime_error"
 
 
 async def select(job, packet, seconds):
     model = os.getenv("EXHIBIT_V2_GEMINI_MODEL", "")
     scope = os.getenv("EXHIBIT_V2_GEMINI_SCOPE", "")
-    if not model or scope != f"{job.workspace}/{job.environment}":
+    if not model:
         return None, "disabled"
-    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]{1,64}", model) or not os.getenv(
-        "GOOGLE_API_KEY"
-    ):
-        return None, "unconfigured"
+    if scope != f"{job.workspace}/{job.environment}":
+        return None, "scope_not_authorized"
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]{1,64}", model):
+        return None, "invalid_model_id"
+    if not os.getenv("GOOGLE_API_KEY", "").strip():
+        return None, "missing_api_key"
     if seconds <= 1:
         return None, "deadline"
     key, blocked = claim(job)
@@ -72,14 +114,18 @@ async def select(job, packet, seconds):
             status = model
         else:
             status = "invalid_output"
-    except quota.BudgetError:
+    except quota.Blocked:
         status = "quota_blocked"
+    except quota.BudgetError:
+        status = "ledger_unavailable"
+    except ResponseFailure as exc:
+        status = exc.args[0]
+    except ValidationError:
+        status = "invalid_output"
     except TimeoutError:
         status = "timeout"
     except Exception as exc:  # noqa: BLE001 - accept no raw SDK error text
-        status = (
-            "quota_exhausted" if getattr(exc, "code", None) == 429 else "provider_error"
-        )
+        status = category(exc)
     try:
         with quota.transaction() as db:
             db.execute(

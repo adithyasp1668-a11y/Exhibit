@@ -71,6 +71,13 @@ def ports(job, failed, rows):
             for r in rows
             if r.source == source and field in r.config and r.kind == "deployment"
         ]
+        if field == "LISTENER_PORT" and any(
+            "PORT" in r.config and r.config["PORT"] != r.config[field] for r in group
+        ):
+            return (
+                None,
+                "Port readings disagree with the executor setting. Verify the listener.",
+            )
         values = {r.config[field] for r in group}
         if len(values) != 1:
             return (
@@ -92,8 +99,16 @@ async def investigate(job: Job) -> Report:
 
     if len({r.evidence_id for r in job.evidence}) != len(job.evidence):
         return empty("Duplicate evidence identifiers. Refresh the evidence.")
+    if not job.workflow and not job.service:
+        return empty("Monitoring incident has no service. Check incident scope.")
     rows = sorted(
-        (r for r in job.evidence if r.service and fresh(r, now)),
+        (
+            r
+            for r in job.evidence
+            if r.service
+            and (not job.service or r.service == job.service)
+            and fresh(r, now)
+        ),
         key=lambda r: datetime.fromisoformat(r.observed_at),
         reverse=True,
     )
@@ -106,7 +121,9 @@ async def investigate(job: Job) -> Report:
         None,
     )
     if not failed:
-        return empty("No fresh failed call with trace and revision. No diagnosis.")
+        return empty(
+            "No fresh failed call with trace and revision. No diagnosis. Business impact unknown."
+        )
     p = failed.probe
     scoped = [
         r
@@ -217,7 +234,7 @@ async def investigate(job: Job) -> Report:
     for cause, f in findings[:3]:
         checks = CHECKS[cause]
         action = checks[choice.check] if choice else next(iter(checks.values()))
-        why = choice.explanation if choice else ""
+        why = choice.explanation if choice else ("" if ambiguous else MECHANISMS[cause])
         confidence = (
             "Low confidence. Resolve conflicting or competing evidence first."
             if ambiguous
@@ -231,8 +248,15 @@ async def investigate(job: Job) -> Report:
                 )[:500],
                 supporting_ids=f.supporting_ids,
                 conflicting_ids=f.conflicting_ids,
-                uncertainty=confidence,
+                confidence="low" if ambiguous else "medium",
+                uncertainty=confidence
+                + " After approved correction, repeat the failed request and verify service health and any linked outcomes separately.",
             )
+        )
+    if len(findings) > 1:
+        gaps.insert(
+            0,
+            "Competing explanations remain. Compare the cited checks before accepting a cause.",
         )
     if len(findings) > 3:
         gaps.insert(
