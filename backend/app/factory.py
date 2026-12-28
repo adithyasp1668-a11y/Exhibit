@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from . import action_api, case_api, investigations, observations, records, recovery_api, sessions, watch
+from . import action_api, audit_trail, case_api, investigations, observations, records, recovery_api, sessions, watch
 from .action_gate import simulator_url
 from .api import api_router
 from .api.errors import case_error, http_error, store_unavailable, validation_error
@@ -103,11 +103,13 @@ def create_app(
     app.include_router(sessions.router)
     protected = [Depends(sessions.authorize)]
     records.backfill(store)
+    records.backfill_trail(store)
     investigations.recover(store)
     app.include_router(observations.router, dependencies=protected)
     app.include_router(action_api.router, dependencies=protected)
     app.include_router(case_api.router, dependencies=protected)
     app.include_router(investigations.router, dependencies=protected)
+    app.include_router(audit_trail.router, dependencies=protected)  # before /recovery/{incident_id}
     app.include_router(recovery_api.router, dependencies=protected)
     app.include_router(api_router, dependencies=protected)
     from . import shipping, order_dna

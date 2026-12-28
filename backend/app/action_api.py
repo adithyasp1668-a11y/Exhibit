@@ -60,10 +60,13 @@ def binding(db, body):
     return case
 
 
-def audit(db, case, doc, actor, state, reason=""):
+def audit(db, case, doc, actor, state, reason="", step=None):
+    """`step` says what was attempted when the state is only that it was stopped."""
     entry = dict(actor_id=actor, occurred_at=r.now(), state=state, reason=reason,
                  action_id=doc["preview"]["action_id"], target=doc["preview"]["target"])
     doc.setdefault("audit", []).append(entry)
+    r.trail(db, case["incident_id"], "retry_" + state,
+            dict(entry, step=step, transaction_id=doc["preview"]["parameters"]["transaction_id"]), entry["occurred_at"])
     r.save(db, case, "action.changed", {"action_id": entry["action_id"], "state": state})
 
 
@@ -147,12 +150,12 @@ def preview(body: Preview, request: Request, store=Depends(get_store)):
         return replay(db, request, data, persist)
 
 
-def refused(store, aid, actor, refusal):
+def refused(store, aid, actor, step, refusal):
     """Keep a record of an attempt that was stopped, and close the plan if its time ran out."""
     with writer(store) as db:
         state, doc = read(db, aid)
         over = state in ("preview", "approved") and safety.expired(doc)
-        audit(db, r.get_case(db, doc["binding"]["incident_id"]), doc, actor, "expired" if over else "denied", refusal.detail)
+        audit(db, r.get_case(db, doc["binding"]["incident_id"]), doc, actor, "expired" if over else "denied", refusal.detail, step)
         db.execute(update(Plan).where(Plan.id == aid).values(state="expired" if over else state, data=canonical(doc)))
 
 
@@ -191,7 +194,7 @@ def decide(aid, body, request, store, approve):
             return replay(db, request, body.model_dump(), apply)
     except HTTPException as refusal:
         if refusal.status_code != 422:
-            refused(store, aid, actor, refusal)
+            refused(store, aid, actor, "approve" if approve else "block", refusal)
         raise
 
 
@@ -237,7 +240,7 @@ def execute(action_id: UUID, body: Version, request: Request, store=Depends(get_
         with writer(store) as db:
             result = replay(db, request, data, claim)
     except HTTPException as refusal:
-        refused(store, aid, actor, refusal)
+        refused(store, aid, actor, "execute", refusal)
         raise
     if not sending:
         return result  # the same request came twice at once, and the other one sends it
@@ -255,7 +258,15 @@ def execute(action_id: UUID, body: Version, request: Request, store=Depends(get_
 
 @router.post("/{action_id}/verify")
 def verify(action_id: UUID, request: Request, store=Depends(get_store)):
-    return reconcile(store, str(action_id), request.state.actor)
+    aid, actor = str(action_id), request.state.actor
+    order = order_of(store, aid)
+    try:
+        return reconcile(store, aid, actor)
+    except HTTPException as answer:
+        with writer(store) as db:
+            r.trail(db, case_id(order), "retry_unverified",
+                    dict(actor_id=actor, action_id=aid, transaction_id=order, reason=answer.detail))
+        raise
 
 
 def reconcile(store, aid, actor):

@@ -58,6 +58,22 @@ backend/app/safety.py checks six things when a retry is prepared, approved and s
 - An unknown action becomes failed only when the lab has no record of it, the approval has run out and the lab still shows the order as not shipped. Then a new retry can be prepared.
 - A refused or late attempt is kept in the action's audit as denied or expired, with the person and the reason.
 
+## Recovery audit trail
+
+GET /api/v1/recovery/audit lists every approval, rejection, execution and verification, newest first. Filter with incident_id, action_id, actor_id or kind. It takes limit and cursor. It covers diagnoses, commands and shipments.
+
+| Field | Meaning |
+| --- | --- |
+| kind | approval, rejection, execution or verification. |
+| result | What came of it. refused and expired are attempts that Exhibit stopped, and reason says why. unknown means nobody could tell yet. |
+| actor_id, actor_type | The signed-in person. system means that Exhibit did it by itself, for example when it verified a shipment after a lost reply. |
+| occurred_at | UTC. |
+| transaction_id | The customer's order, for shipments. |
+
+Each row is written to audit_log in the same database transaction as the decision. An approval is saved before its command starts, so it is kept when the command fails. The database refuses to change or delete a row. Decisions that older versions kept only inside a plan are copied in at startup with their own times.
+
+GET /api/v1/actions/{action_id}/audit is unchanged and still shows one shipping retry with its preparation.
+
 ## Verification boundary
 
 The backend tests use isolated SQLite databases. The signed shipping test replaces the lab transport with a fixture and checks the payment count, tracking, replay, blocking and exposure. The HTTP loopback check exercised cookie login, CSRF, stream replay from id 1 to 2 and logout. The combined suite runs with the following command.

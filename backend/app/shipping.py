@@ -1,5 +1,6 @@
 """One human-approved shipping retry, with durable claims and independent reads."""
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 import json
 import os
@@ -14,7 +15,7 @@ from sqlalchemy import select, update
 from .api.deps import get_store
 from .auth import require_reviewer, load_reviewers
 from .db import ShippingPlan as Plan
-from .purchases import canonical, current, writer, guard, check
+from .purchases import canonical, case_id, current, writer, guard, check
 from . import safety
 
 router = APIRouter(prefix="/orders")
@@ -138,6 +139,24 @@ def require_legacy_order(db, key):
           "Use the reviewed case workflow", 403)
 
 
+def trail(db, key, aid, actor, state, reason="", step=None):
+    from . import records
+    records.trail(db, case_id(key), "retry_"+state,
+                  dict(actor_id=actor, action_id=aid, transaction_id=key, reason=reason, step=step))
+
+
+@contextmanager
+def keep_refusals(store, key, aid, actor, step):
+    """An attempt that is stopped belongs in the audit trail too."""
+    try:
+        yield
+    except HTTPException as refusal:
+        if refusal.status_code not in (404, 422):
+            with writer(store) as db:
+                trail(db, key, aid, actor, "denied", refusal.detail, step)
+        raise
+
+
 def sign_plan(plan, actor):
     now = datetime.now(timezone.utc)
     check(now < datetime.fromisoformat(plan["expires_at"]) <= now + timedelta(seconds=180))
@@ -159,7 +178,7 @@ def record(db, key, aid):
 def approve(order:UUID, action:UUID, approval:Approval, actor=Depends(require_reviewer),store=Depends(get_store)):
     key, aid = str(order),str(action)
     seen = look(key)
-    with writer(store) as db:
+    with keep_refusals(store, key, aid, actor, "approve"), writer(store) as db:
         last = eligible(db,key)
         state, doc = record(db,key,aid)
         check("binding" not in doc, "Use the case action route", 403)
@@ -175,6 +194,7 @@ def approve(order:UUID, action:UUID, approval:Approval, actor=Depends(require_re
         payload = sign_plan(p, actor)
         doc.update(signed=payload, reason=approval.reason)
         db.execute(update(Plan).where(Plan.id==aid).values(state="approved",data=canonical(doc)))
+        trail(db, key, aid, actor, "approved", approval.reason)
     return dict(action_id=aid,state="approved")
 
 
@@ -184,7 +204,7 @@ def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
     key, aid = str(order),str(action)
     check(idempotency_key==aid,"Use the action ID as the idempotency key",422)
     seen = look(key)
-    with writer(store) as db:
+    with keep_refusals(store, key, aid, actor, "execute"), writer(store) as db:
         state, doc = record(db,key,aid)
         check("binding" not in doc, "Use the case action route", 403)
         require_legacy_order(db, key)
@@ -199,14 +219,31 @@ def execute(order:UUID,action:UUID,idempotency_key:str=Header(""),
               rows[-1]["event_id"]==signed["parameters"]["rejected_event_id"] and
               datetime.now(timezone.utc)<datetime.fromisoformat(signed["expires_at"]))
         db.execute(update(Plan).where(Plan.id==aid).values(state="submitted"))
+        trail(db, key, aid, actor, "executing")
     # Never resend after an uncertain response, including a process crash.
-    lab("/execute",signed)
+    try:
+        lab("/execute",signed)
+    except HTTPException as answer:
+        with writer(store) as db:
+            trail(db, key, aid, actor, "unknown", answer.detail)
+        raise
     # The sender delivers the final three events asynchronously. Verification is read-only.
     return dict(action_id=aid,state="submitted")
 
 
-@router.post("/{order}/actions/{action}/verify")
-def verify(order:UUID,action:UUID,actor=Depends(require_reviewer),store=Depends(get_store)):
+@router.post("/{order}/actions/{action}/verify", name="verify")
+def check_result(order:UUID,action:UUID,actor=Depends(require_reviewer),store=Depends(get_store)):
+    with store.engine.connect() as db:
+        record(db, str(order), str(action))
+    try:
+        return verify(order, action, actor, store)
+    except HTTPException as answer:
+        with writer(store) as db:
+            trail(db, str(order), str(action), actor, "unverified", answer.detail)
+        raise
+
+
+def verify(order, action, actor, store):
     key,aid = str(order),str(action)
     with store.engine.connect() as db:
         state,doc = record(db,key,aid)
@@ -230,4 +267,6 @@ def verify(order:UUID,action:UUID,actor=Depends(require_reviewer),store=Depends(
               "Waiting for matching recovery events. Verify again without executing.")
         doc.update(operation=operation,verified_by=actor)
         db.execute(update(Plan).where(Plan.id==aid,Plan.state=="submitted").values(state="verified",data=canonical(doc)))
+        if "binding" not in doc:  # the case workflow writes its own, with the state of the service
+            trail(db, key, aid, actor, "verified")
     return dict(action_id=aid,state="verified")

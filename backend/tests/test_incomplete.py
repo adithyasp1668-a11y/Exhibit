@@ -174,7 +174,7 @@ def test_a_stuck_command_frees_the_case_but_is_not_repeated(desk, stuck):
         desk.svc.approve(stuck, ACTION, "eve")  # the old dry run no longer counts
     assert desk.executed == 1
     assert desk.open() == [UNKNOWN]  # closed, although the approval was refused
-    assert desk.svc.audit(stuck)[-1]["event"] == "action_interrupted"
+    assert [row["event"] for row in desk.svc.audit(stuck)[-2:]] == ["action_interrupted", "action_refused"]
     desk.fix(stuck)
     assert desk.executed == 2 and desk.open() == [UNCONFIRMED]
 

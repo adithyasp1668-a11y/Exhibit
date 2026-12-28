@@ -2,9 +2,10 @@
 from sqlalchemy import Column, ForeignKey, Integer, JSON, String, Table, UniqueConstraint, select, update
 from fastapi import HTTPException
 from datetime import datetime, UTC
+import json
 from uuid import uuid4
 
-from .db import Base
+from .db import AuditRow, Base
 
 metadata = Base.metadata
 cases = Table("case_versions", metadata,
@@ -71,6 +72,12 @@ def emit(db, case, name, payload):
     db.execute(events.insert().values(incident=key, seq=seq+1, name=name, data=data))
 
 
+def trail(db, incident_id, event, payload, at=None):
+    """Add one row to the audit trail, in the same transaction as what it describes."""
+    db.execute(AuditRow.__table__.insert().values(incident_id=incident_id, event_type=event, payload=json.dumps(payload),
+                                                  created_at=at or now()))
+
+
 def save(db, case, name, payload):
     case["case_version"] += 1
     db.execute(update(cases).where(cases.c.id == case["incident_id"]).values(data=case))
@@ -82,7 +89,6 @@ def backfill(store):
     from .db import IncidentRow, PurchaseEvent
     from .purchases import writer, case_id
     from .schemas import Incident
-    import json
 
     with writer(store) as db:
         missing = select(IncidentRow.id, IncidentRow.data).where(
@@ -99,19 +105,38 @@ def backfill(store):
                 emit(db, case, "impact.changed", {"transaction_id": key})
 
 
+def backfill_trail(store):
+    """Copy the decisions that older versions kept only inside a plan or a review, with their own times."""
+    from .db import ShippingPlan
+    from .purchases import writer
+
+    with writer(store) as db:
+        known = {json.loads(raw).get("action_id") or json.loads(raw).get("review_id") for raw in db.scalars(
+            select(AuditRow.payload).where(AuditRow.event_type.like("retry_%") | (AuditRow.event_type == "cause_reviewed")))}
+        for review in db.execute(select(reviews)).all():
+            if review.id not in known:
+                trail(db, review.incident, "cause_reviewed", review.data, review.data["created_at"])
+        for aid, raw in db.execute(select(ShippingPlan.id, ShippingPlan.data)).all():
+            doc = json.loads(raw)
+            for entry in doc.get("audit", []) if aid not in known else []:
+                about = dict(entry, transaction_id=doc["binding"]["parameters"]["transaction_id"])
+                trail(db, doc["binding"]["incident_id"], "retry_" + entry["state"], about, entry["occurred_at"])
+
+
 def invalidate(db, case):
     """Invalidate only unexecuted case plans. Submitted work still needs reconciliation."""
     from .db import ShippingPlan
-    import json
 
     plans = select(ShippingPlan.id, ShippingPlan.data).where(ShippingPlan.state.in_(["preview", "approved"]))
     for aid, raw in db.execute(plans).all():
         doc = json.loads(raw)
         if doc.get("binding", {}).get("incident_id") != case["incident_id"]:
             continue
-        doc["audit"].append(dict(actor_id="system", occurred_at=now(), action_id=aid,
-                                 target=doc["preview"]["target"], state="invalidated",
-                                 reason="Case evidence or review changed"))
+        entry = dict(actor_id="system", occurred_at=now(), action_id=aid, target=doc["preview"]["target"],
+                     state="invalidated", reason="Case evidence or review changed")
+        doc["audit"].append(entry)
+        trail(db, case["incident_id"], "retry_invalidated",
+              dict(entry, transaction_id=doc["binding"]["parameters"]["transaction_id"]), entry["occurred_at"])
         db.execute(update(ShippingPlan).where(ShippingPlan.id == aid)
                    .values(state="invalidated", data=json.dumps(doc)))
         emit(db, case, "action.changed", {"action_id": aid, "state": "invalidated"})
