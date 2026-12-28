@@ -98,11 +98,9 @@
 .crumb,
 .bar-tools,
 .search-trigger,
-.env-control,
 .control,
 .solid-link,
 .text-link,
-.signal-caption,
 .offline,
 .panel-head,
 .button-row,
@@ -125,7 +123,6 @@
   gap: 12px;
 }
 .search-trigger,
-.env-control,
 .control,
 select,
 .filter-row > input {
@@ -214,8 +211,7 @@ select,
 .solid-link:hover {
   background: #ff5526;
 }
-.text-link,
-.signal-copy a {
+.text-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -224,7 +220,6 @@ select,
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.signal-panel,
 .dna-banner {
   background: #191919;
   color: var(--background);
@@ -232,84 +227,13 @@ select,
   position: relative;
   overflow: hidden;
 }
-.signal-panel {
-  min-height: 232px;
-  display: flex;
-  align-items: center;
-}
-.signal-copy {
-  position: relative;
-  z-index: 1;
-  padding: 28px 34px;
-  max-width: 62%;
-}
-.signal-caption {
-  font: 12px var(--font-mono);
-  color: #dfd8cd;
-}
-.signal-caption svg {
-  color: #ff673b;
-}
-.signal-copy h2 {
-  font-size: clamp(34px, 4vw, 64px);
-  line-height: 1.12;
-  letter-spacing: -0.07em;
-  font-weight: 500;
-  margin: 12px 0 6px;
-}
-.signal-copy h2 span {
-  color: var(--primary);
-}
-.signal-copy p,
 .dna-banner p {
   font-size: 14px;
   color: #d2cabe;
   line-height: 1.5;
 }
-.signal-copy a,
 .dna-banner a {
   margin-top: 20px;
-}
-.signal-art {
-  position: absolute;
-  inset: 0 0 0 57%;
-  overflow: hidden;
-  background-image: radial-gradient(#534b42 0.9px, transparent 0.9px);
-  background-size: 15px 15px;
-}
-.signal-orbits {
-  position: absolute;
-  width: 105%;
-  height: 160%;
-  left: 12%;
-  top: -25%;
-  border-radius: 50%;
-  border: 1px solid #ff6536;
-  transform: rotate(-35deg) scaleX(0.62);
-  box-shadow:
-    0 0 0 9px #191919,
-    0 0 0 10px #e35027,
-    0 0 0 20px #191919,
-    0 0 0 21px #cf4e29,
-    0 0 0 33px #191919,
-    0 0 0 34px #ab4c30,
-    0 0 0 49px #191919,
-    0 0 0 50px #864b39,
-    0 0 0 70px #191919,
-    0 0 0 71px #67483c;
-}
-.crosshair {
-  position: absolute;
-  color: #f4b39e;
-  font: 16px monospace;
-}
-.cross-a {
-  left: 16%;
-  top: 20%;
-}
-.cross-b {
-  right: 10%;
-  bottom: 16%;
 }
 .metric-strip {
   display: grid;
@@ -457,12 +381,6 @@ select,
   margin-bottom: 4px;
   color: #635d54;
 }
-.investigation-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.45fr) minmax(0, 0.85fr);
-  align-items: start;
-  gap: 14px;
-}
 .panel-copy,
 .setting-row {
   padding: 20px;
@@ -497,8 +415,7 @@ select,
   color: var(--background);
 }
 .control:disabled,
-.filter-row :disabled,
-.env-control:disabled {
+.filter-row :disabled {
   color: #686158;
   background: #eee9df;
   cursor: not-allowed;
@@ -556,12 +473,6 @@ select,
   color: var(--muted-foreground);
   font-weight: 400;
 }
-.expand-sign {
-  margin-left: auto;
-}
-.source-card[open] .expand-sign {
-  transform: rotate(45deg);
-}
 .source-card dl {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -578,20 +489,6 @@ select,
 .map-panel:fullscreen {
   display: flex;
   flex-direction: column;
-}
-.map-field {
-  min-height: 310px;
-  display: grid;
-  place-items: center;
-  flex: 1;
-  background-image: radial-gradient(#c6beaf 0.9px, transparent 0.9px);
-  background-size: 16px 16px;
-}
-.map-field .blank {
-  background: var(--card);
-  border-radius: 8px;
-  min-height: 0;
-  margin: 18px;
 }
 .setting-row {
   justify-content: space-between;
@@ -652,9 +549,6 @@ select,
   outline-offset: 2px;
 }
 @media (max-width: 1100px) {
-  .investigation-grid {
-    grid-template-columns: 1fr 1.5fr;
-  }
   .rail {
     width: 182px;
   }
@@ -677,9 +571,6 @@ select,
     top: 0;
     background: var(--background);
     z-index: 3;
-  }
-  .env-control {
-    display: none;
   }
   .metric-strip {
     grid-auto-flow: row;
@@ -722,21 +613,11 @@ select,
     background: none;
     padding: 6px;
   }
-  .signal-copy {
-    max-width: 78%;
-    padding: 22px;
-  }
-  .signal-art {
-    inset: 0 0 0 75%;
-  }
   .metric-strip section {
     padding: 14px;
   }
   .metric-strip section > div {
     align-items: flex-start;
-  }
-  .investigation-grid {
-    grid-template-columns: 1fr;
   }
   .dna-banner {
     padding: 22px;
@@ -801,26 +682,4 @@ html[data-motion="reduced"] .workspace * {
     display: flex;
     padding: 4px 0 10px;
   }
-  .investigation-grid[data-pane="Activity"] > section:not(:nth-child(1)),
-  .investigation-grid[data-pane="Workspace"] > section:not(:nth-child(2)),
-  .investigation-grid[data-pane="Review"] > section:not(:nth-child(3)) {
-    display: none;
-  }
-}
-.verification-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-  gap: 20px;
-  padding: 20px;
-}
-.verification-pair dt {
-  font-weight: 600;
-}
-.verification-pair dd {
-  font-family: var(--font-mono);
-  margin: 6px 0;
-}
-.verification-pair p {
-  font-size: 13px;
-  color: var(--muted-foreground);
 }

@@ -6,13 +6,13 @@
 
 ## Architecture & Stack (`frontend/`)
 - **Framework**: Next.js 16.5.3 (App Router, Turbopack, Cache Components, Partial Prefetching), React 19.3.1, TypeScript 5, Port 3000.
-- **UI & Viz**: Tailwind CSS v4, `tw-animate-css`, shadcn/ui (`components.json`, `radix-ui`, `cva`, `clsx`, `tailwind-merge`), `lucide-react`, `@xyflow/react`, `recharts`.
+- **UI & Viz**: Tailwind CSS v4, `tw-animate-css`, shadcn/ui (`components.json`, `cva`, `clsx`, `tailwind-merge`), `lucide-react`, `@xyflow/react`, `motion`.
 - **Proxy**: `next.config.ts` rewrites the `/api` sections the screens use, and `/api/v1/:path*`, to `API_INTERNAL_URL` (default `http://127.0.0.1:8000`). The address is fixed at build time, so rebuild after changing it. The Alertmanager webhook is not passed on.
 - **Assets**: `public/brand/` (logo assets derived from the supplied lockup), `src/app/icon.jpg` (tab favicon). All starter SVGs and `favicon.ico` removed.
 
 ## Active routes
 
-- `/` serves the public landing page. The intro animation plays once per browser session, has no skip button (Escape ends it) and is left out under reduced motion. The hero eye shows simulator log lines from `src/components/landing/hero-logs.ts`. In the example answer, solid lettering means a finding has evidence and outlined lettering means it is a guess. The service map is an illustration, and the example answer comes from the recorded S10 checkout run described in `src/components/landing/case-data.ts`. Nothing on the page is live data.
+- `/` serves the public landing page, `/login` signs in and `/signup` prepares an access request to send by hand. They live in `src/components/site/`. Screenshots in `public/site/` come from the practice shop.
 - `/overview`, `/incidents`, `/investigations`, `/services`, `/fault-dna`, `/recovery`, `/reports`, `/integrations` and `/settings` are the primary workspace destinations.
 - `/business-recovery` shows `GET /api/v1/recovery` beside service health from `GET /api/v1/services`. Rules and milestones are in `src/lib/recovery.ts` (tested in `tests/recovery.test.mjs`). The API tells most timeline events apart only by their text, so changing a sentence in `recovery_api.py` or `cases.py` means changing the patterns there. Unknown values stay unknown: only service readings from the last minute count as health.
 - `/incidents/[id]` retains the case selection across evidence tabs and the Fault DNA round trip.
@@ -27,10 +27,9 @@
 - `src/lib/api.ts` — typed `/api/v1` client (CSRF header, `Idempotency-Key`, normalized `ApiError`)
 - `src/lib/format.ts` — UTC timestamps, ms durations, per-currency minor units (never summed)
 - `src/hooks/use-incident-stream.ts` — SSE subscriber (`Last-Event-ID` dedup, gap/reset refetch, stale state)
-- `src/components/ui/` — `button`, `badge`, `card`, `separator`
-- `src/components/shared/` — `status-pill` (icon+text+color), `empty-state`, `stale-banner`
+- `src/components/ui/` — `badge`
+- `src/components/shared/` — `eye-transition` (page change), `particle-eye` (dots on the landing page and overview)
 - `src/components/graph/service-graph.tsx` — React Flow wrapper (`partial` trace badge)
-- `src/components/charts/exposure-chart.tsx` — Recharts bar chart by currency
 - `src/components/layout/` — `app-shell`, `sidebar-nav` (collapsible + logos), `top-bar`
 
 ## Dev & Verification Commands
