@@ -1,0 +1,249 @@
+"""Optional Job -> Report plugin. No credentials, writes or approval from evidence."""
+
+import os
+import re
+from datetime import datetime, timedelta
+
+from app.v2 import base
+from app.v2.contract import Finding, Job, Report
+from app.v2.investigator import member3
+
+from .explain import select
+
+MECHANISMS = {
+    "dns_ok": "Failed resolution can prevent the caller from locating the dependency.",
+    "auth_ok": "A failed credential check can block access even when the service is reachable.",
+    "endpoints_ready": "A dependency without a ready endpoint may be unable to serve the call.",
+    "port_pair": "The caller may be reaching a different listener than intended.",
+}
+
+CHECKS = {
+    "dns_ok": {
+        "name": "Verify the destination name against service discovery.",
+        "resolver": "Check resolver health from the caller.",
+    },
+    "auth_ok": {
+        "access": "Review access policy with the service owner.",
+        "identity": "Verify the caller identity and credential validity.",
+    },
+    "endpoints_ready": {
+        "health": "Inspect dependency health before restoring traffic.",
+        "rollout": "Compare readiness with the last known healthy rollout.",
+    },
+    "port_pair": {
+        "route": "Review the target setting against the approved endpoint.",
+        "listener": "Confirm the active listener before proposing a configuration change.",
+    },
+}
+
+
+def fresh(item, now):
+    try:
+        t = datetime.fromisoformat(item.observed_at)
+        return (
+            not item.stale
+            and timedelta(0) <= now - t <= timedelta(minutes=5)
+            and bool(re.fullmatch("[0-9a-f]{40}", item.deployed_sha or ""))
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def ports(job, failed, rows):
+    # Both keys and authoritative connector identities are bound by the host per pair.
+    binding = os.getenv("EXHIBIT_V2_PORT_BINDING", "").split("/")
+    if len(binding) != 8 or binding[:4] != [
+        job.workspace,
+        job.environment,
+        failed.service,
+        failed.probe.dependency,
+    ]:
+        return None, None
+    current, key, intended, target = binding[4:]
+    if current == intended or not all(
+        re.fullmatch("[A-Z][A-Z0-9_]*PORT", k) for k in (key, target)
+    ):
+        return None, "Port source binding is invalid."
+    pair = []
+    for source, field in [(current, key), (intended, target)]:
+        group = [
+            r
+            for r in rows
+            if r.source == source and field in r.config and r.kind == "deployment"
+        ]
+        values = {r.config[field] for r in group}
+        if len(values) != 1:
+            return (
+                None,
+                "Port readings are missing or disagree. Confirm both values independently.",
+            )
+        value = values.pop()
+        if not re.fullmatch("[1-9][0-9]{0,4}", value) or int(value) > 65535:
+            return None, "Invalid port evidence."
+        pair.append((value, group[0].evidence_id))
+    return pair, None
+
+
+async def investigate(job: Job) -> Report:
+    now = base.now()
+
+    def empty(reason):
+        return Report(incident_id=job.incident_id, gaps=[reason])
+
+    if len({r.evidence_id for r in job.evidence}) != len(job.evidence):
+        return empty("Duplicate evidence identifiers. Refresh the evidence.")
+    rows = sorted(
+        (r for r in job.evidence if r.service and fresh(r, now)),
+        key=lambda r: datetime.fromisoformat(r.observed_at),
+        reverse=True,
+    )
+    failed = next(
+        (
+            r
+            for r in rows
+            if r.probe and r.probe.check in ("connection_refused", "call_failed")
+        ),
+        None,
+    )
+    if not failed:
+        return empty("No fresh failed call with trace and revision. No diagnosis.")
+    p = failed.probe
+    scoped = [
+        r
+        for r in rows
+        if r.service == failed.service
+        and r.deployed_sha == failed.deployed_sha
+        and (
+            not r.probe
+            or (
+                r.probe.dependency == p.dependency
+                and r.probe.trace_id in (None, p.trace_id)
+            )
+        )
+    ]
+    local = await member3(job.model_copy(update={"evidence": scoped}))
+    gaps = list(local.gaps)
+    by_id = {r.evidence_id: r for r in scoped}
+    findings = []
+    for f in local.findings:
+        cause = next(
+            (
+                by_id[i].probe.check
+                for i in f.supporting_ids
+                if by_id[i].probe.check in CHECKS
+            ),
+            None,
+        )
+        if cause:
+            findings.append((cause, f))
+    pair, gap = ports(job, failed, scoped)
+    if gap:
+        gaps.insert(0, gap)
+    if pair:
+        gaps = [g for g in gaps if "configured port" not in g]
+        (old, a), (new, b) = pair
+        if old != new:
+            conflicts = [
+                r.evidence_id for r in scoped if r.probe and r.probe.check == "call_ok"
+            ][:5]
+            findings.append(
+                (
+                    "port_pair",
+                    Finding(
+                        service=failed.service,
+                        summary=f"Configured port {old} differs from intended port {new}. Causation remains unconfirmed.",
+                        supporting_ids=[failed.evidence_id, a, b],
+                        conflicting_ids=conflicts,
+                    ),
+                )
+            )
+        else:
+            gaps.insert(0, "Ports agree. Investigate other causes.")
+    events = [r for r in job.evidence if r.kind == "event" and not r.stale]
+    impact = (
+        f"{sum(e.healthy is not True for e in events)} of {len(events)} linked events lack confirmed success. Verify outcomes before any retry."
+        if events
+        else "Business impact unknown."
+    )
+    symptom = f"{failed.service} to {p.dependency}: " + (
+        "connection refused." if p.check == "connection_refused" else "call failed."
+    )
+    if not findings:
+        return Report(
+            incident_id=job.incident_id,
+            risk="medium",
+            gaps=[
+                symptom + " Cause unknown. Check DNS, readiness and configuration.",
+                impact,
+                *gaps,
+            ][:10],
+        )
+    ambiguous = (
+        len(findings) > 1
+        or any(f.conflicting_ids for _, f in findings)
+        or any(
+            g.startswith(
+                ("Some checks", "A deployment", "Port readings", "Invalid port")
+            )
+            for g in gaps
+        )
+    )
+    choice = None
+    status = "insufficient_or_conflicting"
+    if not ambiguous:
+        cause, f = findings[0]
+        packet = {
+            "failure": p.check,
+            "signals": {
+                f"e{i}": (by_id[k].probe.check if by_id[k].probe else "port_comparison")
+                for i, k in enumerate(f.supporting_ids)
+            },
+            "candidates": [
+                {
+                    "cause": cause,
+                    "citations": [f"e{i}" for i in range(len(f.supporting_ids))],
+                    "checks": CHECKS[cause],
+                    "explanations": [
+                        MECHANISMS[cause],
+                        "The check is relevant, but a direct causal link remains uncertain.",
+                    ],
+                }
+            ],
+        }
+        choice, status = await select(
+            job, packet, (datetime.fromisoformat(job.deadline_at) - now).total_seconds()
+        )
+    output = []
+    for cause, f in findings[:3]:
+        checks = CHECKS[cause]
+        action = checks[choice.check] if choice else next(iter(checks.values()))
+        why = choice.explanation if choice else ""
+        confidence = (
+            "Low confidence. Resolve conflicting or competing evidence first."
+            if ambiguous
+            else "Moderate confidence. Evidence supports a hypothesis, not a confirmed cause."
+        )
+        output.append(
+            Finding(
+                service=f.service,
+                summary=" ".join(
+                    filter(None, [symptom, f.summary.split(" (")[0], why, action])
+                )[:500],
+                supporting_ids=f.supporting_ids,
+                conflicting_ids=f.conflicting_ids,
+                uncertainty=confidence,
+            )
+        )
+    if len(findings) > 3:
+        gaps.insert(
+            0, "Additional candidate omitted by report limit. Review all readings."
+        )
+    if not choice:
+        gaps.insert(0, f"Local rules only. Gemini status: {status}.")
+    return Report(
+        incident_id=job.incident_id,
+        findings=output,
+        model=status if choice else None,
+        gaps=[impact, *gaps][:10],
+        risk=local.risk,
+    )

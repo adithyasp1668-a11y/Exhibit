@@ -46,25 +46,9 @@ async def review(snapshot, rows, model):
         }
         for k, r in aliases.items()
     ]
-    key = hashlib.sha256(
-        json.dumps(
-            [snapshot.workspace, snapshot.environment, snapshot.incident_id]
-        ).encode()
-    ).hexdigest()
-    try:
-        with quota.transaction() as db:
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS m3_v2_calls (incident TEXT PRIMARY KEY, status TEXT)"
-            )
-            if not db.execute(
-                "INSERT OR IGNORE INTO m3_v2_calls VALUES (?, 'reserved')", (key,)
-            ).rowcount:
-                prior = db.execute(
-                    "SELECT status FROM m3_v2_calls WHERE incident=?", (key,)
-                ).fetchone()[0]
-                return result | {"status": "deduplicated", "prior_status": prior}
-    except quota.BudgetError:
-        return result | {"status": "ledger_unavailable"}
+    key, blocked = claim(snapshot)
+    if blocked:
+        return result | blocked
     usage = {"input_tokens": None, "output_tokens": None}
     try:
         quota.reserve()
@@ -108,3 +92,26 @@ async def review(snapshot, rows, model):
     except quota.BudgetError:
         result["ledger_warning"] = True
     return result | usage | {"status": status}
+
+
+def claim(snapshot):
+    key = hashlib.sha256(
+        json.dumps(
+            [snapshot.workspace, snapshot.environment, snapshot.incident_id]
+        ).encode()
+    ).hexdigest()
+    try:
+        with quota.transaction() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS m3_v2_calls (incident TEXT PRIMARY KEY, status TEXT)"
+            )
+            if not db.execute(
+                "INSERT OR IGNORE INTO m3_v2_calls VALUES (?, 'reserved')", (key,)
+            ).rowcount:
+                prior = db.execute(
+                    "SELECT status FROM m3_v2_calls WHERE incident=?", (key,)
+                ).fetchone()[0]
+                return key, {"status": "deduplicated", "prior_status": prior}
+    except quota.BudgetError:
+        return key, {"status": "ledger_unavailable"}
+    return key, None
