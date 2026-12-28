@@ -147,7 +147,7 @@ The limits are checked in this order, and most of them again right before the co
 - The audit trail names `Exhibit autopilot`, never a person.
 - A paid order is never retried automatically. A person always approves that.
 
-The full list of limits is in the [README](../README.md#automatic-fixes). To see it run: `./demo.sh auto`.
+The full list of limits is in the [README](../README.md#automatic-fixes).
 
 ## 4. Where each ability works
 
@@ -257,7 +257,7 @@ flowchart LR
 
 | Stage | Deliverable | Done when |
 |---|---|---|
-| **0 · Today** | Investigation, limits, automatic fixes on the simulator, workflow tracking | `./demo.sh auto` runs start to finish |
+| **0 · Today** | Investigation, limits, automatic fixes on the simulator, workflow tracking | A clear fault is fixed and an unclear one goes to a person, on the simulator |
 | **1 · Read-only pilot** | CLI, connector, Git access, service map, separate customers | An existing application on two hosting providers is connected, with sources and separation verified |
 | **2 · Controlled changes** | Isolated tests, approved pull requests, verified deployment | An alert leads to an approved pull request and a verified deployment in staging, and expired approvals, failed checks and rollback are tested |
 | **3 · Production rollout** | Customer policies, access removal, audit export, backups | Recovery time and wrong diagnoses are measured before automation grows |

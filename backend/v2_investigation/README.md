@@ -4,7 +4,7 @@ Local branch `v2/investigation` starts at reviewed `cfff2f49e2381fba715080f38e08
 
 ## Python interface for M2
 
-Run with member3 on the Python path. Import from the existing backend process only after policy, environment and credential checks. The host constructs the packet, never a public client.
+Run with backend on the Python path. Import from the existing backend process only after policy, environment and credential checks. The host constructs the packet, never a public client.
 
 ```python
 from v2_investigation import Snapshot, investigate
@@ -36,7 +36,7 @@ Default operation is local. Only after separate authorization may the trusted ho
 
 Only M4-confirmed identifiers may be passed by M2 as verified_port_ids in deployed, intended order. Both readings must be in scope. A review proposal additionally needs a mapped revision, a deployment record, a refused connection, passing DNS, endpoint and credential checks, and no excluded or conflicting readings. It contains values, evidence IDs, risks, checks and rollback prerequisites only. M2 owns policy, exact change digest, approval and expiry. No automatic retries, execution or recovery.
 
-## Offline checks from member3
+## Offline checks from backend
 
 Use Python 3.12 with intelligence/requirements.txt and PyYAML for the backend contract test. Keep the Git history containing the reviewed base. No environment flags, keys or live systems are needed.
 

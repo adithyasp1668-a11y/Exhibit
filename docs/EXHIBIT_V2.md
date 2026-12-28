@@ -16,7 +16,7 @@ Hybrid is the first working path. The product connects deployment evidence to cu
 |---|---|---|---|
 | M1 Frontend | frontend/ and UI tests | One incident with a blocked state and evidence links | F04, F24–F28, F41–F42, F89 |
 | M2 Backend | backend/app/v2/, routes, migrations, shared contract and integration branch | One tenant-scoped event, one incident and a published API schema | F02, F06–F10, F29–F31, F37–F38, F40, F43, F53, F86 |
-| M3 Investigation | member3/ and agreed investigation adapter | One cited hypothesis and a restricted change proposal | F16–F23, F59, F84–F85, F87–F88 |
+| M3 Investigation | backend/intelligence/, backend/v2_investigation/ and agreed investigation adapter | One cited hypothesis and a restricted change proposal | F16–F23, F59, F84–F85, F87–F88 |
 | M4 Infrastructure | integration/, isolated infrastructure and runbook | One redacted observation, target revision and independent verification check | F01, F03, F05, F11–F15, F32–F36, F39, F44–F45, F82, F90–F91 |
 
 ## Shared sprint brief

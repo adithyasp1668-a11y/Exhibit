@@ -99,7 +99,7 @@ export default function SettingsPage() {
             <div>
               <dt>Available providers</dt>
               <dd>
-                {config?.offline_demo ? "Local rules" : config
+                {config
                   ? Object.keys(config.ai_providers ?? {}).map((name) =>
                       name === "openai" ? "OpenAI" : "Gemini").join(", ") || "None configured"
                   : "—"}

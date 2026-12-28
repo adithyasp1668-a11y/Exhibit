@@ -17,7 +17,7 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--schemas", type=Path, default=Path(__file__).resolve().parents[1] / "schemas"
+        "--schemas", type=Path, default=Path(__file__).resolve().parents[1] / "intelligence" / "schemas"
     )
     verify(parser.parse_args().schemas)
     print("4 schemas match. Offline only. No live integration claim.")

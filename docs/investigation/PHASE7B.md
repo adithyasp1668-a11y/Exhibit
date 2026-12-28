@@ -1,6 +1,6 @@
 # Phase 7B · Fresh paired trials
 
-Run from member3. It keeps fresh batches outside runs so the historical report remains unchanged.
+Run from backend. It keeps fresh batches outside runs so the historical report remains unchanged.
 
     & $py -m pytest -q intelligence/tests
     & $py -m evaluation.phase7b prepare --approve-local

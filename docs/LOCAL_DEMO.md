@@ -111,28 +111,3 @@ Run backend tests with the backend Python environment from the repository root u
 ## Real application boundary
 
 CustomWorks was inspected read-only via its repository listing and backend dependency names. Express and PostgreSQL are present. The repository URL alone supplies no running staging measurements. To connect without app edits, use existing team-owned test telemetry with service labels matching the alert and the metric names in backend/app/tools/prometheus.py. Check the configured trace, log and metric endpoints against a known staging request before collecting results. Keep simulator mode off for that run. External verification remains open.
-
-## Offline rehearsal with fictional data on macOS
-
-From the Exhibit root, run `bash demo.sh` in one terminal using the installed backend virtual environment and frontend dependencies. Open http://127.0.0.1:3101/incidents. Each API start creates a separate ignored SQLite database. It is deleted when the demo stops, so take screenshots of a run before you stop it. The lab uses loopback ports 19900 and 18001. Press Ctrl+C in the launcher terminal to stop all three services. Stop any other `npm run dev` in `frontend` first, because Next allows one development server per folder.
-
-Select Sign in and enter the name `Asha Demo` with the public dummy code `demo-reviewer-0001`. Asha opened both incidents. To approve a fix, sign in as `Ben Demo` with `demo-reviewer-0002`, because nobody can approve a fix for an incident they opened. Keep this rehearsal on loopback. Inspect the saved catalogue slowdown or open the new checkout case and select Start investigation. Check the rollout and refused port before reviewing. Use Recovery, then Practice, to reveal or clear the active case. After running a fix, the numbers need about a minute to fall below the limit. Only one exercise is active, so review the saved case without rerunning it against the checkout exercise.
-
-Local rules cover the seeded slowdown and checkout configuration examples. Other scenarios can be inconclusive. Confidence values are illustrative. Questions use keyword lookup. Neither scores nor timings are Gemini measurements. No CustomWorks services are required.
-
-## Presenting automatic fixes
-
-Run `./demo.sh auto` and open http://127.0.0.1:3101/incidents next to the terminal. Stop a running demo and any `npm run dev` in `frontend` first. No sign-in is needed to follow along. The script only injects two faults and reads what Exhibit saved. It never investigates, approves or runs a command.
-
-| Time | What happens | What to point out |
-|---|---|---|
-| 0:00, Enter | The storefront is slow | The alert arrives and nobody touches Exhibit |
-| 0:05 | Handed to a person | The limit marked NOT MET. Exhibit does not guess |
-| Enter | Checkout breaks after a bad setting | Every limit is listed with its evidence |
-| +0:05 | The fix is deployed | It was tried on a copy first. The audit trail says `Exhibit autopilot`, not a person |
-| +0:05 to +5:05 | Recovery checks every 15 seconds | Error rate falls below 5%. Open the incident and show its timeline and evidence |
-| +5:05 | Closed as fixed | Exhibit waits the full five minutes before it says so |
-
-To show the stop switch, sign in as `Asha Demo` with `demo-reviewer-0001`, open Settings and select Stop automatic fixes. Do this after the second incident is fixed, or before it starts to show that Exhibit then leaves the alert alone. In that case the story in the terminal ends with an error, because it waits for a fix.
-
-Say plainly what this is: a simulated shop, with local rules in place of an AI model. An AI model takes longer to investigate. On a real cluster Exhibit still hands every fix to a person. Server logs are in `demo/.local/auto.log`.

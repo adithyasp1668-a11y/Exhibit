@@ -1,8 +1,7 @@
-"""Frozen investigation jobs and retained Member 3 evidence."""
+"""Frozen investigation jobs and retained evidence."""
 import asyncio
 import json
 import os
-import sys
 from datetime import datetime, UTC, timedelta
 from typing import Literal
 
@@ -15,13 +14,11 @@ from .api.deps import get_store
 from .gemini_client import provider_models, selected_provider
 from .case_api import Input, orders, replay, stamp
 from .db import PurchaseEvent
-from .purchases import ROOT, case_id, check, current, writer
+from .purchases import case_id, check, current, writer
 
 router = APIRouter(prefix="/api/v1")
 # Give a refused order's metrics, logs and traces time to arrive. Start well before it leaves the five-minute window.
 SETTLE, TOO_LATE = timedelta(seconds=15), timedelta(minutes=4)
-if str(ROOT / "member3") not in sys.path:
-    sys.path.append(str(ROOT / "member3"))
 
 
 class Version(Input):

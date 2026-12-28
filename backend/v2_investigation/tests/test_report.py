@@ -238,10 +238,7 @@ def test_rollout_after_failure():
     assert r["assessment"] == "inconclusive" and "change_after_failure" in r["gaps"]
 
 
-def test_real_contract(monkeypatch):
-    from pathlib import Path
-
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "backend"))
+def test_real_contract():
     from app.v2.contract import Event
 
     from v2_investigation.types import Receipt

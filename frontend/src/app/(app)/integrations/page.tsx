@@ -202,9 +202,7 @@ export default function IntegrationsPage() {
     };
   });
   const online = link === "online" && config;
-  const models = config?.offline_demo
-    ? config.models
-    : Object.values(config?.ai_providers ?? {}).flat();
+  const models = Object.values(config?.ai_providers ?? {}).flat();
   const byAlert = cases?.find((item) => !item.submitted_by);
   cards.push(
     {
@@ -224,8 +222,7 @@ export default function IntegrationsPage() {
         ? `Reads the evidence and suggests a cause. ${models.length ? "Default: " + config.models[0] + "." : "No API key configured."}`
         : "Reads the evidence and suggests a cause.",
       tone: online && models.length ? "good" : "quiet",
-      state: !online ? "Not known" : config.offline_demo ? "Local rules" :
-        models.length ? "Configured" : "Missing key",
+      state: !online ? "Not known" : models.length ? "Configured" : "Missing key",
       seen: "",
     },
     {

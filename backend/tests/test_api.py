@@ -1,11 +1,6 @@
-"""The HTTP layer: wiring, contract, listing, readiness and the offline demo. No model calls."""
+"""The HTTP layer: wiring, contract, listing, and readiness. No model calls."""
 
 from __future__ import annotations
-
-import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,9 +9,7 @@ from app.factory import create_app
 from app.schemas import AlertIn, AskOut
 from app.store import CaseStore
 
-ROOT = Path(__file__).resolve().parents[2]
-
-# What the frontend, the demo and the docs call. Removing or renaming one of these breaks them.
+# What the frontend and the docs call. Removing or renaming one of these breaks them.
 CONTRACT = {
     "GET /api/v1/actions",
     "GET /api/v1/actions/{action_id}",
@@ -221,31 +214,3 @@ def test_services_can_be_replaced(tmp_path, monkeypatch):
     assert http.post(f"/api/incidents/{case}/investigate").json()["status"] == "investigating"
     assert investigated == [case]
     assert http.post(f"/api/incidents/{case}/ask", json={"question": "Why?"}).json()["answer"] == f"{case}: Why?"
-
-
-def test_offline_demo_starts_and_never_reports_a_model(tmp_path):
-    """demo/offline.py used to edit the route list, which newer FastAPI versions reject at import."""
-    sim = "http://127.0.0.1:19900"
-    env = dict(
-        os.environ,
-        PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / "backend"), str(ROOT / "demo")]),
-        PYTHONIOENCODING="utf-8",
-        PYTHON_DOTENV_DISABLED="1",
-        GEMINI_API_KEY="",
-        EXHIBIT_SIMULATOR_URL=sim,
-        LOKI_URL=sim,
-        PROMETHEUS_URL=sim,
-        JAEGER_URL=sim,
-        EXHIBIT_DB_PATH=str(tmp_path / "demo.db"),
-    )
-    code = (
-        "from fastapi.testclient import TestClient; import offline; from app.schemas import AlertIn; "
-        "http = TestClient(offline.app); config = http.get('/api/config').json(); "
-        "assert config['offline_demo'] is True and config['data_source'] == 'simulated', config; "
-        "assert not any('gemini' in m for m in config['models']), config; "
-        "case = offline.app.state.cases.create_incident(AlertIn(alert_name='A', service='frontend')).id; "
-        "answer = http.post(f'/api/incidents/{case}/ask', json={'question': 'Why?'}).json()['answer']; "
-        "assert answer.startswith('Run a simulated investigation'), answer"
-    )
-    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0, done.stderr
