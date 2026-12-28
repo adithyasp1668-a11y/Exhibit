@@ -54,7 +54,7 @@ def test_checkout_and_replay(client):
     assert send(client,dict(data[-1],amount_minor=3300)).status_code==409
     order,=client.get("/api/v1/orders",headers=READ).json()["items"]
     assert order["state"]=="manual_review" and order["amount_minor"]==3100
-    assert client.post("/api/v1/orders/"+order["transaction_id"]+"/preview",headers=READ).status_code==409
+    assert client.get("/api/v1/transactions/"+order["transaction_id"],headers=READ).json()["eligible"] is False
 
 
 def test_no_cross_order_receipt_or_out_of_sequence(client):
@@ -88,7 +88,7 @@ def test_first_integration_proof(client, tmp_path):
     assert send(client, data[-1]).json()["duplicate"] is True
     order, = client.get("/api/v1/orders", headers=READ).json()["items"]
     assert order["revision"] == 0 and order["incident_id"] is None
-    assert client.post(f"/api/v1/orders/{key}/preview", headers=READ).status_code == 409
+    assert client.get(f"/api/v1/transactions/{key}", headers=READ).json()["eligible"] is False
 
     store = CaseStore(str(tmp_path / "ledger.db"))
     with TestClient(create_app(store=store)) as reopened:
@@ -112,9 +112,9 @@ def test_first_integration_proof(client, tmp_path):
             db.execute(ShippingPlan.__table__.insert().values(
                 id=action, purchase=key, state="preview",
                 data=json.dumps({"reviewer": "operator", "preview": {}})))
-        response = reopened.post(f"/api/v1/orders/{key}/actions/{action}/execute",
+        response = reopened.post(f"/api/v1/actions/{action}/execute", json={"plan_version": 1},
                                  headers={**READ, "Idempotency-Key": action})
-        assert response.status_code == 403
+        assert response.status_code == 404  # a plan without a reviewed cause cannot be sent
 
 
 def test_reviewed_shipping_action(client, monkeypatch, tmp_path):

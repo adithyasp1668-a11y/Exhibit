@@ -3,12 +3,13 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from checkout_lab import REFUSED, now
+from checkout_lab import OLD, REFUSED, now, old_plan, shipping_case
+from fastapi import HTTPException
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
-from test_recovery_api import HEADERS, lab  # noqa: F401
+from test_recovery_api import lab  # noqa: F401
 
-from app import action_api
+from app import action_api, safety
 from app.db import ShippingPlan as Plan, open_database
 
 
@@ -37,6 +38,11 @@ def run_out(lab, action, ago=1):
             if part in doc:
                 doc[part]["expires_at"] = now(ago)
         db.execute(update(Plan).where(Plan.id == key).values(data=json.dumps(doc)))
+
+
+def judged(lab, order):
+    with engine(lab).connect() as db:
+        safety.require(safety.judge(db, order))
 
 
 def approved(lab):
@@ -171,8 +177,8 @@ def test_an_order_with_missing_events(lab):
         rows.append(last)
     for event in rows[:1] + rows[2:]:
         lab.send(event)
-    reply = lab.client.post(f"/api/v1/orders/{last['transaction_id']}/preview", headers=HEADERS)
-    assert reply.status_code == 409 and "does not show one complete, paid order" in message(reply)
+    with pytest.raises(HTTPException, match="does not show one complete, paid order"):
+        judged(lab, last["transaction_id"])
 
 
 def test_a_conflict_after_the_approval_stops_the_shipment(lab):
@@ -191,8 +197,8 @@ def later(lab):
 
 def test_an_unknown_first_shipment_is_never_retried(lab):
     order = lab.order(REFUSED[:4] + ("SHIPPING_OUTCOME_UNKNOWN",))["transaction_id"]
-    reply = lab.client.post(f"/api/v1/orders/{order}/preview", headers=HEADERS)
-    assert reply.status_code == 409 and "Nobody knows whether an earlier shipment" in message(reply)
+    with pytest.raises(HTTPException, match="Nobody knows whether an earlier shipment"):
+        judged(lab, order)
 
 
 def test_a_lost_reply_needs_a_person_until_the_lab_can_tell(lab):
@@ -244,23 +250,26 @@ def test_a_shipment_the_lab_lost_track_of(lab):
     assert state(lab, action) == "unknown" and len(lab.sent) == 1  # it was claimed, so it is never given up as unsent
 
 
-# -- the older order routes share the same safeguards ------------------------------------------------------
+# -- no shipment without a reviewed cause -----------------------------------------------------------------
 
 
-def test_the_older_routes(lab):
-    def call(path, body=None, key=""):
-        return lab.client.post(f"/api/v1/orders/{order}/{path}", json=body, headers={**HEADERS, "Idempotency-Key": key})
-
+def test_no_shipment_without_a_reviewed_cause(lab):
     order = lab.order()["transaction_id"]
-    plan = call("preview").json()
-    decision = dict(preview_ref=plan["preview_ref"], target_revision="rev1", reason="Verified rejection", accept_rejection=True)
-    step = "actions/" + plan["action_id"]
-    lab.says = dict(payment_calls=2)
-    assert "2 payments" in message(call(step + "/approve", decision))
-    lab.says = {}
-    assert call(step + "/approve", decision).status_code == 200
-    lab.healthy = False
-    assert "not confirmed healthy" in message(call(step + "/execute", key=plan["action_id"])) and lab.sent == []
-    lab.healthy = True
-    assert call(step + "/execute", key=plan["action_id"]).status_code == 202
-    assert call(step + "/execute", key=plan["action_id"]).json()["state"] == "submitted" and len(lab.sent) == 1
+    action = lab.prepare(lab.order()["transaction_id"])  # gives this order's reviewed plan an ID to try with
+    body = dict(target=dict(environment_id="exibit-lab", namespace="boutique", service="shippingservice"), kind="retry_shipping",
+                environment_id="exibit-lab", incident_id=shipping_case(order), review_id="none", evidence_version=1,
+                parameters=dict(transaction_id=order, receipt_ref=lab.journal[order][4]["receipt_ref"],
+                                rejected_event_id=lab.journal[order][4]["event_id"], order_revision=5))
+    reply = lab.post("actions/dry-run", body)
+    assert reply.status_code == 409 and "accepted review" in message(reply)
+
+    key = action.split("/")[1]
+    for path in ("preview", f"actions/{key}/approve", f"actions/{key}/execute"):  # the older way, which skipped the review
+        assert lab.post(f"orders/{order}/{path}", key=key).status_code == 404
+    assert lab.sent == []
+
+
+def test_an_approval_from_before_this_rule_cannot_be_sent(lab):
+    order = lab.order()["transaction_id"]
+    old_plan(lab, order, "approved")
+    assert lab.execute("actions/" + OLD).status_code == 404 and lab.sent == []

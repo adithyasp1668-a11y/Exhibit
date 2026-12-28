@@ -4,6 +4,7 @@ from pathlib import Path
 import secrets
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption
 from fastapi.testclient import TestClient
@@ -44,20 +45,31 @@ class Bridge(fixture.ShippingSandbox):
             path = urlsplit(url).path
             paths.append(path)
             return self.client.request(method,path,headers=kwargs["headers"],json=kwargs["json"])
-        with patch("app.shipping.httpx.request",side_effect=route):
-            order = base+"/"+self.tx
-            plan = client.post(order+"/preview",headers=headers).json()
-            self.assertIn("action_id",plan,plan)
-            url = order+"/actions/"+plan["action_id"]
-            auth = {**headers,"Idempotency-Key":plan["action_id"]}
-            self.assertEqual(client.post(url+"/execute",headers=auth).status_code,403)
-            decision = dict(preview_ref=plan["preview_ref"],target_revision=plan["target_revision"],
-                            reason="Verified rejection and receipt",accept_rejection=True)
-            bad = {**decision,"target_revision":"stale"}
-            self.assertEqual(client.post(url+"/approve",json=bad,headers=headers).status_code,409)
-            self.assertEqual(client.post(url+"/approve",json=decision,headers=headers).status_code,200)
+        def post(path, body, key=None):
+            return client.post("/api/v1/"+path,json=body,headers={**headers,"Idempotency-Key":key or str(uuid4())})
+        # Member 3's analysis is not part of this image. A person still has to review the cause.
+        async def finding(*args):
+            return {"lead_id":"fixture"}, []
+        with patch("app.shipping.httpx.request",side_effect=route), patch("app.investigations.investigate",finding):
+            case, = [o["incident_id"] for o in orders()["items"] if o["transaction_id"]==self.tx]
+            wanted = dict(kind="retry_shipping",environment_id="exibit-lab",target=self.body["target"],
+                          parameters=self.body["parameters"],incident_id=case,evidence_version=1,review_id="none")
+            self.assertEqual(post("actions/dry-run",wanted).status_code,409)
+            self.assertEqual(post("incidents/"+case+"/investigate",dict(evidence_version=1)).status_code,202)
+            review = post("incidents/"+case+"/review",dict(evidence_version=1,decision="confirm",
+                                                          reason="Verified rejection and receipt"))
+            self.assertEqual(review.status_code,200,review.text)
+            wanted["review_id"] = review.json()["review_id"]
+            self.assertEqual(post("actions/dry-run",{**wanted,"evidence_version":2}).status_code,409)
+            plan = post("actions/dry-run",wanted)
+            self.assertEqual(plan.status_code,200,plan.text)
+            url = "/api/v1/actions/"+plan.json()["action_id"]
+            action, version, key = "actions/"+plan.json()["action_id"], dict(plan_version=1), str(uuid4())
+            self.assertEqual(post(action+"/execute",version).status_code,403)
+            decision = dict(version,reason="Verified rejection and receipt")
+            self.assertEqual(post(action+"/approve",decision).status_code,200)
             for _ in range(2):
-                result = client.post(url+"/execute",headers=auth)
+                result = post(action+"/execute",version,key)
                 self.assertEqual(result.status_code,202,result.text)
             self.assertEqual(paths.count("/lab/v1/execute"),1)
             self.assertEqual(client.post(url+"/verify",headers=headers).status_code,409)
