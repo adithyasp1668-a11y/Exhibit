@@ -64,6 +64,7 @@ html:has(.site) {
   background: var(--orange);
   color: #1a0a02;
   font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.18s, transform 0.18s;
 }
@@ -653,17 +654,33 @@ html:has(.site) {
   font-size: 21px;
 }
 .site .tools ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 40px;
-  margin-top: 20px;
-  font: 600 clamp(23px, 2.7vw, 36px) / 1.3 var(--font-display), sans-serif;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 24px;
+  margin-top: 28px;
+  font: 600 clamp(18px, 1.75vw, 23px) / 1.2 var(--font-display), sans-serif;
 }
 .site .tools li {
-  transition: color 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 15px;
 }
-.site .tools li:hover {
-  color: var(--orange);
+.site .tool-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: var(--ink);
+  transition: transform 0.2s ease-out;
+}
+.site .tool-logo svg {
+  width: 32px;
+  height: 32px;
+}
+.site .tools li:hover .tool-logo {
+  transform: translateY(-4px) rotate(-4deg);
 }
 
 /* Plans */
@@ -1050,6 +1067,9 @@ html:has(.site) {
     margin-top: 10px;
     border-radius: 11px;
   }
+  .site .tools ul {
+    grid-template-columns: 1fr 1fr;
+  }
   .site .foot-top {
     grid-template-columns: 1fr 1fr;
   }
@@ -1066,6 +1086,23 @@ html:has(.site) {
   }
   .site .who-tabs button {
     min-height: 56px;
+  }
+  .site .tools ul {
+    grid-template-columns: repeat(auto-fit, minmax(min(166px, 100%), 1fr));
+    gap: 20px 10px;
+    font-size: 15px;
+  }
+  .site .tools li {
+    gap: 10px;
+  }
+  .site .tool-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .site .tool-logo svg {
+    width: 25px;
+    height: 25px;
   }
   .site .hero-note {
     right: 0;
@@ -1099,6 +1136,15 @@ html:has(.site) {
   }
   .site .chain-note {
     margin-left: 68px;
+  }
+}
+@media (max-width: 370px) {
+  .site .bar {
+    gap: 8px;
+    padding: 0 10px 0 14px;
+  }
+  .site .bar .logo img {
+    width: 104px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
