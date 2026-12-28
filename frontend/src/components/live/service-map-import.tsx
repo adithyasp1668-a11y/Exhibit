@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ApiError, request } from "@/lib/live/client";
 import { parseServiceManifest } from "@/lib/live/service-map";
@@ -20,6 +20,14 @@ export function ServiceMapImport() {
         "/api/v2/github/connection",
       );
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        (error.message === "Your account is not in a V2 workspace" ||
+          error.message === "Your account is not assigned to an Exhibit workspace")
+      ) {
+        return null;
+      }
       if (error instanceof ApiError && error.status === 404) {
         throw new Error("GitHub connection is unavailable. Ask your Exhibit admin to check the backend URL and workspace configuration.");
       }
@@ -28,8 +36,7 @@ export function ServiceMapImport() {
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  if (!reviewer) return null;
+  if (!reviewer || connection.data === null) return null;
 
   async function githubAction(action: "authorize" | "complete" | "scan" | "disconnect") {
     setLoading(true);
@@ -75,20 +82,6 @@ export function ServiceMapImport() {
     }
   }
 
-  async function read(file: File) {
-    setLoading(true);
-    setError("");
-    try {
-      if (file.size > 256 * 1024) throw new Error("Choose a JSON file under 256 KB.");
-      setManifest(parseServiceManifest(await file.text()));
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to read the map.");
-    } finally {
-      setLoading(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
-
   return (
     <div className="case-body">
       <div className="button-row">
@@ -125,19 +118,11 @@ export function ServiceMapImport() {
             )}
           </>
         )}
-        <label className="field">
-          Import service map from your project
-          <input type="file" ref={fileInput} accept=".json,application/json" disabled={loading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void read(file);
-            }} />
-        </label>
         {manifest && (
           <button className="control" disabled={loading} onClick={() => {
             setManifest(undefined);
             setError("");
-          }}>Remove imported map</button>
+          }}>Clear service map</button>
         )}
       </div>
       {loading && <p role="status">Working…</p>}
@@ -164,28 +149,6 @@ export function ServiceMapImport() {
           </label>}
         </>
       )}
-      <details className="more">
-        <summary>Service map file format</summary>
-        <p className="quiet-note">
-          Use a JSON file with an environment and a services array. Each service needs a unique
-          <code> id</code> matching its trace name. Use <code>calls</code> for IDs of its direct dependencies.
-          Optional fields are <code>label</code>, <code>kind</code>, <code>provider</code> and a
-          GitHub <code>repository</code> with a full <code>revision</code>. The file stays in this tab.
-        </p>
-        <pre className="command">{JSON.stringify({
-          environment: "staging",
-          services: [
-            { id: "storefront", label: "Storefront", kind: "Frontend", provider: "Vercel", calls: ["api"] },
-            { id: "admin", label: "Admin panel", kind: "Frontend", provider: "Vercel", calls: ["api"] },
-            { id: "api", kind: "Backend", provider: "Render", calls: ["razorpay", "firebase", "db", "inventory"] },
-            { id: "razorpay", label: "Razorpay", kind: "Payments", provider: "Razorpay" },
-            { id: "firebase", label: "Firebase", kind: "Authentication", provider: "Firebase" },
-            { id: "db", kind: "Database", provider: "PostgreSQL" },
-            { id: "inventory", kind: "Microservice", calls: ["cache"] },
-            { id: "cache", kind: "Cache", provider: "Redis" },
-          ],
-        }, null, 2)}</pre>
-      </details>
     </div>
   );
 }
