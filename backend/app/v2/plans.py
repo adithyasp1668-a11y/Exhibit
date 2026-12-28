@@ -158,7 +158,10 @@ class Plans:
         db.execute(update(PlanRow).where(PlanRow.id == row.id).values(state=state, data=base.canonical(doc)))
 
     def _attempt(self, workspace: str, plan_id: str, actor: str, kind: str, step: Callable[[Any, Any, Dict[str, Any]], Any]) -> Any:
-        """Runs one step in one database transaction. A refused attempt changes nothing but the audit trail."""
+        """Runs one step in one database transaction. A refused attempt changes nothing but the audit trail.
+
+        Plans whose time, policy or approver is gone lapse first, so no step below ever sees one as open.
+        """
         refusal = None
         with self._write() as db:
             self._lapse(db, workspace)
@@ -215,7 +218,6 @@ class Plans:
                 return None  # it was sent already, so this is only a question about it
             base.need(row.state == "approved", doc["detail"] or "This plan is not approved.")
             policy = find(workspace, row.environment)
-            base.need(self.may_review(doc["approved_by"], workspace), "The person who approved this may no longer do so.", 403)
             checks = self._checks(db, row, doc, policy)
             base.need(all(item["ok"] for item in checks), base.failed(checks))
             doc.update(dispatched_by=actor, dispatched_at=base.now().isoformat())
@@ -248,7 +250,8 @@ class Plans:
         since, change, service = doc["applied_at"], doc["change"], doc["service"]
 
         def later(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-            return [item for item in items if item["observed_at"] > since and item["received_at"] > since]
+            # A source's clock may run ahead, so a reading that was already here proves nothing either.
+            return [item for item in items if item["received_at"] > since]
 
         seen = later(self._seen(db, doc, service, since=since))
         asked = later(self._seen(db, doc, doc["check_service"], "request", since))[:PROOFS]

@@ -147,6 +147,7 @@ def world(name):
         "revision": (lambda lab: (later(lab, 1), lab.reading(deployed_sha=NEW)), "another revision"),
         "setting": (lambda lab: (later(lab, 1), lab.reading(config={"DB_PORT": "1"})), "no longer has the value"),
         "stale": (lambda lab: later(lab, 301), "too old"),
+        "old request": (lambda lab: (later(lab, 301), lab.reading(kind="deployment", healthy=None)), "last request check of catalog is too old"),
         "works": (lambda lab: (later(lab, 1), lab.reading(healthy=True)), "work again"),
         "diagnosis": (lambda lab: lab.review(lab.get("/incidents").json()["items"][0]["incident_id"], decision="reject", cause=None),
                       "No person has confirmed"),
@@ -154,7 +155,7 @@ def world(name):
     }[name]
 
 
-CHANGES = ["expired", "paused", "policy", "revision", "setting", "stale", "works", "diagnosis", "unreadable"]
+CHANGES = ["expired", "paused", "policy", "revision", "setting", "stale", "old request", "works", "diagnosis", "unreadable"]
 
 
 @pytest.mark.parametrize("name", CHANGES)
@@ -287,6 +288,19 @@ def test_a_refusal_by_the_executor_changes_nothing(lab):
     lab.answers = "refused"
     assert lab.execute(plan).json()["state"] == "failed"
     refused(lab.post(f"/plans/{plan['plan_id']}/verify"), "not applied")
+
+
+def test_readings_from_before_the_change_prove_nothing(lab):
+    plan = lab.approved()
+    fixed = dict(healthy=True, config={"DB_PORT": "5432"})
+    before = base.now()
+    later(lab, 1)
+    lab.reading(evidence_id="failing", observed_at=(base.now() + timedelta(seconds=25)).isoformat())
+    lab.execute(plan)
+    later(lab, 5)
+    for _ in range(2):  # delivered late
+        lab.reading(observed_at=before.isoformat(), **fixed)
+    assert lab.post(f"/plans/{plan['plan_id']}/verify").json()["verification"]["evidence_ids"] == []
 
 
 def test_a_change_that_did_not_help_leaves_the_incident_open(lab):
