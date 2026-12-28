@@ -9,7 +9,7 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from typing import List, Literal, Optional
+from typing import Iterable, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, insert, select, update
@@ -85,7 +85,9 @@ class ApiKeys:
     def _write(self):
         return self._engine.execution_options(writes=True).begin()
 
-    def create(self, workspace: str, actor: str, wanted: NewKey) -> CreatedKey:
+    def create(self, workspace: str, actor: str, wanted: NewKey, reserved: Iterable[str] = ()) -> CreatedKey:
+        if wanted.source in set(reserved):
+            raise KeyLimit(f"{wanted.source} is reserved by a server-configured source.")
         key = PREFIX + secrets.token_urlsafe(32)
         now = _now()
         expires = _text(now + timedelta(days=wanted.expires_in_days)) if wanted.expires_in_days else None

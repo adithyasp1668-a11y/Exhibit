@@ -16,8 +16,15 @@ import { ApiKeysPanel } from "@/components/live/api-keys";
 import { LinkBadge, Problem, Tag } from "@/components/live/bits";
 import { useAction, useLive, useLoad, useSignIn } from "@/components/live/provider";
 import { useLedger } from "@/components/live/purchases";
-import { request } from "@/lib/live/client";
 import { formatUtcTimestamp } from "@/lib/format";
+import { v2Api } from "@/lib/v2/client";
+import {
+  formatMetricValue,
+  isSyntheticProbe,
+  snapshotAgeLabel,
+  snapshotStatus,
+} from "@/lib/v2/helpers";
+import type { V2ServiceSnapshot } from "@/lib/v2/types";
 import { Heading, Panel } from "@/components/workspace/common";
 import {
   SOURCES,
@@ -27,23 +34,11 @@ import {
   type Tone,
 } from "@/lib/live/cases";
 
-type Snapshot = {
-  source: string;
-  sampled_at: string;
-  stale: boolean;
-  services: {
-    service: string;
-    requests_per_second: number | null;
-    error_percent: number | null;
-    p95_ms: number | null;
-    unavailable?: boolean;
-  }[];
-};
-
 function ServiceMetrics() {
   const { reviewer } = useSignIn();
-  const { data, error, reload } = useLoad(reviewer?.name ?? null, () =>
-    request<{ sources: Snapshot[] }>("/api/v2/service-snapshots"),
+  const { data, last, error, loading, reload } = useLoad(
+    reviewer?.name ?? null,
+    () => v2Api.serviceSnapshots(),
   );
   useEffect(() => {
     if (!reviewer) return;
@@ -51,30 +46,84 @@ function ServiceMetrics() {
     return () => clearInterval(timer);
   }, [reviewer, reload]);
   if (!reviewer) return null;
-  const value = (n: number | null) => n == null ? "—" : n.toFixed(2);
+  const shown = data ?? last;
+  const sources: V2ServiceSnapshot[] = shown?.sources ?? [];
   return (
-    <Panel title="Connected services">
-      <Problem>{error}</Problem>
-      {data?.sources.length === 0 && <p>No service metrics received yet.</p>}
-      {data?.sources.map((report) => (
-        <section key={report.source}>
-          <h3>{report.source} · {formatUtcTimestamp(report.sampled_at)}</h3>
-          <div className="table-scroll">
+    <Panel
+      title="Connected services (V2 snapshots)"
+      action={
+        <button className="control" disabled={loading} onClick={reload}>
+          {loading ? "Checking…" : "Refresh snapshots"}
+        </button>
+      }
+    >
+      <Problem>
+        {error && shown
+          ? `${error} Showing the last received service snapshot.`
+          : error}
+      </Problem>
+      {!shown && loading && (
+        <p className="quiet-note" role="status">
+          Loading connected service snapshots…
+        </p>
+      )}
+      {shown && sources.length === 0 && (
+        <p className="quiet-note">
+          No service metrics received yet. Connected sources (for example,
+          CustomWorks catalogue probes) appear here once they report to{" "}
+          <code>/api/v2/service-snapshots</code>.
+        </p>
+      )}
+      {sources.map((report) => (
+        <section key={report.source} className="stack" style={{ padding: "14px 20px" }}>
+          <div className="start">
+            <h3>{report.source}</h3>
+            <Tag tone={report.stale ? "wait" : "good"}>
+              {report.stale ? "Stale (>90s)" : "Fresh"}
+            </Tag>
+            <span className="quiet-note">
+              Sampled {formatUtcTimestamp(report.sampled_at)} UTC (
+              {snapshotAgeLabel(report.sampled_at)})
+              {report.received_at
+                ? ` · received ${formatUtcTimestamp(report.received_at)} UTC`
+                : ""}
+            </span>
+          </div>
+          <div className="table-scroll" style={{ width: "100%" }}>
             <table>
               <thead>
-                <tr><th>Service</th><th>Sample</th><th>Requests/s</th><th>Errors (%)</th><th>p95 (ms)</th></tr>
+                <tr>
+                  <th>Service</th>
+                  <th>Status</th>
+                  <th>Requests/s</th>
+                  <th>Errors (%)</th>
+                  <th>p95 (ms)</th>
+                </tr>
               </thead>
               <tbody>
-                {report.services.map((row) => (
-                  <tr key={row.service}>
-                    <td>{row.service}</td>
-                    <td>{report.stale ? "Stale" : row.unavailable ? "Unavailable" :
-                      row.requests_per_second == null ? "No data" : row.requests_per_second === 0 ? "No traffic" : "Current"}</td>
-                    <td>{value(row.requests_per_second)}</td>
-                    <td>{value(row.error_percent)}</td>
-                    <td>{value(row.p95_ms)}</td>
-                  </tr>
-                ))}
+                {report.services.map((row) => {
+                  const status = snapshotStatus(report, row);
+                  const synthetic = isSyntheticProbe(row.service);
+                  return (
+                    <tr key={row.service}>
+                      <td>
+                        <strong>{row.service}</strong>
+                        {synthetic && (
+                          <p className="quiet-note">
+                            Synthetic probe — does not measure live user throughput.
+                          </p>
+                        )}
+                      </td>
+                      <td>
+                        <Tag tone={status.tone}>{status.label}</Tag>
+                        <p className="quiet-note">{status.detail}</p>
+                      </td>
+                      <td>{formatMetricValue(row.requests_per_second)}</td>
+                      <td>{formatMetricValue(row.error_percent)}</td>
+                      <td>{formatMetricValue(row.p95_ms)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

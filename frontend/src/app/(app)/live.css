@@ -1549,3 +1549,7 @@ tr[data-preview] {
 .git-patch [data-line="added"] { background: #dbeae0; color: #194934; }
 .git-patch [data-line="removed"] { background: #f7ddd8; color: #76291d; }
 .git-patch [data-line="range"] { background: #e5e8ef; color: #334662; }
+
+/* Dots on the overview that gather into the eye. The extra height lets them scatter. */
+.report-eye { display: block; width: 100%; height: 170px; margin: -34px 0 -2px; pointer-events: none }
+@media (max-width: 600px) { .report-eye { height: 110px; margin: -16px 0 -8px } }

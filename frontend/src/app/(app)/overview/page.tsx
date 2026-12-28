@@ -12,6 +12,7 @@ import { CaseTable, LinkBadge, Waiting } from "@/components/live/bits";
 import { useLive } from "@/components/live/provider";
 import { NewAlert } from "@/components/live/new-alert";
 import { MoneyAtRisk, SourceFreshness } from "@/components/live/overview-extra";
+import { ParticleEye } from "@/components/shared/particle-eye";
 import { Metrics, Panel } from "@/components/workspace/common";
 import {
   alertTitle,
@@ -41,6 +42,7 @@ export default function OverviewPage() {
     <>
       <section className="report-studio">
         <div className="report-intro">
+          <ParticleEye className="report-eye" lid="#4a4038" accent="#ff3b00" />
           <LinkBadge />
           <h1>
             What went <br />
