@@ -89,7 +89,7 @@ def proof_gap(causes: List[Cause], threshold: float) -> Optional[str]:
     return None
 
 
-def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str]) -> List[TimelineEntry]:
+def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str], source: str = "gemini") -> List[TimelineEntry]:
     """Keep timeline events that have a real time and at least one verified exhibit."""
     out: List[TimelineEntry] = []
     for item in items:
@@ -101,7 +101,7 @@ def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str]) -> L
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
         if exhibits and item.text.strip():
-            out.append(TimelineEntry(time=when.isoformat(), text=item.text.strip(), exhibits=exhibits, source="gemini"))
+            out.append(TimelineEntry(time=when.isoformat(), text=item.text.strip(), exhibits=exhibits, source=source))
     return out
 
 

@@ -171,11 +171,11 @@ export const api = {
   cases: () => request<Case[]>("/api/incidents"),
   case: (caseId: string) => request<Case>(`/api/incidents/${id(caseId)}`),
   createAlert: (alert: NewAlert) => post<Case>("/api/alerts", alert),
-  investigate: (caseId: string) =>
-    post<Case>(`/api/incidents/${id(caseId)}/investigate`),
-  ask: (caseId: string, question: string) =>
+  investigate: (caseId: string, provider?: string) =>
+    post<Case>(`/api/incidents/${id(caseId)}/investigate${provider ? "?provider=" + encodeURIComponent(provider) : ""}`),
+  ask: (caseId: string, question: string, provider?: string) =>
     post<{ answer: string; cited_exhibits: string[] }>(
-      `/api/incidents/${id(caseId)}/ask`,
+      `/api/incidents/${id(caseId)}/ask${provider ? "?provider=" + encodeURIComponent(provider) : ""}`,
       { question },
       90_000,
     ),

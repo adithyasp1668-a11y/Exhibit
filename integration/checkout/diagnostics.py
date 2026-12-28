@@ -65,7 +65,9 @@ def report(action, machine, state, wsl, managed):
 
     def provider():
         settings = dotenv_values(state / ".env", interpolate=False)
-        return bool(settings.get("GEMINI_API_KEY") and settings.get("GEMINI_MODEL")), {"live_call": False}
+        name = settings.get("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
+        configured = name in ("gemini", "openai") and bool(settings.get(name.upper() + "_API_KEY"))
+        return configured, {"provider": name, "live_call": False}
 
     def get(port, path, token=None, **params):
         headers = {"Authorization": "Bearer " + token} if token else {}

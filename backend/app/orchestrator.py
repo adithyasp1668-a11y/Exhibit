@@ -38,7 +38,7 @@ from .tools.changes import get_recent_changes
 from .tools.jaeger import get_service_graph, get_traces
 from .tools.k8s import get_k8s_events
 from .tools.logs import get_logs
-from .tools.prometheus import METRICS, get_metrics
+from .tools.prometheus import METRICS, canonical_metric, get_metrics
 from .tools.redact import redact_text
 from .tools.window import parse_time
 
@@ -309,12 +309,16 @@ class InvestigationOrchestrator:
         self.store = store
         self.gemini_factory = gemini_factory
         self.max_tool_calls = int(os.getenv("MAX_TOOL_CALLS", "12"))
-        self.max_attempts = int(os.getenv("MAX_ATTEMPTS", "3"))
+        mode = os.getenv("EXHIBIT_AI_MODE", "compact")
+        if mode not in ("compact", "agent"):
+            raise ValueError("EXHIBIT_AI_MODE must be compact or agent")
+        self.compact = mode == "compact"
+        self.max_attempts = 1 if self.compact else int(os.getenv("MAX_ATTEMPTS", "3"))
         self.confidence_threshold = float(os.getenv("CONFIDENCE_THRESHOLD", "0.6"))
         self.context_budget_tokens = int(os.getenv("CONTEXT_BUDGET_TOKENS", "30000"))
         self.namespace = os.getenv("K8S_NAMESPACE", "default")
 
-    def investigate(self, incident_id: str) -> Incident:
+    def investigate(self, incident_id: str, provider: Optional[str] = None) -> Incident:
         incident = self.store.get_incident(incident_id)
         if not incident:
             raise KeyError(f"Incident {incident_id} not found")
@@ -334,12 +338,14 @@ class InvestigationOrchestrator:
             incident.service, incident.metric, incident.id
         )
         incident.metrics = None
-        incident.timeline = [t for t in incident.timeline if t.source != "gemini"]
+        incident.timeline = [t for t in incident.timeline if t.source == "system"]
         self._note(incident, "Investigation started")
         self.store.update_incident(incident)
 
         t0 = time.monotonic()
-        gemini = self.gemini_factory()
+        gemini = GeminiClient(provider=provider) if provider else self.gemini_factory()
+        gemini.single_request = self.compact
+        incident.review_before_dry_run = self.compact
         evidence = Evidence(self.store, incident, self.namespace, self.max_tool_calls, self.context_budget_tokens)
         gemini.on_retry = lambda model, count, delay: evidence.log(
             ToolLogEntry(
@@ -362,7 +368,18 @@ class InvestigationOrchestrator:
                     )
                     contents.append(_user(f"That diagnosis is not proven yet. {gap} Use the tools to fetch evidence that would confirm it or point elsewhere, then summarise."))
                 calls_before = evidence.calls
-                notes = self._collect(gemini, contents, evidence)
+                if self.compact:
+                    service = {"service": incident.service}
+                    metric = canonical_metric(incident.metric) or "error_rate"
+                    evidence.call("get_metrics", {**service, "metric": metric})
+                    evidence.call("get_service_graph", {})
+                    evidence.call("get_traces", service)
+                    evidence.call("get_logs", service)
+                    evidence.call("get_recent_changes", {})
+                    evidence.call("get_k8s_events", {})
+                    notes = contents[0].parts[0].text
+                else:
+                    notes = self._collect(gemini, contents, evidence)
                 if attempts > 1 and evidence.calls == calls_before:
                     break  # nothing new to look at, so the last diagnosis stands
                 diagnosis = self._diagnose(gemini, incident, evidence, notes)
@@ -375,8 +392,9 @@ class InvestigationOrchestrator:
                         if issue and claim.exhibits:
                             claim.status = "hypothesis"
                             incident.unknowns.append(f"{issue} ({', '.join(claim.exhibits)})")
-                found = link_timeline(diagnosis.timeline, evidence.known)
-                incident.timeline = [t for t in incident.timeline if t.source != "gemini"] + found
+                source = "openai" if getattr(gemini, "openai", False) else "gemini"
+                found = link_timeline(diagnosis.timeline, evidence.known, source)
+                incident.timeline = [t for t in incident.timeline if t.source == "system"] + found
                 # Commands outside the action gate's allowlist are dropped here, never stored as runnable.
                 incident.proposed_action = build_proposed_action(f"ACT-{incident.id}", diagnosis.proposed_action, self.namespace)
                 gap = proof_gap(incident.causes, self.confidence_threshold)
@@ -402,7 +420,8 @@ class InvestigationOrchestrator:
             # An API that does not answer is expected now and then; anything else is a bug worth a traceback.
             log.error("investigation %s failed: %s", incident_id, exc, exc_info=not isinstance(exc, GeminiUnavailable))
             incident.status = "failed"
-            incident.error = f"Investigation failed: {redact_text(str(exc))}"
+            message = str(exc) if isinstance(exc, GeminiUnavailable) else "Check the evidence and model configuration."
+            incident.error = f"Investigation failed: {redact_text(message)}"
             incident.causes, incident.proposed_action = [], None
             self._note(incident, "Investigation failed")
 
@@ -534,13 +553,15 @@ class InvestigationOrchestrator:
         try:
             return GeminiDiagnosisOut.model_validate_json(raw)
         except ValidationError as first:
+            if self.compact:
+                raise GeminiUnavailable("Invalid diagnosis. Review the collected evidence before retrying.") from first
             repair = f"{prompt}\n\nYour previous answer was invalid:\n{raw[:4000]}\n\nProblem: {str(first)[:800]}\nReturn corrected JSON only."
             raw = gemini.generate(redact_text(repair), config).text or ""
             try:
                 return GeminiDiagnosisOut.model_validate_json(raw)
             except ValidationError as second:
                 self.store.append_audit(incident.id, "invalid_model_output", {"raw": redact_text(raw[:20000]), "error": redact_text(str(second)[:2000])})
-                raise RuntimeError("the model returned invalid output twice; the raw output is in the audit log") from second
+                raise GeminiUnavailable("the model returned invalid output twice; the raw output is in the audit log") from second
 
 
 def _user(text: str) -> Any:

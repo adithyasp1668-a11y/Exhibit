@@ -8,6 +8,14 @@ services:
     healthCheckPath: /health
     autoDeploy: false
     envVars:
+      - key: EXHIBIT_AI_PROVIDER
+        value: gemini
+      - key: EXHIBIT_AI_MODE
+        value: compact
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

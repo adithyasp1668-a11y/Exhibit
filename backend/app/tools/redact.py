@@ -8,12 +8,13 @@ _PATTERNS = [
     # key=value, key: value and JSON "key":"value"
     (re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|pwd)[\"']?\s*[:=]\s*[\"']?[^\s,;\"']+"), r"\1=[REDACTED]"),
     (re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"), "[REDACTED_EMAIL]"),
+    (re.compile(r"sk-[0-9A-Za-z_-]{16,}"), "[REDACTED_API_KEY]"),
     (re.compile(r"AIza[0-9A-Za-z\-_]{20,}"), "[REDACTED_API_KEY]"),
 ]
 
 
 def redact_text(text: str) -> str:
-    """Strip tokens, API keys, passwords, and email addresses before sending telemetry to Gemini."""
+    """Strip tokens, API keys, passwords, and email addresses before sending telemetry to a model."""
     if not text:
         return text
     out = text

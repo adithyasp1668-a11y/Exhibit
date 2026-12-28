@@ -66,7 +66,7 @@ class TimelineItem(BaseModel):
     reason: Optional[str] = None
     transaction_id: Optional[str] = None
     action_id: Optional[str] = None
-    source: Literal["system", "gemini"] = "system"
+    source: Literal["system", "gemini", "openai"] = "system"
 
 
 class IncidentRecoveryDetail(IncidentRecovery):

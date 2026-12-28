@@ -53,7 +53,7 @@ export interface TimelineItem {
   reason: string | null;
   transaction_id: string | null;
   action_id: string | null;
-  source: "system" | "gemini";
+  source: "system" | "gemini" | "openai";
 }
 export interface IncidentRecoveryDetail extends IncidentRecovery {
   timeline: TimelineItem[];

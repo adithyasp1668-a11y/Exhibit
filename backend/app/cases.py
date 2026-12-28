@@ -241,7 +241,7 @@ class CaseService:
             inc.corrected_cause = None
             inc.adversarial_check = None
             inc.inconclusive = False
-            inc.timeline = [entry for entry in inc.timeline if entry.source != "gemini"]
+            inc.timeline = [entry for entry in inc.timeline if entry.source == "system"]
             inc.metrics = None
             unit.save_incident(inc)
             unit.audit(incident_id, "investigation_started", {})
@@ -572,6 +572,8 @@ class CaseService:
             if action.status not in ("pending", "dry_run_ready"):
                 raise Conflict(f"Action is {action.status}; only a pending action can be dry run")
             self._refuse_if_overruled(inc)
+            if inc.review_before_dry_run and inc.status != "confirmed":
+                raise Conflict("Review and accept the diagnosis before running the safety check")
             cmd = self._command(action)
             tx = self._open(unit, inc, action, "dry_run", actor)
 

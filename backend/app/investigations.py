@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 
 from . import records as r
 from .api.deps import get_store
+from .gemini_client import provider_models, selected_provider
 from .case_api import Input, orders, replay, stamp
 from .db import PurchaseEvent
 from .purchases import ROOT, case_id, check, current, writer
@@ -157,7 +158,7 @@ def begin(db, case):
                alert_ids=case["alert_ids"], evidence_version=case["evidence_version"], evidence_ids=[],
                window_start=stamp(end-timedelta(minutes=5)), window_end=stamp(end),
                deadline_at=stamp(end+timedelta(seconds=45)), max_calls=1,
-               model_id=os.getenv("GEMINI_MODEL") or "gemini-unconfigured")
+               model_id=provider_models()[selected_provider()][0])
     db.execute(r.jobs.insert().values(id=job["job_id"], incident=case["incident_id"],
                version=case["evidence_version"], state="running", data={"job": job}))
     case.update(job_id=job["job_id"], status="investigating")

@@ -127,6 +127,7 @@ export interface ServiceImpact {
   error_rate_pct: number | null;
 }
 export interface Case {
+  review_before_dry_run?: boolean;
   id: string;
   alert_name: string;
   service: string;
@@ -190,7 +191,10 @@ export interface OpenStep {
   next_step: string;
 }
 export type Settlement = "ran" | "did_not_run" | "recovered" | "not_recovered";
+export type AIProvider = "gemini" | "openai";
 export interface Config {
+  ai_provider?: AIProvider;
+  ai_providers?: Partial<Record<AIProvider, string[]>>;
   data_source: "cluster" | "simulated";
   models: string[];
   reviewers_configured: boolean;

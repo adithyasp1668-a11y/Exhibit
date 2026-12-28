@@ -9,7 +9,7 @@ from typing import Any, Dict
 from ..action_gate import simulator_url
 from ..auth import load_reviewers
 from ..cases import Invalid
-from ..gemini_client import configured_models
+from ..gemini_client import available_providers, provider_models, selected_provider
 from ..schemas import is_valid_service_name
 from ..tools import prometheus
 
@@ -21,7 +21,9 @@ def get_config() -> Dict[str, Any]:
     """What this backend is connected to. No secrets."""
     return {
         "data_source": "simulated" if simulator_url() else "cluster",
-        "models": configured_models(),
+        "models": provider_models()[selected_provider()],
+        "ai_provider": selected_provider(),
+        "ai_providers": available_providers(),
         "reviewers_configured": bool(load_reviewers()),
     }
 

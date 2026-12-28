@@ -18,7 +18,7 @@ type Order = {
 };
 export type Ledger = {items: Order[]; affected: number; currency: string; exposure_minor: number; recovered_minor: number};
 type Investigation = {
-  finding: {outcome: string; model_status: string; summary: string; critical_ids: string[];
+  finding: {outcome: string; model_status: string; model_id?: string; summary: string; critical_ids: string[];
     hypotheses: {service: string; fault_type: string; supporting_ids: string[]; contradicting_ids: string[]}[];
     missing_checks: string[]; next_check: string | null;
     sensitivity: {omitted_source: string | null; omitted_evidence_id: string | null; outcome: string}[]};
@@ -68,6 +68,7 @@ function Details({order,refresh}:{order: Order; refresh: () => void}) {
         {busy ? "Investigating…" : "Investigate with Fault DNA"}</button>}
     {dna && <section>
       <h3>{dna.finding.outcome} · {label(dna.finding.model_status)}</h3>
+      {dna.finding.model_id && <p className="quiet-note">{dna.finding.model_id}</p>}
       <p>{dna.finding.summary}</p>
       {dna.finding.hypotheses.map(h=><p key={h.service+h.fault_type}>{h.service} · {label(h.fault_type)} · {h.supporting_ids.length} supporting · {h.contradicting_ids.length} contradicting</p>)}
       {dna.evidence.length>0 && <details className="more"><summary>Evidence ({dna.evidence.length})</summary>

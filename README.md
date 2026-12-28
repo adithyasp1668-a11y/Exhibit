@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/Kubernetes-kind-0e0e11?style=flat-square&logo=kubernetes&logoColor=326ce5" alt="Kubernetes" />
 </p>
 
-Exhibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exhibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini** to rank candidate root causes, anchors every claim to retained telemetry evidence, and requires **explicit human review and dry-run verification** before any remediation can execute.
+Exhibit helps engineering teams investigate production outages without black-box guesses or unsafe automation. When an alert fires, Exhibit correlates **metrics, logs, distributed traces, and Kubernetes changes**, uses **Gemini or OpenAI** to rank candidate root causes, anchors every claim to retained telemetry evidence, and requires **explicit human review and dry-run verification** before any remediation can execute.
 
 Built in Bengaluru by **Team Telepath**.
 
@@ -64,7 +64,7 @@ Modern incident response breaks down in three ways:
 3. **Symptom vs. cause confusion** — Downstream config drift often surfaces as latency or 502 errors in an upstream caller.
 
 Exhibit enforces strict engineering discipline:
-- **Zero execution authority for the AI.** Gemini only proposes hypotheses and requests read-only observations.
+- **Zero execution authority for the AI.** The model only proposes hypotheses and requests read-only observations.
 - **Facts vs. hypotheses are visually separated.** Claims backed by retained artifacts are marked as verified; unsupported ideas remain clearly provisional or inconclusive.
 - **Human-in-the-loop action gate.** Proposed remediations pass through dry-run checks and require explicit reviewer approval (with separation of duties) before execution.
 - **Honest failure states.** If a telemetry source or model is unavailable, Exhibit surfaces an explicit `unavailable` or `inconclusive` state rather than inventing confidence.
@@ -177,7 +177,8 @@ Pre-configured demo sign-ins (name and code):
    ```bash
    cp .env.example .env
    ```
-   Set `GEMINI_API_KEY`, `GEMINI_MODEL`, and `EXHIBIT_REVIEWERS` as needed (see [Configuration](#configuration)).
+   Set the provider keys and `EXHIBIT_REVIEWERS` on the backend (see [Configuration](#configuration)).
+   When both keys are configured, select the provider on the incident report, investigation or Ask form. Each selection applies only to that request. Order investigations use the backend default. The browser receives model names and configuration status only. To check the default model using a single test prompt, run `python -m app.preflight` from `backend/`.
 
 3. **Start backend and frontend together:**
    ```bash
@@ -231,7 +232,7 @@ Key modules inside `backend/app/`:
 | --- | --- |
 | `main.py` | FastAPI entrypoint, CORS, route registration, and SSE streaming |
 | `orchestrator.py` | Coordinates bounded read-only tool-calling investigations |
-| `gemini_client.py` | Gemini API client with fallback models, timeouts, and cost accounting |
+| `gemini_client.py`, `openai_client.py` | Provider selection, request handling and token accounting |
 | `proof_linker.py` | Validates and links diagnosis claims to retained evidence records |
 | `action_gate.py` | Enforces dry-run checks, reviewer authentication, and separation of duties |
 | `auth.py` | Parses and validates `EXHIBIT_REVIEWERS` tokens |
@@ -278,9 +279,13 @@ Copy `.env.example` to `.env` and configure the variables you need. Never commit
 
 | Variable | Default / Example | Purpose |
 | --- | --- | --- |
+| `EXHIBIT_AI_PROVIDER` | `gemini` | Default provider for investigations, Copilot and order analysis. Set to `openai` to use OpenAI. |
+| `EXHIBIT_AI_MODE` | `compact` | One diagnosis request with review before dry run. Use `agent` for iterative tool calls. |
+| `OPENAI_API_KEY` | — | Server-only OpenAI API key |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI Chat Completions model |
 | `GEMINI_API_KEY` | — | Gemini API key for live investigations |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model |
-| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash` | Fallback model order on timeout/overload |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash` | Fallback model order in agent mode |
 | `GEMINI_TIMEOUT_S` | `40` | Per-request Gemini timeout in seconds |
 | `PROMETHEUS_URL` | `http://localhost:9090` | Prometheus endpoint |
 | `JAEGER_URL` | `http://localhost:16686` | Jaeger Query endpoint |

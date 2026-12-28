@@ -1,4 +1,4 @@
-"""Checks Gemini before a demo: is the key valid, and which configured model answers quickly?
+"""Checks the selected provider before a demo: is the key valid, and which configured model answers quickly?
 
     python -m app.preflight        prints the first model that answers within the limit
 
@@ -24,7 +24,10 @@ def pick_model() -> Optional[str]:
     from google.genai import types
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=LIMIT_S * 1000))
-    for model in configured_models():
+    models = configured_models()
+    if os.getenv("EXHIBIT_AI_MODE", "compact") == "compact":
+        models = models[:1]
+    for model in models:
         t0 = time.monotonic()
         try:
             resp = client.models.generate_content(model=model, contents="Reply with OK")
@@ -38,6 +41,17 @@ def pick_model() -> Optional[str]:
 
 def main() -> int:
     load_dotenv()
+    if os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower() == "openai":
+        from .gemini_client import GeminiClient, GeminiUnavailable
+
+        client = GeminiClient()
+        try:
+            client.generate("Reply with OK.")
+        except GeminiUnavailable as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(client.model)
+        return 0
     if not os.getenv("GEMINI_API_KEY"):
         print("  GEMINI_API_KEY is not set in .env", file=sys.stderr)
         return 1

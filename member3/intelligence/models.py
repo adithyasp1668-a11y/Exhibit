@@ -42,7 +42,7 @@ class InvestigationInput(Record):
     alert_ids: list[ID]
     evidence_version: int = Field(ge=1)
     evidence_ids: list[ID]
-    model_id: Annotated[str, StringConstraints(pattern=r"^gemini-[A-Za-z0-9._-]+$")]
+    model_id: Annotated[str, StringConstraints(pattern=r"^(?:gemini|gpt)-[A-Za-z0-9._-]+$")]
     max_calls: int = Field(ge=0, le=3)
     deadline_at: Time
 

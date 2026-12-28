@@ -91,6 +91,9 @@ export default function IntegrationsPage() {
     };
   });
   const online = link === "online" && config;
+  const models = config?.offline_demo
+    ? config.models
+    : Object.values(config?.ai_providers ?? {}).flat();
   const byAlert = cases?.find((item) => !item.submitted_by);
   cards.push(
     {
@@ -104,13 +107,14 @@ export default function IntegrationsPage() {
     },
     {
       name: "AI model",
-      type: online ? config.models[0] : "Investigator",
+      type: online && models.length ? models.join(", ") : "Investigator",
       icon: ScanLine,
       description: online
-        ? `Reads the evidence and suggests a cause. Set up: ${config.models.join(", ")}.`
+        ? `Reads the evidence and suggests a cause. ${models.length ? "Default: " + config.models[0] + "." : "No API key configured."}`
         : "Reads the evidence and suggests a cause.",
-      tone: online && config.models.length ? "good" : "quiet",
-      state: online && config.models.length ? "Set up" : "Not known",
+      tone: online && models.length ? "good" : "quiet",
+      state: !online ? "Not known" : config.offline_demo ? "Local rules" :
+        models.length ? "Configured" : "Missing key",
       seen: "",
     },
     {

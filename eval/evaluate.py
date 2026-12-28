@@ -256,7 +256,7 @@ def main() -> int:
     p.add_argument("--out", type=Path, default=ROOT / "eval" / "results")
     p.add_argument("--target", choices=["simulator", "cluster"], default="simulator")
     p.add_argument("--only", default="", help="comma separated scenario ids, e.g. S01,S10")
-    p.add_argument("--model", default="", help="pin one model for both systems (default: GEMINI_MODEL)")
+    p.add_argument("--model", default="", help="pin one model for both systems (default: selected provider model)")
     p.add_argument("--skip-baseline", action="store_true")
     p.add_argument("--pause", type=float, default=0.0, help="seconds between investigations, for rate limits")
     p.add_argument("--resume", type=Path, help="a results folder to continue")
@@ -265,11 +265,14 @@ def main() -> int:
     from dotenv import load_dotenv
 
     load_dotenv(ROOT / ".env")
+    from app.gemini_client import provider_models, selected_provider
+
+    provider = selected_provider()
     if args.model:
-        os.environ["GEMINI_MODEL"] = args.model
+        os.environ[provider.upper() + "_MODEL"] = args.model
     # Both systems must use the same model, so no silent switch to another one here.
     os.environ["GEMINI_FALLBACK_MODELS"] = ""
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    model = provider_models()[provider][0]
 
     scenarios = [yaml.safe_load(f.read_text()) for f in sorted(args.scenarios.glob("*.yaml"))]
     wanted = {s.strip().upper() for s in args.only.split(",") if s.strip()}

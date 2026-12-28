@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p demo/.local
 run=$(mktemp -d "$PWD/demo/.local/session.XXXXXX")
 sed 's/127.0.0.1:9900/127.0.0.1:19900/' simulator/kubeconfig.yaml > "$run/kubeconfig"
-export PYTHON_DOTENV_DISABLED=1 GEMINI_API_KEY="" GOOGLE_API_KEY="" KUBECONFIG="$run/kubeconfig"
+export PYTHON_DOTENV_DISABLED=1 EXHIBIT_AI_PROVIDER=gemini OPENAI_API_KEY="" GEMINI_API_KEY="" GOOGLE_API_KEY="" KUBECONFIG="$run/kubeconfig"
 export EXHIBIT_DB_PATH="$run/dummy.db" EXHIBIT_REVIEWERS="Asha Demo:demo-reviewer-0001,Ben Demo:demo-reviewer-0002"
 roles=""
 for name in "Asha Demo" "Ben Demo"; do

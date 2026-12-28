@@ -91,8 +91,17 @@ export default function SettingsPage() {
               </dd>
             </div>
             <div>
-              <dt>AI model</dt>
+              <dt>Default AI model</dt>
               <dd>{config?.models[0] ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Available providers</dt>
+              <dd>
+                {config?.offline_demo ? "Local rules" : config
+                  ? Object.keys(config.ai_providers ?? {}).map((name) =>
+                      name === "openai" ? "OpenAI" : "Gemini").join(", ") || "None configured"
+                  : "—"}
+              </dd>
             </div>
             <div>
               <dt>Reviewers</dt>

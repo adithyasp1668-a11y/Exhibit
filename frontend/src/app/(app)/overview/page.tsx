@@ -47,7 +47,7 @@ export default function OverviewPage() {
             wrong<span>?</span>
           </h1>
           <p>
-            Describe what people saw and where it happened. Gemini checks
+            Describe what people saw and where it happened. Exhibit checks
             available records for clues. You decide whether the cause fits and
             whether to run a fix.
           </p>

@@ -41,8 +41,8 @@ function Events({ items }: { items: TimelineItem[] }) {
             {formatUtcTimestamp(event.occurred_at)}
           </time>
           <p>{plainCauses(event.text)}</p>
-          {(event.actor_id || event.source === "gemini") && (
-            <small>By {event.actor_id ?? "Gemini"}</small>
+          {(event.actor_id || event.source !== "system") && (
+            <small>By {event.actor_id ?? (event.source === "openai" ? "OpenAI" : "Gemini")}</small>
           )}
           {event.reason && <small>Reason: {event.reason}</small>}
           {event.transaction_id && (

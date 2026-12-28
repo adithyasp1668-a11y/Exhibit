@@ -73,7 +73,8 @@ class ScriptedGemini:
 
 
 @pytest.fixture(autouse=True)
-def _no_cooldown():
+def _no_cooldown(monkeypatch):
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "agent")
     gc._cooling_down.clear()
     yield
     gc._cooling_down.clear()
@@ -370,6 +371,52 @@ def test_alertmanager_webhook(lab):
     assert [i.service for i in got] == ["frontend"]
     assert got[0].firing_time == "2026-12-12T14:03:00.123456Z"
     assert lab.cases.receive_alertmanager([AlertmanagerAlert(**firing)]) == []
+
+
+def test_compact_investigation_requires_review(lab, monkeypatch):
+    from app.cases import Conflict
+
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "compact")
+    inc, fake = lab.run("S10", diagnosis(["CHG-1"], command="kubectl rollout undo deployment/checkoutservice"))
+    assert len(fake.requests) == 1
+    assert inc.status == "diagnosed"
+    action = inc.proposed_action.id
+    with pytest.raises(Conflict, match="accept the diagnosis"):
+        lab.cases.dry_run(inc.id, action, "alice")
+    lab.cases.record_review(inc.id, ReviewIn(decision="accept", reason="Matches CHG-1"), "alice")
+    assert lab.cases.dry_run(inc.id, action, "alice").status == "dry_run_ready"
+
+
+def test_compact_failure_does_not_retry(lab, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "compact")
+    inc, fake = lab.run("S10", OVERLOADED)
+    assert len(fake.requests) == 1
+    assert inc.status == "failed" and inc.tool_log
+
+
+def test_openai_diagnosis(monkeypatch):
+    import httpx
+    from app.schemas import GeminiDiagnosisOut
+
+    monkeypatch.setenv("EXHIBIT_AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    def post(url, **kwargs):
+        assert kwargs["headers"]["Authorization"] == "Bearer test"
+        assert kwargs["json"]["store"] is False
+        assert kwargs["json"]["response_format"] == {"type": "json_object"}
+        return httpx.Response(200, json={
+            "model": "gpt-4.1-mini",
+            "choices": [{"finish_reason": "stop", "message": {"content": diagnosis(["CHG-1"]).text}}],
+            "usage": {"prompt_tokens": 100, "total_tokens": 120},
+        })
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = GeminiClient(provider="openai")
+    result = client.generate("Diagnose", types.GenerateContentConfig(
+        response_mime_type="application/json", response_schema=GeminiDiagnosisOut))
+    assert GeminiDiagnosisOut.model_validate_json(result.text).causes
+    assert client.calls == 1 and client.total_tokens == 120
 
 
 def test_approved_rollback_fixes_the_simulated_fault_and_a_dry_run_does_not(lab):

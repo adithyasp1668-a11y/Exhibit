@@ -242,7 +242,7 @@ class TimelineEntry(BaseModel):
     text: str
     exhibits: List[str] = Field(default_factory=list)
     # "gemini" entries are rebuilt on a rerun; the others are history and stay.
-    source: Literal["system", "gemini"] = "system"
+    source: Literal["system", "gemini", "openai"] = "system"
 
 
 class InvestigationMetrics(BaseModel):
@@ -334,6 +334,7 @@ class Incident(BaseModel):
     data_source: Literal["cluster", "simulated"] = "cluster"
     runbook_used: Optional[str] = None
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
+    review_before_dry_run: bool = False
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None
     impact: Optional[Impact] = None
@@ -381,6 +382,8 @@ class IncompleteTransaction(BaseModel):
 class ConfigOut(BaseModel):
     data_source: Literal["cluster", "simulated"]
     models: List[str]
+    ai_provider: Optional[Literal["gemini", "openai"]] = None
+    ai_providers: Dict[str, List[str]] = Field(default_factory=dict)
     reviewers_configured: bool
     offline_demo: Optional[bool] = None  # set only by demo/offline.py
 

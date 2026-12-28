@@ -164,6 +164,32 @@ def test_ready_needs_the_database_but_health_does_not(app, http):
     assert http.get("/health").status_code == 200
 
 
+def test_provider_selection_is_request_scoped(app, http, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "private-gemini")
+    monkeypatch.setenv("OPENAI_API_KEY", "private-openai")
+    config = http.get("/api/config").json()
+    assert config["ai_provider"] == "gemini"
+    assert set(config["ai_providers"]) == {"gemini", "openai"}
+    assert "private-" not in str(config)
+
+    case = app.state.cases.create_incident(AlertIn(alert_name="A", service="frontend"))
+    url = f"/api/incidents/{case.id}"
+    calls = []
+    def investigate(incident_id, provider=None):
+        calls.append((incident_id, provider))
+
+    monkeypatch.setattr(app.state.orchestrator, "investigate", investigate)
+    assert http.post(url + "/investigate?provider=unknown").status_code == 422
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert http.post(url + "/investigate?provider=openai").status_code == 503
+    assert app.state.cases.get(case.id).status == "new"
+    monkeypatch.setenv("OPENAI_API_KEY", "private-openai")
+    assert http.post(url + "/investigate?provider=openai").status_code == 200
+    assert calls == [(case.id, "openai")]
+    assert http.get("/api/config").json()["ai_provider"] == "gemini"
+
+
 def test_copilot_without_a_key_is_unavailable(app, http, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "")
     case = app.state.cases.create_incident(AlertIn(alert_name="A", service="frontend"))
