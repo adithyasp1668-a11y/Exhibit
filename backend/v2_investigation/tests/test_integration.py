@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from intelligence import quota
 from v2_investigation import explain
 
@@ -187,3 +188,106 @@ def test_event_scope(run, monkeypatch):
     )
     r = run(FAILED, entry("dns_ok", 0), event)
     assert "1 of 1" in r.gaps[0] and "resolution" in r.findings[0].summary
+
+
+@pytest.mark.parametrize(
+    "code,status",
+    [
+        (400, "request_rejected"),
+        (401, "authentication_failed"),
+        (403, "access_denied"),
+        (404, "model_or_endpoint_not_found"),
+        (429, "rate_or_quota_limit"),
+        (503, "provider_unavailable"),
+    ],
+)
+def test_sanitized_provider_failure(run, monkeypatch, code, status):
+    async def fail(*args):
+        error = RuntimeError("SECRET")
+        error.code = code
+        raise error
+
+    monkeypatch.setattr(explain, "generate", fail)
+    report = run(FAILED, DOWN)
+    assert report.findings[0].confidence == "medium"
+    assert status in report.gaps[1] and report.model is None
+    assert "deduplicated" in run(FAILED, DOWN).gaps[1]
+
+
+@pytest.mark.parametrize(
+    "name,value,status",
+    [
+        ("EXHIBIT_V2_GEMINI_SCOPE", "other/test", "scope_not_authorized"),
+        ("EXHIBIT_V2_GEMINI_MODEL", "models/gemini-test", "invalid_model_id"),
+        ("GOOGLE_API_KEY", "", "missing_api_key"),
+    ],
+)
+def test_config_refusals(run, monkeypatch, name, value, status):
+    monkeypatch.setenv(name, value)
+    assert status in run(FAILED, DOWN).gaps[1]
+
+
+def test_monitoring_binding(monkeypatch, tmp_path):
+    from app.v2 import base
+    from app.v2.contract import Job
+    from app.v2.incidents import Incidents, load_investigator
+
+    monkeypatch.setattr(base, "now", lambda: NOW)
+    monkeypatch.delenv("EXHIBIT_V2_GEMINI_MODEL", raising=False)
+    monkeypatch.setenv(
+        "EXHIBIT_V2_PORT_BINDING",
+        "customworks/staging/customworks-api/catalogue-listener/probe/LISTENER_PORT/target/EXPECTED_PORT",
+    )
+    plugin = load_investigator("v2_investigation.integration:investigate")
+
+    def observed(source, name, **kw):
+        return entry(
+            service="customworks-api",
+            source=source,
+            evidence_id=f"observation:{source}/{name}",
+            **kw,
+        )
+
+    call = observed(
+        "probe",
+        "request",
+        kind="request",
+        healthy=False,
+        probe=FAILED["probe"] | {"dependency": "catalogue-listener"},
+    )
+    running = observed(
+        "probe", "listener", config={"PORT": "4001", "LISTENER_PORT": "4001"}
+    )
+    intended = observed("target", "target", config={"EXPECTED_PORT": "4000"})
+
+    def check(*records):
+        job = Job(
+            incident_id="monitor",
+            workspace="customworks",
+            environment="staging",
+            service="customworks-api",
+            workflow=None,
+            step=None,
+            problem="monitor",
+            opened_at=NOW.isoformat(),
+            deadline_at=(NOW + timedelta(seconds=90)).isoformat(),
+            evidence=[FAILED, DOWN, call, *records],
+        )
+        report, error = Incidents._valid(job, asyncio.run(plugin(job)))
+        assert (
+            not error
+            and not report.proposed_change
+            and "Business impact unknown." in report.gaps
+        )
+        return report
+
+    assert not check(running).findings
+    assert not check(running, intended | {"stale": True}).findings
+    assert not check(
+        running | {"config": {"PORT": "4000", "LISTENER_PORT": "4001"}}, intended
+    ).findings
+    report = check(running, intended)
+    assert report.cited() == {r["evidence_id"] for r in [call, running, intended]}
+    assert "4001 differs from intended port 4000" in report.findings[0].summary
+    assert "repeat the failed request" in report.findings[0].uncertainty
+    assert report.findings[0].confidence == "medium"
