@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "exhibit-dev",
-      "runtimeExecutable": "./a.sh",
+      "runtimeExecutable": "./run.sh",
       "runtimeArgs": [],
       "port": 3000
     },

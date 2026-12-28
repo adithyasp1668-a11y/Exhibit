@@ -3,7 +3,7 @@
 import json
 import math
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 from pydantic import TypeAdapter
@@ -280,15 +280,3 @@ class Lab:
                     item(x["observed_at"], x["value"], status=x.get("status", "ok"))
                 )
         return result
-
-
-def current_health(row, now):
-    if row.status != "ok" or not row.observed_at:
-        return "unknown"
-    if now - dt(row.observed_at) > timedelta(seconds=60):
-        return "stale"
-    return (
-        ("healthy" if row.value else "unavailable")
-        if row.query == "ready"
-        else "unknown"
-    )

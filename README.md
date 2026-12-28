@@ -29,7 +29,7 @@ Built in Bengaluru by **Team Telepath**.
 
 | Layer | Technologies |
 | --- | --- |
-| **Frontend** | ![Next.js](https://img.shields.io/badge/Next.js-0e0e11?style=for-the-badge&logo=nextdotjs&logoColor=white) ![React](https://img.shields.io/badge/React_19-0e0e11?style=for-the-badge&logo=react&logoColor=61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-0e0e11?style=for-the-badge&logo=typescript&logoColor=3178c6) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_v4-0e0e11?style=for-the-badge&logo=tailwindcss&logoColor=38bdf8) ![Framer Motion](https://img.shields.io/badge/Framer_Motion-0e0e11?style=for-the-badge&logo=framer&logoColor=white) |
+| **Frontend** | ![Next.js](https://img.shields.io/badge/Next.js-0e0e11?style=for-the-badge&logo=nextdotjs&logoColor=white) ![React](https://img.shields.io/badge/React_19-0e0e11?style=for-the-badge&logo=react&logoColor=61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-0e0e11?style=for-the-badge&logo=typescript&logoColor=3178c6) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_v4-0e0e11?style=for-the-badge&logo=tailwindcss&logoColor=38bdf8) ![Motion](https://img.shields.io/badge/Motion-0e0e11?style=for-the-badge&logo=framer&logoColor=white) |
 | **Backend & Storage** | ![Python](https://img.shields.io/badge/Python_3.12-0e0e11?style=for-the-badge&logo=python&logoColor=ffd43b) ![FastAPI](https://img.shields.io/badge/FastAPI-0e0e11?style=for-the-badge&logo=fastapi&logoColor=2dd4bf) ![SQLite](https://img.shields.io/badge/SQLite-0e0e11?style=for-the-badge&logo=sqlite&logoColor=60a5fa) ![pytest](https://img.shields.io/badge/pytest-0e0e11?style=for-the-badge&logo=pytest&logoColor=0a9edc) |
 | **AI & Investigation** | ![Google Gemini](https://img.shields.io/badge/Google_Gemini-0e0e11?style=for-the-badge&logo=googlegemini&logoColor=ff845c) ![Pydantic](https://img.shields.io/badge/Pydantic-0e0e11?style=for-the-badge&logo=pydantic&logoColor=e92063) ![Fault DNA](https://img.shields.io/badge/Fault_DNA_%C2%B7_NetworkX-ff3b00?style=for-the-badge&labelColor=0e0e11) |
 | **Observability & Infra** | ![Prometheus](https://img.shields.io/badge/Prometheus-0e0e11?style=for-the-badge&logo=prometheus&logoColor=e6522c) ![Grafana Loki](https://img.shields.io/badge/Loki-0e0e11?style=for-the-badge&logo=grafana&logoColor=f46800) ![Jaeger](https://img.shields.io/badge/Jaeger-0e0e11?style=for-the-badge&logo=jaeger&logoColor=66cfe3) ![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-0e0e11?style=for-the-badge&logo=opentelemetry&logoColor=f5a800) ![Kubernetes](https://img.shields.io/badge/Kubernetes-0e0e11?style=for-the-badge&logo=kubernetes&logoColor=326ce5) ![Helm](https://img.shields.io/badge/Helm-0e0e11?style=for-the-badge&logo=helm&logoColor=white) |
@@ -123,7 +123,7 @@ flowchart TB
 
 ## Core Capabilities
 
-- **Interactive Landing Experience (`/`):** Minimal aperture preloader, live interactive product workbench (clickable service topology, evidence graph, and dry-run diff approval toggle), latency correlation scrubber, and port-drift replay.
+- **Public website (`/`, `/login`, `/signup`):** Landing page with sections by kind of business, sign-in for the workspace, and an access request to send by hand. Signup does not create accounts.
 - **Evidence-Linked Root Cause Analysis:** Queries Prometheus, Loki, Jaeger, and Kubernetes events/diffs within scoped incident windows. Links every diagnosis claim to retained evidence IDs via `proof_linker.py`.
 - **Fault DNA Matrix (`member3/intelligence/dna.py`):** Classifies observations as supporting, contradicting, neutral, or unknown; isolates distinguishing evidence pairs; and abstains when unresolved alternatives remain.
 - **Approval-Gated Action Controls (`action_gate.py`):** Enforces dry-run verification, token-authenticated reviewers (`EXHIBIT_REVIEWERS`), and separation of duties (a different reviewer approves execution from the one who opened the case).
@@ -138,7 +138,7 @@ flowchart TB
 
 | Directory / File | Purpose |
 | --- | --- |
-| `frontend/` | Next.js 16 (App Router, React 19, Tailwind v4, Framer Motion) landing page and investigation workspace |
+| `frontend/` | Next.js 16 (App Router, React 19, Tailwind v4, Motion) website, login, signup and investigation workspace |
 | `backend/` | FastAPI server, SQLite persistence, tool-calling orchestrator, proof linker, action gate, recovery watcher, and pytest suite |
 | `member3/` | Standalone Python 3.12 investigation package: Gemini ADK engine, Fault DNA matrix, JSON schemas, recovery review, and phase benchmarks |
 | `simulator/` | Local cluster & telemetry simulator for running incidents offline without Kubernetes |
@@ -148,6 +148,7 @@ flowchart TB
 | `baseline/` | Raw-log prompt baseline used for apples-to-apples evaluation comparisons |
 | `eval/` | Root evaluation scripts (`evaluate.py`, `blind.py`, `claim_review.py`, `offline_compare.py`, `replay_archive.py`) |
 | `integration/` | Checkout and custom-works integration assets |
+| `examples/` | Example V2 workflow files and events, with a replay script |
 | `docs/` | API contracts, design system, roadmap, requirements matrix, team integration guide, and local demo docs |
 | `Makefile` | Convenience targets for setup, testing, evaluation, UI, and `kind` cluster lifecycle |
 
@@ -225,7 +226,8 @@ make down      # Delete the kind cluster when finished
 
 | Route | Description |
 | --- | --- |
-| `/` | Public landing page with interactive trace workbench, correlation scrubber, drift replay, and FAQ |
+| `/` | Public landing page |
+| `/login`, `/signup` | Workspace sign-in, and an access request to send by hand |
 | `/overview` | Workspace home and active incident summary |
 | `/incidents` | Incident list, intake form, and case detail view |
 | `/investigations` | Active and historical investigation timelines |
