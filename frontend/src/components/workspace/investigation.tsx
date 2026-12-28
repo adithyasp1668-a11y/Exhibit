@@ -12,13 +12,15 @@ import {
 import { Blank, Heading, Panel } from "./common";
 import { Purchases } from "@/components/live/purchases";
 import { AskBox } from "@/components/live/ask-box";
-import { Problem, StateTag, Tag, Waiting } from "@/components/live/bits";
+import { Problem, SignInFirst, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
 import { CaseSummary } from "@/components/live/case-summary";
 import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
 import { FixPanel } from "@/components/live/fix-panel";
-import { useAction, useCase, useLive } from "@/components/live/provider";
+import { useAction, useCase, useLive, useSignIn } from "@/components/live/provider";
 import { Freshness } from "@/components/live/freshness";
+import { DeploymentPreview, IncidentOutcome } from "@/components/live/incident-outcome";
+import { GitReview } from "@/components/live/git-review";
 import { IncidentTimeline } from "@/components/live/incident-timeline";
 import { ProviderChoice } from "@/components/live/provider-choice";
 import { AutomationPanel } from "@/components/live/autopilot";
@@ -38,9 +40,10 @@ import {
   type EvidenceKind,
 } from "@/lib/live/cases";
 import { api } from "@/lib/live/client";
+import { connectedEdges, mapEdges } from "@/lib/live/service-map";
 import type { Case, Step } from "@/lib/live/types";
 
-const VIEWS = ["Summary", "Evidence", "Map", "Timeline", "Ask"] as const;
+const VIEWS = ["Summary", "Evidence", "Map", "Timeline", "Git", "Ask"] as const;
 type View = (typeof VIEWS)[number];
 const KINDS: [EvidenceKind | "all", string][] = [
   ["all", "All"],
@@ -200,10 +203,18 @@ function Evidence({
 }
 
 function ServiceView({ item }: { item: Case }) {
+  const { manifest, compareTraces } = useLive();
+  const declared = compareTraces ? manifest : undefined;
   const cause = item.corrected_cause?.service ?? item.causes[0]?.service;
   const edges = useMemo(
-    () => edgesNear(serviceEdges([item]), [item.service, cause ?? ""]),
-    [item, cause],
+    () => {
+      const observed = serviceEdges([item]);
+      const roots = [item.service, cause ?? ""];
+      return process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
+        ? connectedEdges(mapEdges(observed, declared), roots)
+        : edgesNear(observed, roots);
+    },
+    [item, cause, declared],
   );
   const marks = useMemo(() => {
     const found: Record<string, Mark> = { [item.service]: "alert" };
@@ -225,9 +236,21 @@ function ServiceView({ item }: { item: Case }) {
         </span>
         An arrow means “calls”.
       </p>
-      <CaseMap edges={edges} marks={marks} />
+      {declared && <p className="quiet-note">
+        {declared.environment} · Dashed connections come from the imported map.
+      </p>}
+      <CaseMap edges={edges} marks={marks} describe={declared ? (id) => {
+        const service = declared.services.find((entry) => entry.id === id);
+        return service ? <>
+          <strong>{service.label}</strong>
+          <code>{id}</code>
+          <span>{service.kind} · {service.provider}</span>
+        </> : id;
+      } : undefined} />
       <p className="quiet-note">
-        Only the services next to the problem are shown.{" "}
+        {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
+          ? "Showing connected services in this incident."
+          : "Only the services next to the problem are shown."}{" "}
         <Link className="text-link" href="/services">
           See all services
         </Link>
@@ -261,16 +284,24 @@ function Timeline({
 
 export function Investigation({ id }: { id: string }) {
   const { cases, link } = useLive();
-  const { item, steps, missing } = useCase(id);
+  const { item, steps, missing, problem } = useCase(id);
+  const { reviewer } = useSignIn();
+  const v2 = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1";
   const [view, setView] = useState<View>("Summary");
   const [pane, setPane] = useState("Case");
   const [opened, setOpened] = useState("");
-  if (!item)
+  if (link === "signed-out" || problem?.status === 401)
+    return <SignInFirst>Sign in to view this incident.</SignInFirst>;
+  if (problem?.status === 403)
+    return <Problem>{problem.message}</Problem>;
+  if (!item || missing)
     return (
       <>
         <Heading title="Incident" description={id} />
         <Panel title="Case">
-          {missing || (cases && link === "online") ? (
+          {problem && !missing ? (
+            <Problem>{problem.message}</Problem>
+          ) : missing || (cases && link === "online") ? (
             <Blank title="No incident with this number">
               Check the incident number or search by service name.{" "}
               <Link href="/incidents">See all incidents</Link>
@@ -281,6 +312,10 @@ export function Investigation({ id }: { id: string }) {
         </Panel>
       </>
     );
+  const openGit = () => {
+    setView("Git");
+    setPane("Case");
+  };
   const show = (evidence: string) => {
     setOpened(evidence);
     setView("Evidence");
@@ -292,9 +327,11 @@ export function Investigation({ id }: { id: string }) {
         title={alertTitle(item.alert_name)}
         description={`${stop(item.summary)} Opened ${when(item.firing_time)} UTC.`}
       >
-        <StartButton key={item.id} item={item} />
+        {!v2 && <StartButton key={item.id} item={item} />}
       </Heading>
-      {item.alert_name==="CheckoutShipmentRejected" && (
+      {v2 && problem && <Problem>{problem.message} Showing the last incident received.</Problem>}
+      {v2 && <IncidentOutcome key={item.id} item={item} />}
+      {item.alert_name === "CheckoutShipmentRejected" && (
         <Panel title="Customer recovery"><Purchases incident={item.id}/></Panel>
       )}
       <div className="case-line">
@@ -306,10 +343,10 @@ export function Investigation({ id }: { id: string }) {
         {item.data_source === "simulated" && (
           <Tag tone="quiet">Practice data</Tag>
         )}
-        {link === "offline" ? (
+        {link === "offline" || problem ? (
           <Freshness kind="stale">Not connected</Freshness>
         ) : item.alert_name === "CheckoutShipmentRejected" ? null : // This API doesn't follow a refused order's recovery. Its timeline says if it is over.
-        caseState(item).open ? (
+        v2 || caseState(item).open ? (
           <Freshness kind="live">Updates by itself</Freshness>
         ) : (
           <Freshness kind="history">This incident is closed</Freshness>
@@ -342,7 +379,7 @@ export function Investigation({ id }: { id: string }) {
         </section>
         <section className="work-panel">
           <div className="view-tabs" aria-label="Case views">
-            {VIEWS.map((tab) => (
+            {VIEWS.filter((tab) => v2 || tab !== "Git").map((tab) => (
               <button
                 key={tab}
                 aria-pressed={view === tab}
@@ -361,6 +398,9 @@ export function Investigation({ id }: { id: string }) {
             />
           )}
           {view === "Map" && <ServiceView item={item} />}
+          {v2 && view === "Git" && (
+            <GitReview key={`${reviewer?.name}:${item.id}`} service={item.service} />
+          )}
           {view === "Timeline" && (
             <div className="case-body">
               <section>
@@ -380,21 +420,31 @@ export function Investigation({ id }: { id: string }) {
           )}
         </section>
         <section className="case-side">
-          <AutomationPanel item={item} />
+          {!v2 && <AutomationPanel item={item} />}
           <Panel title="Is this the cause?">
             <div className="panel-copy">
-              <ReviewForm
-                key={`${item.id}:${item.causes[0]?.service}`}
-                item={item}
-              />
+              {v2 && (link !== "online" || problem) ? (
+                <p className="quiet-note">Reconnect before reviewing this diagnosis.</p>
+              ) : v2 && reviewer && !reviewer.roles.includes("reviewer") ? (
+                <p className="quiet-note">A reviewer must record this decision.</p>
+              ) : (
+                <ReviewForm
+                  key={`${item.id}:${item.causes[0]?.service}:${item.causes[0]?.summary}`}
+                  item={item}
+                />
+              )}
             </div>
           </Panel>
-          <Panel title="Suggested fix">
+          <Panel title={v2 ? "Proposed change" : "Suggested fix"}>
             <div className="panel-copy">
-              <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
+              {v2 ? (
+                <DeploymentPreview item={item} onOpenGit={openGit} />
+              ) : (
+                <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
+              )}
             </div>
           </Panel>
-          <RelatedIncidents key={item.id} item={item} onOpen={show} />
+          {!v2 && <RelatedIncidents key={item.id} item={item} onOpen={show} />}
         </section>
       </div>
     </>

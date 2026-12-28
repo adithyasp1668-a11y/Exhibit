@@ -1,0 +1,39 @@
+.api-keys > * {
+  min-width: 0;
+}
+.key-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px auto;
+  gap: 12px;
+  align-items: end;
+}
+.key-new {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f9f5ec;
+}
+.key-new h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.key-new > code {
+  padding: 10px 12px;
+  border: 1px solid #bdb4a4;
+  border-radius: 5px;
+  background: #fff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.api-keys td small {
+  display: block;
+  margin-top: 3px;
+}
+@media (max-width: 640px) {
+  .key-form {
+    grid-template-columns: 1fr;
+  }
+}

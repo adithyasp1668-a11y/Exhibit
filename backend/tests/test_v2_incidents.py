@@ -123,6 +123,15 @@ def test_a_reading_outside_the_contract_is_refused_without_repeating_it(lab, cha
     assert answer.status_code == 422 and "hunter2" not in answer.text and "u:p" not in answer.text
 
 
+def test_an_api_key_cannot_send_the_proof_for_a_change(lab):
+    key = lab.post("/keys", {"source": "shop"}).json()["key"]
+    lab.monkeypatch.setitem(SOURCES, "key", key)
+    assert lab.event(1, source="key").status_code == 202
+    answer = lab.post("/observations", {"evidence_id": "r", "service": "catalog", "kind": "request", "fresh_for_s": 60, "healthy": True,
+                                        "observed_at": base.now().isoformat(), "summary": "fine"}, "key")
+    assert answer.status_code == 403 and key not in answer.text
+
+
 def test_secrets_in_a_summary_are_removed(lab):
     incident = lab.incident()
     lab.reading(summary="login failed, password=hunter2 for jane@example.com")

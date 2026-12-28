@@ -34,7 +34,7 @@ const CHOICES: {
 
 /** The cause is only a suggestion until a person accepts, corrects or rejects it. */
 export function ReviewForm({ item }: { item: Case }) {
-  const { put } = useLive();
+  const { put, reload } = useLive();
   const { reviewer } = useSignIn();
   const { busy, error, run, setError } = useAction();
   const top = item.causes[0];
@@ -71,18 +71,23 @@ export function ReviewForm({ item }: { item: Case }) {
       return setError("Say why. It is saved with your decision.");
     if (decision === "correct" && !summary.trim())
       return setError("Describe what really happened.");
-    const saved = await run("save", async () =>
-      put(
-        await api.review(
+    const saved = await run("save", async () => {
+      try {
+        const updated = await api.review(
           item.id,
           decision,
           reason.trim(),
           decision === "correct"
             ? { service, cause_type: type, summary: summary.trim() }
             : undefined,
-        ),
-      ),
-    );
+        );
+        put(updated);
+      } catch (error) {
+        // A lost response may follow a successful review. Read the case, never resend.
+        await reload(item.id).catch(() => undefined);
+        throw error;
+      }
+    });
     if (saved) {
       setReason("");
       setSummary("");

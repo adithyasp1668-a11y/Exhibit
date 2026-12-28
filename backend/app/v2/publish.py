@@ -33,7 +33,7 @@ def samples() -> Dict[str, Type[BaseModel]]:
 
 def schema() -> Dict[str, Any]:
     app = FastAPI(title="Exhibit V2 API", version="2.0")
-    for router in (api.intake, api.reading, api.deciding):
+    for router in (api.intake, api.reading, api.deciding, api.monitoring, api.managing):
         app.include_router(router)
     found = app.openapi()
     # Two parties are not reached through this API, but build against the same file.

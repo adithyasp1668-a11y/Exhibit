@@ -152,14 +152,26 @@ function why({ finding, review }: Incident): string[] {
   ];
 }
 
+export function paymentOutcome(order: Transaction): string {
+  const payments = order.events.filter((event) => event.event_type === "PAYMENT_SUCCEEDED");
+  if (payments.length > 1) return "Multiple payment records need review.";
+  if (payments.length === 1 && order.receipt_ref && payments[0].receipt_ref === order.receipt_ref &&
+      order.state === "recovered" && order.revision === order.events.length) {
+    return "One payment is recorded for this order. No additional charge appears in its history.";
+  }
+  return "An additional charge has not been ruled out.";
+}
+
 function next(order: Transaction, stage: Stage): ReportSection {
   switch (stage) {
     case "done":
       return {
         title: "How it was put right",
         lines: [
-          `One shipment was sent${order.tracking_ref ? `, tracking number ${order.tracking_ref}` : ""}.`,
-          "The original payment was kept. The customer was not charged again.",
+          order.tracking_ref && order.state === "recovered"
+            ? `Shipment recorded with tracking number ${order.tracking_ref}.`
+            : "The recovery action was verified. No tracking number is available.",
+          paymentOutcome(order),
         ],
       };
     case "check":
@@ -241,7 +253,7 @@ export function orderReport(
               `${serviceName(refused.service)} then refused the shipment before anything was sent, at ${new Date(refused.observed_at).toLocaleTimeString()}.`,
             ]
           : []),
-        ...(stage === "done" ? ["It was shipped later, after approval."] : []),
+        ...(stage === "done" && order.state === "recovered" ? ["It was shipped later, after approval."] : []),
       ],
     },
     { title: "Why it happened", lines: why(item) },
@@ -249,9 +261,10 @@ export function orderReport(
     {
       title: "Money affected",
       lines: [
-        stage === "done"
-          ? `${amount} was at risk and is now recovered. Nothing is outstanding on this order.`
-          : `${amount} is paid but not confirmed as shipped.`,
+        !paid.length ? "No paid amount is confirmed."
+          : stage === "done" && order.state === "recovered"
+            ? `${amount} was at risk and is now recovered. Nothing is outstanding on this order.`
+            : `${amount} is paid but not confirmed as shipped.`,
       ],
     },
     next(order, stage),

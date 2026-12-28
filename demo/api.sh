@@ -3,6 +3,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p demo/.local
 run=$(mktemp -d "$PWD/demo/.local/session.XXXXXX")
+cleanup() {
+  trap '' INT TERM HUP # a second Ctrl+C must not interrupt this
+  trap - EXIT
+  kill "${sim:-}" "${api:-}" 2>/dev/null || true
+  wait || true
+  rm -rf "$run" # this run's incidents, evidence and history
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 sed 's/127.0.0.1:9900/127.0.0.1:19900/' simulator/kubeconfig.yaml > "$run/kubeconfig"
 export PYTHON_DOTENV_DISABLED=1 EXHIBIT_AI_PROVIDER=gemini OPENAI_API_KEY="" GEMINI_API_KEY="" GOOGLE_API_KEY="" KUBECONFIG="$run/kubeconfig"
 export EXHIBIT_DB_PATH="$run/dummy.db" EXHIBIT_REVIEWERS="Asha Demo:demo-reviewer-0001,Ben Demo:demo-reviewer-0002"
@@ -24,9 +35,6 @@ python=backend/.venv/bin/python
 if [[ ! -x "$python" ]]; then python=demo/.local/venv/bin/python; fi
 "$python" -m uvicorn simulator.app:app --host 127.0.0.1 --port 19900 --no-access-log &
 sim=$!
-trap 'kill "$sim" ${api:-} 2>/dev/null || true; wait || true' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 "$python" -m uvicorn offline:app --host 127.0.0.1 --port 18001 --no-access-log &
 api=$!
 for attempt in {1..60}; do

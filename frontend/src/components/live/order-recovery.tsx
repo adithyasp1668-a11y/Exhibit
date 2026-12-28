@@ -86,8 +86,7 @@ export function OrderRecovery({
   const [now, setNow] = useState(() => Date.now());
 
   const {
-    data: fresh,
-    last,
+    data,
     error: failed,
     reload,
   } = useLoad(incident, async () => {
@@ -103,7 +102,6 @@ export function OrderRecovery({
     return { item, order, action, audit };
   });
 
-  const data = fresh ?? last;
 
   // Earlier events arrive in a burst when the page opens. One read covers them all.
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -215,6 +213,8 @@ export function OrderRecovery({
   const notice = action && NOTICE[lapsed ? "expired" : action.state];
   const review = item.review;
   const canReview = stage === "review" || again;
+  const canDecide = reviewer?.roles.includes("reviewer");
+  const canDispatch = reviewer?.roles.includes("operator");
 
   return (
     <section className="stack" aria-label="Order recovery">
@@ -248,7 +248,7 @@ export function OrderRecovery({
           </p>
           <button
             className="control strong"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || !canDispatch}
             onClick={() =>
               act("investigate", () =>
                 exhibitApi.startInvestigation(incident, item.evidence_version),
@@ -302,7 +302,9 @@ export function OrderRecovery({
             ` (${review.correction.service}, ${words(review.correction.fault_type)})`}
         </p>
       )}
-      {canReview ? (
+      {canReview && !canDecide ? (
+        <p>Only a reviewer can record this decision.</p>
+      ) : canReview ? (
         <Decide
           key={item.job_id}
           item={item}
@@ -313,7 +315,7 @@ export function OrderRecovery({
           }}
         />
       ) : (
-        ["rejected", "preview", "decide", "run"].includes(stage) && (
+        canDecide && ["rejected", "preview", "decide", "run"].includes(stage) && (
           <button className="control" onClick={() => setAgain(true)}>
             Change this decision
           </button>
@@ -330,6 +332,9 @@ export function OrderRecovery({
         </p>
       )}
 
+      {!canDispatch && ["investigate", "preview", "decide", "run", "check"].includes(stage) && (
+        <p>An operator is required for this step.</p>
+      )}
       {stage === "preview" && !again && (
         <>
           {notice && <p className="quiet-note">{notice}</p>}
@@ -339,7 +344,7 @@ export function OrderRecovery({
           </p>
           <button
             className="control strong"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || !canDispatch}
             onClick={() =>
               act("preview", () => {
                 const wanted = retryRequest(item, order);
@@ -387,7 +392,7 @@ export function OrderRecovery({
             {stage === "decide" ? (
               <button
                 className="control strong"
-                disabled={Boolean(busy) || reason.trim().length < 5}
+                disabled={Boolean(busy) || !canDispatch || reason.trim().length < 5}
                 onClick={() =>
                   act("approve", () =>
                     exhibitApi.approveAction(action.action_id, {
@@ -402,7 +407,7 @@ export function OrderRecovery({
             ) : (
               <button
                 className="control strong"
-                disabled={Boolean(busy) || !mine}
+                disabled={Boolean(busy) || !mine || !canDispatch}
                 onClick={() =>
                   act("run", () =>
                     exhibitApi.executeAction(action.action_id, plan),
@@ -414,7 +419,7 @@ export function OrderRecovery({
             )}
             <button
               className="control"
-              disabled={Boolean(busy) || reason.trim().length < 5}
+              disabled={Boolean(busy) || !canDispatch || reason.trim().length < 5}
               onClick={() =>
                 act("block", () =>
                   exhibitApi.blockAction(action.action_id, {
@@ -439,7 +444,7 @@ export function OrderRecovery({
           </p>
           <button
             className="control"
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || !canDispatch}
             onClick={() =>
               act("check", () => exhibitApi.verifyAction(action.action_id))
             }
@@ -450,11 +455,10 @@ export function OrderRecovery({
       )}
       {stage === "done" && (
         <p>
-          <strong>Shipped once, with no new charge.</strong> The receipt,
-          tracking number and order history all match.
+          <strong>Recovery action verified.</strong>{" "}
+          {item.verification.service_state !== "healthy" && "Service recovery is still unconfirmed."}
         </p>
       )}
-      {failed && <Problem>{failed} You’re seeing the last answer.</Problem>}
       <Problem>{error}</Problem>
       {audit.length > 0 && <History audit={audit} />}
     </section>

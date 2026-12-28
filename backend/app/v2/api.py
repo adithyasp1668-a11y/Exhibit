@@ -1,4 +1,4 @@
-"""V2 routes. A source sends evidence with its own credential. Everything else needs a signed-in member of the workspace.
+"""V2 routes. A source sends evidence with its own credential or API key. Everything else needs a signed-in member of the workspace.
 
 Roles come from sessions.authorize: a route that ends in /review needs a reviewer, any other write needs an operator.
 Only POST /plans/{plan_id}/execute reaches a customer's system, and only with a plan that a person approved.
@@ -11,19 +11,23 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
+import httpx
+import yaml
+
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 
 from .. import autopilot_policy, sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
-from . import base, policy
+from . import base, github_map, policy
 from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
 from .contract import (
     Accepted, AuditPage, Closing, Decision, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn, PlanIn, PlanOut,
     PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, TransactionDetail, TransactionPage, load_workflows,
 )
 from .incidents import Incidents, load_investigator
+from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 from .plans import Plans
 from .tables import AuditRow
@@ -35,9 +39,11 @@ def problems(*codes: int) -> Dict[Any, Any]:
     return {code: {"model": Problem} for code in codes}
 
 
-intake = APIRouter(prefix="/api/v2", tags=["v2 sources"], responses=problems(401, 409, 422, 503))
+intake = APIRouter(prefix="/api/v2", tags=["v2 sources"], responses=problems(401, 403, 409, 422))
 reading = APIRouter(prefix="/api/v2", tags=["v2"], responses=problems(401, 403, 404, 422))
 deciding = APIRouter(prefix="/api/v2", tags=["v2 decisions"], responses=problems(401, 403, 404, 409, 422, 503))
+monitoring = APIRouter(prefix="/api/v2", tags=["v2"], responses=problems(401, 403, 502, 503))
+managing = APIRouter(prefix="/api/v2/keys", tags=["v2 keys"], responses=problems(401, 403, 404, 409, 422))
 
 
 def enabled() -> bool:
@@ -56,11 +62,12 @@ def mount(app: FastAPI, store: CaseStore) -> None:
     app.state.v2_incidents = Incidents(app.state.v2, investigator)
     app.state.v2_plans = Plans(app.state.v2_incidents, lambda actor, workspace: may_review(members, actor, workspace))
     app.state.v2_work = {"v2-investigations": app.state.v2_incidents.investigate, "v2-changes": app.state.v2_plans.follow_up}
+    app.state.v2_keys = ApiKeys(store.engine)
     directory = os.getenv("EXHIBIT_V2_WORKFLOWS", "")
     if directory:
         app.state.v2.import_workflows(load_workflows(ROOT / directory))
     app.include_router(intake)  # has its own credential, see require_source
-    for router in (reading, deciding):
+    for router in (reading, deciding, monitoring, managing):
         app.include_router(router, dependencies=[Depends(sessions.authorize), Depends(no_store)])
 
 
@@ -69,11 +76,16 @@ def no_store(response: Response) -> None:
 
 
 def require_source(request: Request, authorization: str = Header("")) -> Source:
-    if not request.app.state.v2_sources:
-        raise HTTPException(503, "No V2 event source is configured")
-    source = identify_source(authorization, request.app.state.v2_sources)
+    source = identify_source(authorization, request.app.state.v2_sources) or request.app.state.v2_keys.identify(authorization)
     if source is None:
         raise HTTPException(401, "Invalid integration credential", {"WWW-Authenticate": "Bearer"})
+    return source
+
+
+def require_observer(request: Request, authorization: str = Header(""), source: Source = Depends(require_source)) -> Source:
+    """A reading can prove that a change worked, and an operator can create an API key. So a key may not send readings."""
+    if identify_source(authorization, request.app.state.v2_sources) is None:
+        raise HTTPException(403, "An API key can't send observations. The source has to be in the server's settings.")
     return source
 
 
@@ -99,7 +111,7 @@ def receive(event: Event, request: Request, source: Source = Depends(require_sou
 
 
 @intake.post("/observations", status_code=202)
-def observe(observation: Observation, request: Request, source: Source = Depends(require_source)) -> Accepted:
+def observe(observation: Observation, request: Request, source: Source = Depends(require_observer)) -> Accepted:
     try:
         stored = request.app.state.v2.observe(source.workspace, source.name, source.environment, observation)
     except ValueError as error:
@@ -256,3 +268,46 @@ def verify(plan_id: str, request: Request, actor: str = Depends(require_reviewer
 def reconcile(plan_id: str, body: Settlement, request: Request, actor: str = Depends(require_reviewer),
               workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
     return request.app.state.v2_plans.reconcile(workspace, plan_id, body, actor)
+
+
+@managing.get("", response_model=KeyList)
+def api_keys(request: Request, response: Response, workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    return KeyList(workspace=workspace, keys=request.app.state.v2_keys.list(workspace))
+
+
+@managing.post("", status_code=201, response_model=CreatedKey)
+def create_key(wanted: NewKey, request: Request, response: Response, actor: str = Depends(require_reviewer),
+               workspace: str = Depends(workspace_of)):
+    """The only answer that ever contains the key."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return request.app.state.v2_keys.create(workspace, actor, wanted)
+    except KeyLimit as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@managing.post("/{key_id}/revoke", response_model=ApiKey)
+def revoke_key(key_id: str, request: Request, response: Response, actor: str = Depends(require_reviewer),
+               workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    revoked = request.app.state.v2_keys.revoke(workspace, key_id, actor)
+    if revoked is None:
+        raise HTTPException(404, "Unknown API key")
+    return revoked
+
+
+@monitoring.post("/github/service-map")
+def github_service_map(response: Response, workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    repos = github_map.repositories(workspace)
+    if not repos:
+        raise HTTPException(503, "No GitHub repositories are configured for this workspace.")
+    try:
+        return github_map.scan(repos)
+    except httpx.HTTPStatusError as error:
+        status = error.response.status_code
+        detail = "GitHub could not read the configured repositories."
+        raise HTTPException(502, f"{detail} GitHub returned HTTP {status}.") from None
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError, yaml.YAMLError, RecursionError):
+        raise HTTPException(502, "GitHub scan failed or returned unsupported repository data.") from None

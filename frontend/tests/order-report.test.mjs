@@ -102,7 +102,10 @@ test("a retry is called safe only while it can be offered", () => {
     text({}, "review", { ...order, eligible: false }),
     /What a retry would do/,
   );
-  const done = text({}, "done", { ...order, tracking_ref: "T-1" });
+  const done = text({}, "done", {
+    ...order, state: "recovered", tracking_ref: "T-1",
+    events: [...order.events, { event_type: "SHIPPING_SUCCEEDED" }, { event_type: "ORDER_CONFIRMED" }],
+  });
   assert.match(done, /tracking number T-1/);
   assert.match(done, /now recovered/);
 });
@@ -155,4 +158,16 @@ test("a retry depends on healthy shipping, no alerts and approval", () => {
   assert.match(report, /Shipping must be healthy with no active alerts/);
   assert.match(report, /a person must approve it/);
   assert.doesNotMatch(report, /retry is safe/);
+});
+
+test("a verified action alone cannot prove that no additional payment occurred", () => {
+  assert.match(text({}, "done"), /additional charge has not been ruled out/);
+  const recovered = {
+    ...order, state: "recovered", receipt_ref: "p1", revision: 2,
+    events: [{ event_type: "PAYMENT_SUCCEEDED", receipt_ref: "p1" }, { event_type: "ORDER_CONFIRMED" }],
+  };
+  assert.match(text({}, "done", recovered), /No additional charge appears in its history/);
+  assert.match(text({}, "done", { ...recovered, revision: 1 }), /not been ruled out/);
+  assert.match(text({}, "done", { ...recovered, events: [...recovered.events, recovered.events[0]] }),
+    /Multiple payment records need review/);
 });
