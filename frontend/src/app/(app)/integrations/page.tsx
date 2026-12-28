@@ -12,6 +12,7 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
+import { ApiKeysPanel } from "@/components/live/api-keys";
 import { LinkBadge, Problem, Tag } from "@/components/live/bits";
 import { useAction, useLive, useLoad, useSignIn } from "@/components/live/provider";
 import { useLedger } from "@/components/live/purchases";
@@ -231,7 +232,12 @@ export default function IntegrationsPage() {
         <Problem>Can’t connect to Exhibit. We’ll retry automatically.</Problem>
       )}
       <LinkBadge />
-      {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ServiceMetrics />}
+      {process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && (
+        <>
+          <ApiKeysPanel />
+          <ServiceMetrics />
+        </>
+      )}
       <div className="source-grid">
         {cards.map(
           ({ name, type, icon: Icon, description, tone, state, seen }) => (

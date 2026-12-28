@@ -1,10 +1,11 @@
-"""V2 routes. Only event and service snapshot intake can write. Nothing here can approve or run a recovery."""
+"""V2 routes. Connected systems send data, and people manage the keys for that. Nothing here can approve or run a recovery."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 from typing import Any, Dict
+
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 
@@ -13,11 +14,13 @@ from ..auth import require_reviewer
 from ..store import CaseStore
 from .access import Source, identify_source, load_members, load_sources
 from .contract import Event, ServiceSnapshot, load_workflows
+from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 
 ROOT = Path(__file__).resolve().parents[3]
 intake = APIRouter(prefix="/api/v2", tags=["v2"])
 monitoring = APIRouter(prefix="/api/v2", tags=["v2"])
+managing = APIRouter(prefix="/api/v2/keys", tags=["v2"])
 reading = APIRouter(prefix="/api/v2/transactions", tags=["v2"])
 
 
@@ -30,18 +33,18 @@ def mount(app: FastAPI, store: CaseStore) -> None:
     app.state.v2_sources = load_sources()
     app.state.v2_members = load_members()
     app.state.v2 = Ledger(store.engine)
+    app.state.v2_keys = ApiKeys(store.engine)
     directory = os.getenv("EXHIBIT_V2_WORKFLOWS", "")
     if directory:
         app.state.v2.import_workflows(load_workflows(ROOT / directory))
     app.include_router(intake)  # has its own credential, see require_source
     app.include_router(monitoring, dependencies=[Depends(sessions.authorize)])
+    app.include_router(managing, dependencies=[Depends(sessions.authorize)])  # changes need the operator role
     app.include_router(reading, dependencies=[Depends(sessions.authorize)])
 
 
 def require_source(request: Request, authorization: str = Header("")) -> Source:
-    if not request.app.state.v2_sources:
-        raise HTTPException(503, "No V2 event source is configured")
-    source = identify_source(authorization, request.app.state.v2_sources)
+    source = identify_source(authorization, request.app.state.v2_sources) or request.app.state.v2_keys.identify(authorization)
     if source is None:
         raise HTTPException(401, "Invalid integration credential", {"WWW-Authenticate": "Bearer"})
     return source
@@ -95,3 +98,30 @@ def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source
 def service_snapshots(request: Request, response: Response, workspace: str = Depends(workspace_of)):
     response.headers["Cache-Control"] = "no-store"
     return {"sources": request.app.state.v2.snapshots(workspace)}
+
+
+@managing.get("", response_model=KeyList)
+def api_keys(request: Request, response: Response, workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    return KeyList(workspace=workspace, keys=request.app.state.v2_keys.list(workspace))
+
+
+@managing.post("", status_code=201, response_model=CreatedKey)
+def create_key(wanted: NewKey, request: Request, response: Response, actor: str = Depends(require_reviewer),
+               workspace: str = Depends(workspace_of)):
+    """The only answer that ever contains the key."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return request.app.state.v2_keys.create(workspace, actor, wanted)
+    except KeyLimit as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@managing.post("/{key_id}/revoke", response_model=ApiKey)
+def revoke_key(key_id: str, request: Request, response: Response, actor: str = Depends(require_reviewer),
+               workspace: str = Depends(workspace_of)):
+    response.headers["Cache-Control"] = "no-store"
+    revoked = request.app.state.v2_keys.revoke(workspace, key_id, actor)
+    if revoked is None:
+        raise HTTPException(404, "Unknown API key")
+    return revoked

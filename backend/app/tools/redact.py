@@ -9,6 +9,7 @@ _PATTERNS = [
     (re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|pwd)[\"']?\s*[:=]\s*[\"']?[^\s,;\"']+"), r"\1=[REDACTED]"),
     (re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"), "[REDACTED_EMAIL]"),
     (re.compile(r"sk-[0-9A-Za-z_-]{16,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"exh_[0-9A-Za-z_-]{16,}"), "[REDACTED_API_KEY]"),
     (re.compile(r"AIza[0-9A-Za-z\-_]{20,}"), "[REDACTED_API_KEY]"),
 ]
 

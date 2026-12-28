@@ -175,6 +175,21 @@ From the repository root run `../.exhibit-win/Scripts/python.exe -B scripts/chec
 
 Phase 0.4 found 12 scenarios. S01 created a new FrontendHighLatency case. List and detail matched, the idle stream completed, unauthenticated review was refused, cleanup ended the fault and restarting FastAPI preserved the case and its single audit entry. Other rows describe source contracts, not full live verification.
 
+## API keys for connected systems
+
+Only with `EXHIBIT_V2=1`. The workspace always comes from the signed-in person (`EXHIBIT_V2_MEMBERS`).
+
+| Request | Role | Answer |
+|---|---|---|
+| `GET /api/v2/keys` | any member | The workspace and its keys, newest first. Never the key itself, only `hint` |
+| `POST /api/v2/keys` with `source` and `expires_in_days` (1 to 365, or null for never, 90 when left out) | operator | 201 with `key`. This is the only answer that contains it |
+| `POST /api/v2/keys/{id}/revoke` | operator | The revoked key. It cannot be undone |
+
+- A key can only send to `/api/v2/events` and `/api/v2/service-snapshots`. It cannot read or manage anything.
+- Only a SHA-256 digest is stored. Revoked and expired keys stay in the list with who created and revoked them.
+- 409 means a limit: 2 active keys for one system, so a key can be replaced without losing data, and 20 for a workspace.
+- `last_used_at` is updated at most once a minute.
+
 ## Integration issues to revisit
 
 - The inbox demo opens the newest case instead of the ID from the injection response. Test concurrent alerts before switching to returned IDs.

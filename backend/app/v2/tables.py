@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 from sqlalchemy import Index, Integer, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -65,3 +67,20 @@ class ServiceSnapshotRow(V2Base):
     sampled_at: Mapped[str] = mapped_column(Text)
     received_at: Mapped[str] = mapped_column(Text)
     data: Mapped[str] = mapped_column(Text)
+
+
+class ApiKeyRow(V2Base):
+    """A revoked key keeps its row, so it stays visible who created and revoked it. The key itself is not stored."""
+
+    __tablename__ = "v2_api_keys"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text, index=True)
+    source: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(Text, unique=True)
+    hint: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[Optional[str]] = mapped_column(Text)
+    last_used_at: Mapped[Optional[str]] = mapped_column(Text)
+    revoked_by: Mapped[Optional[str]] = mapped_column(Text)
+    revoked_at: Mapped[Optional[str]] = mapped_column(Text)
