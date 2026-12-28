@@ -2,12 +2,76 @@
 
 Exhibit connects to an existing application, maps its services, investigates failures and helps an engineer deploy a verified fix. The first release targets teams running microservices across managed platforms, self-hosted infrastructure or both. A customer can start with one service and add dependencies as they connect more sources.
 
+## What to ship first
+
+Hybrid is the first working path. The product connects deployment evidence to customer outcomes. An engineer should be able to answer three questions. What failed? Which tested revision restored service? Which customer operations still need attention?
+
+**Baseline at 7c8a9ae.** The V2 API accepts events and service snapshots and reads transactions and snapshots. It does not expose recovery writes. The isolated CustomWorks catalogue is a candidate for service verification. Confirm availability and permission with the owner. The documented Kubernetes viewer observes HTTP telemetry and lacks database spans, automatic case creation, model invocation and remediation. Its Apple Silicon instructions have not been verified here on Windows. The repository does not establish that this is the team's intended website.
+
+**Two honest proofs.** Prefer one complete authorized workflow. If the second site only supports catalogue reads, use it to show a real failed request and verified deployment. Use Boutique separately to show an approved shipping-only recovery with one payment, one shipment and no additional charge. Keep their IDs, screenshots and claims separate. Do not infer a purchase from a catalogue request.
+
+### Ownership for this sprint
+
+| Lead | Exclusive write area | First deliverable | Handoff |
+|---|---|---|---|
+| M1 Frontend | frontend/ and UI tests | One incident with a blocked state and evidence links | F04, F24–F28, F41–F42, F89 |
+| M2 Backend | backend/app/v2/, routes, migrations, shared contract and integration branch | One tenant-scoped event, one incident and a published API schema | F02, F06–F10, F29–F31, F37–F38, F40, F43, F53, F86 |
+| M3 Investigation | member3/ and agreed investigation adapter | One cited hypothesis and a restricted change proposal | F16–F23, F59, F84–F85, F87–F88 |
+| M4 Infrastructure | integration/, isolated infrastructure and runbook | One redacted observation, target revision and independent verification check | F01, F03, F05, F11–F15, F32–F36, F39, F44–F45, F82, F90–F91 |
+
+## Shared sprint brief
+
+Work from the same agreed revision of origin/main. The reviewed baseline is 7c8a9ae. Check for newer team work, read repository instructions, docs/EXHIBIT_V2.md and integration/customworks/README.md, and record the base SHA. Protect uncommitted edits. Use one writer per file on separate local branches. A second assistant may review tests. M2 owns integration and publishes the shared contract. No direct main changes, new repositories, external push, production data or deployment credentials. A separate customer repository is undecided. No live changes, fault, order, model data transfer or recovery without specific authorization. Prior approvals are spent.
+
+**Goal.** Show an actual incident, an evidence-backed diagnosis, a tested correction, human approval, automated deployment to an authorized target and independent verification. Check customer recovery separately. A dry run, merged PR, expired fault or green pod alone does not prove resolution. No simulated runtime answers. Fixtures belong in tests only.
+
+**Clock.** Plan for 13 hours from team kickoff, conservatively rounded down from the last 14-hour update. Check the actual deadline now. Use the remaining-time column if less time remains. Preserve the final two hours. Drop optional work before dropping safety checks.
+
+| Time left | Output and handoff |
+|---|---|
+| 13 to 12.5 h | M1 names a customer-visible check. M2 shares schemas and one test payload. M3 agrees evidence fields. M4 confirms the target, deployed revision and restore path. |
+| 12.5 to 10 h | M4 supplies one real permitted observation. M2 exposes it. M3 returns one cited finding. M1 shows it. If the second site is unavailable, use Boutique. |
+| 10 to 7 h | Join the incident, explanation and exact diff. Demonstrate a blocked retry on an unknown outcome. Freeze the API. |
+| 7 to 4 h | Test the isolated patch, denial and expiry. Only if approved, deploy the exact tested revision and verify the failed request again. |
+| 4 to 2 h | Check independent business evidence, duplicate protection and V1 regression. Merge reviewed work on the agreed integration branch. Freeze features. |
+| Last 2 h | Rehearse a restart, save sanitized evidence and fix blockers only. Record every untested claim. |
+
+**Interfaces.** Enable EXHIBIT_V2=1 only in the isolated test configuration. Existing routes are POST /api/v2/events (202), GET /api/v2/transactions and GET /api/v2/transactions/{workflow}/{transaction_id}. Follow backend/app/v2/contract.py. Use event_id, transaction_id, workflow, workflow_version, sequence, operation, status, occurred_at and evidence_ref. Status is succeeded, rejected or timed_out. Use UTC timestamps. Treat evidence references as opaque IDs. Resolve workspace and source from verified credentials. Bind the environment server-side before writes. No model, log text or event may grant permission.
+
+**Proposed handoff, to freeze with M2.** M4 supplies service, environment, observed_at, deployed_sha, evidence_id, source, freshness and a redacted observation. M3 returns incident_id, ranked findings, supporting and conflicting evidence IDs, gaps, risk and a proposed change or no change. M2 owns the HTTP schemas for incidents, previews, approval, rejection, execution and verification. M1 consumes the published schema. Bind each plan to one target, base revision, change digest, expiry and policy revision. M2 reserves a single dispatch and M4 validates scope locally. Approval and dispatch are distinct. Business retry requires a separate approved plan and a fresh authoritative outcome check. A timeout blocks another attempt.
+
+**Handoff.** Report changed files, base and current revision, commands and results, evidence IDs, integration needs and outstanding risks. Never mark Verified without a reproducible check. Distinguish code found, test passed and live outcome observed.
+
+### Three deployment profiles for final V2
+
+| Customer choice | Data path and authority | Evidence required before advertising support |
+|---|---|---|
+| Managed cloud | Customer APIs and authenticated webhooks feed hosted Exhibit. Customer CI controls private writes. | Hosted intake, isolation, revocation and authorized pipeline result. A local run proves only local behavior. |
+| Hybrid, first priority | An outbound customer connector exports permitted evidence. A separate executor checks local policy. | Close the setup terminal, observe fresh evidence, revoke access and prove a denied action. |
+| Self-hosted | Dashboard, API, workers and storage run in the customer environment. External AI is off until explicitly permitted. | Start without cloud dependencies, verify outbound restrictions and report unavailable model features. |
+
+Keep one versioned contract across all profiles. Record each profile as untested, read-only or verified for a specific action. Keep deployment choice separate from billing and permission. Default to Observe. Recommend permits previews. Controlled Recovery permits only a separately approved, policy-checked action. Enforce permissions on the server and executor.
+
+### One reversible change and its failure cases
+
+1. Verify the intended service endpoint, current configuration and deployed revision. Compare port mismatch with DNS, unavailable endpoints and credential errors. Never assume the port from a database brand. If unsupported, return insufficient evidence.
+2. Show the exact minimal configuration diff, evidence and rollback prerequisites. Run tests in isolation. Block if the revision changed, the test failed or permissions are missing. Never accept arbitrary shell or SQL from the model.
+3. With permission, open a scoped PR. Customer review and CI govern release. For an authorized local lab without Git integration, a separately approved local deployment can demonstrate rollout. Label it accurately. Do not report a PR or CI run that did not occur.
+4. Check the deployed SHA or immutable artifact, actual running setting, successful request and baseline error rates. Stop on failure. Rollback requires compatible state and explicit authorization. Suspected corruption or failed migrations go to a database specialist for isolated restore and validation.
+5. Reconcile receipts and independent customer state. Never retry a payment. A lost reply, stale evidence or disconnected adapter leaves the outcome unknown. Verify the final effect independently and retain an audit record. The incident stays open while confirmed business impact remains unresolved.
+
+### After the sprint
+
+Finish all three deployment profiles, supervised CLI installation, multi-provider onboarding, managed access, policy comparison and production hardening. The order below describes the product lifecycle. It does not commit every integration to the remaining hours.
+
 ## Current foundation
 
 - The [V2 event API](../backend/app/v2/api.py) accepts authenticated workflow events and scopes reads to a workspace. [Versioned workflows](../backend/app/v2/contract.py) preserve completed steps and distinguish a rejection from an unknown outcome.
-- The [Prometheus connector](../integration/prometheus_connector.py) sends selected service metrics. Its latest snapshots support monitoring. The investigation engine still needs a workspace-scoped path to request historical evidence.
+- The [CustomWorks lab](../integration/customworks/README.md) documents Prometheus, Loki and Jaeger. Verify a workspace-scoped historical evidence path before relying on it. Reuse the [Prometheus connector](../integration/prometheus_connector.py) for numeric aggregates via POST /api/v2/service-snapshots and verify with GET /api/v2/service-snapshots.
 - The [investigator](../backend/app/orchestrator.py) supports Gemini and OpenAI. Compact mode collects evidence before one diagnosis request. Agent mode can select tools. Claude, Git integration, the CLI and customer code deployment are planned.
 - V1 has [incident linking](../backend/app/linking.py) and [reviewed recovery](../backend/app/cases.py). V2 needs environment-specific identity and independent verification before those controls can apply to a customer deployment.
+
+- [Controlled autopilot](../backend/app/autopilot.py) exists separately. M2 must check its policy and keep unattended changes disabled for this sprint. Every modification requires explicit human approval. Confirm the effective setting before any lab test.
 
 ## Planned architecture
 
@@ -78,7 +142,7 @@ Run the dry run in an isolated checkout or staging environment with restricted c
 
 ### 5. Deliver and verify the fix
 
-**Proposed default for the first pilot.** After a successful dry run and explicit approval, Exhibit creates a branch and pull request using a separately authorized Git identity. The customer's CI and branch protection govern merging and deployment. Decide with each customer whether to permit automatic merge or deployment under a specific policy.
+**Proposed default for the first pilot.** After a successful dry run and explicit approval, Exhibit creates a branch and pull request using a separately authorized Git identity. The customer's CI and branch protection govern merging and deployment. Automate the approved deployment only within the exact authorization granted by the customer.
 
 - Automate status tracking from the pull request through build, deployment and health checks. Bind the approved patch to its base revision, target environment and expiry. Deduplicate deliveries and reconcile uncertain results before retrying.
 - Verify the deployed SHA, repeat the failed request safely and compare error rates and latency with the baseline. Keep the incident open if any affected service still fails. Record the deployment, verification and rollback outcome.
@@ -173,14 +237,14 @@ If service returns at 10:08 UTC and the final affected transaction is verified a
 
 ### Production engineering and ownership
 
-Retain Next.js and FastAPI. Keep SQLite for the local lab. For shared deployments evaluate PostgreSQL with tenant-aware access controls, OIDC and MFA, durable background jobs, encrypted object storage and managed secrets. Introduce Redis only where measurements justify caching. Plan regional data boundaries, backup and restore drills, load tests, rate limits, deletion and retention enforcement, customer incident notification and independent security review. Offer managed deployment first and evaluate customer-hosted deployment for enterprise requirements.
+Retain Next.js and FastAPI. Keep SQLite for the local lab. For shared deployments evaluate PostgreSQL with tenant-aware access controls, OIDC and MFA, durable background jobs, encrypted object storage and managed secrets. Introduce Redis only where measurements justify caching. Plan regional data boundaries, backup and restore drills, load tests, rate limits, deletion and retention enforcement, customer incident notification and independent security review. Validate Hybrid first and qualify managed and self-hosted profiles independently.
 
 | Owner | Next work after the first milestone |
 |---|---|
 | Member 1 | Registration, customer portal, onboarding, service map, diagnosis review and deployment status |
 | Member 2 | Workspace isolation, identity, entitlements, event contract, deployment approvals and audit records |
-| Member 3 | Evidence selection, Claude integration, cited diagnoses, usage reporting and Shadow Mode comparisons |
-| Member 4 | CLI, Git integration, service mapping, connector permissions, source redaction and pilot measurements |
+| Member 3 | Git source mapping, evidence selection, Claude integration, cited diagnoses, usage reporting and Shadow Mode comparisons |
+| Member 4 | CLI, deployment metadata, connector permissions, source redaction and pilot measurements |
 
 Agree on workspace identity, event schemas, permission checks and failure behavior before parallel implementation. Keep the pilot behind a feature flag. Require a third-party onboarding exercise, tenant isolation tests and V1 regression results before expanding access.
 
