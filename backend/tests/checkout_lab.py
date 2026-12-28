@@ -20,7 +20,8 @@ def now(ago=0):
 class CheckoutLab:
     def __init__(self, client, headers, sender):
         self.client, self.headers, self.sender = client, headers, sender
-        self.healthy, self.lost_reply = True, False
+        self.healthy, self.lost_reply, self.refuses, self.silent = True, False, False, False
+        self.says = {}  # what the lab's own order record says differently from the journal
         self.journal, self.previews, self.sent = {}, {}, []
 
     # -- the journal ------------------------------------------------------------------------
@@ -73,9 +74,11 @@ class CheckoutLab:
         tracking = rows[-1]["tracking_ref"]
         return dict(transaction_id=order, revision=len(rows), payment_calls=1, receipt_ref=rows[-1]["receipt_ref"],
                     shipment_count=1 if tracking else 0, tracking_ref=tracking, confirmed=bool(tracking),
-                    dispatch_state="acknowledged" if tracking else "rejected_before_dispatch")
+                    dispatch_state="acknowledged" if tracking else "rejected_before_dispatch") | self.says
 
     def adapter(self, path, body=None):
+        if self.silent:
+            raise HTTPException(503, "Lab unavailable. Reconcile by action ID before proceeding.")
         if path == "/health":
             if not self.healthy:
                 raise HTTPException(409, "Adapter refused this order. Check retained inputs, revision and health.")
@@ -88,6 +91,8 @@ class CheckoutLab:
             self.previews[body["action_id"]] = plan
             return plan
         if path == "/execute":
+            if self.refuses:
+                raise HTTPException(409, "Adapter refused this order. Check retained inputs, revision and health.")
             self.sent.append(body)
             if self.lost_reply:
                 raise HTTPException(503, "Lab unavailable. Reconcile by action ID before proceeding.")
@@ -97,10 +102,11 @@ class CheckoutLab:
             return self.remote(key)
         request = next((body for body in self.sent if body["action_id"] == key), None)
         if not request:
-            raise HTTPException(503, "Lab unavailable. Reconcile by action ID before proceeding.")
+            raise HTTPException(404, "The lab has no record of this shipment. It is not sent again.")
         order = request["parameters"]["transaction_id"]
-        done = self.remote(order)["confirmed"]
-        return dict(action_id=key, state="verified" if done else "claimed", result=self.remote(order),
+        kinds = [event["event_type"] for event in self.journal[order]]
+        state = "verified" if self.remote(order)["confirmed"] else "unknown" if "SHIPPING_OUTCOME_UNKNOWN" in kinds else "executing"
+        return dict(action_id=key, state=state, result=self.remote(order),
                     evidence_refs=[self.journal[order][4]["event_id"], self.journal[order][-1]["trace_id"]])
 
     # -- a person at the website ----------------------------------------------------------------
@@ -131,8 +137,8 @@ class CheckoutLab:
                     parameters=dict(transaction_id=order, receipt_ref=refused["receipt_ref"],
                                     rejected_event_id=refused["event_id"], order_revision=5))
 
-    def prepare(self, order):
-        reply = self.post("actions/dry-run", self.review(order))
+    def prepare(self, order, reviewed=None):
+        reply = self.post("actions/dry-run", reviewed or self.review(order))
         assert reply.status_code == 200, reply.text
         return "actions/" + reply.json()["action_id"]
 
