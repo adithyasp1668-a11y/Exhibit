@@ -208,8 +208,12 @@ export function useCase(id: string) {
 export function useAction() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // A second click can arrive before the button is drawn as disabled.
+  const running = useRef(false);
   const run = useCallback(
     async (name: string, work: () => Promise<unknown>): Promise<boolean> => {
+      if (running.current) return false;
+      running.current = true;
       setBusy(name);
       setError("");
       try {
@@ -221,6 +225,7 @@ export function useAction() {
         );
         return false;
       } finally {
+        running.current = false;
         setBusy(null);
       }
     },

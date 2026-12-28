@@ -15,9 +15,10 @@ import { useAction, useLoad, useSignIn } from "@/components/live/provider";
 import { formatUtcTimestamp } from "@/lib/format";
 import { v2Api } from "@/lib/v2/client";
 import {
-  BUSINESS_STATE_LABEL,
   canCloseIncident,
   canReviewIncident,
+  customerImpact,
+  describeAnalysis,
   describeChange,
   INVESTIGATION_LABEL,
   RISK_LABEL,
@@ -351,7 +352,7 @@ function CloseIncidentForm({
       </ul>
       {detail.status === "closed" ? (
         <p className="quiet-note">
-          Closed at {formatUtcTimestamp(detail.closed_at ?? detail.updated_at)} UTC.
+          Closed at {formatUtcTimestamp(detail.closed_at ?? detail.updated_at)}.
         </p>
       ) : gate.allowed ? (
         <form className="stack" onSubmit={submit}>
@@ -362,7 +363,7 @@ function CloseIncidentForm({
               required
               minLength={5}
               maxLength={400}
-              placeholder="All affected transactions settled and service healthy"
+              placeholder="What was fixed and how you checked it"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />
@@ -525,8 +526,9 @@ function IncidentDetailView({
 
   const [invTone, invLabel] = INVESTIGATION_LABEL[detail.investigation.status];
   const [svcTone, svcLabel] = SERVICE_STATE_LABEL[detail.service_state];
-  const [bizTone, bizLabel] = BUSINESS_STATE_LABEL[detail.business_state];
+  const impact = customerImpact(detail);
   const report = detail.report;
+  const analysis = report && describeAnalysis(report);
   const suggestedDiff = report?.proposed_change
     ? describeChange(report.proposed_change)
     : null;
@@ -558,19 +560,19 @@ function IncidentDetailView({
           {
             label: "Investigation",
             value: invLabel,
-            note: detail.investigation.detail || "Single bounded run per incident.",
+            note: detail.investigation.detail || "Each incident is investigated once.",
             icon: FileSearch,
           },
           {
             label: "Service state",
             value: svcLabel,
-            note: "From freshest request check.",
+            note: "From the newest request check.",
             icon: Activity,
           },
           {
             label: "Customer impact",
-            value: `${detail.unresolved} / ${detail.affected}`,
-            note: bizLabel,
+            value: impact.count ?? "Unknown",
+            note: impact.count ? impact.note : `${impact.label}. ${impact.note}`,
             icon: HeartPulse,
           },
           {
@@ -588,19 +590,33 @@ function IncidentDetailView({
           <div className="start">
             <Tag tone={invTone}>{invLabel}</Tag>
             <Tag tone={svcTone}>{svcLabel}</Tag>
-            <Tag tone={bizTone}>{bizLabel}</Tag>
+            <Tag tone={impact.tone}>{impact.label}</Tag>
           </div>
         }
       >
         <div className="case-body">
           <dl className="facts">
+            {detail.workflow && (
+              <div>
+                <dt>Workflow</dt>
+                <dd>{detail.workflow}</dd>
+              </div>
+            )}
+            {detail.step && (
+              <div>
+                <dt>Step</dt>
+                <dd>{detail.step}</dd>
+              </div>
+            )}
+            {detail.service && (
+              <div>
+                <dt>Service</dt>
+                <dd>{detail.service}</dd>
+              </div>
+            )}
             <div>
-              <dt>Workflow</dt>
-              <dd>{detail.workflow}</dd>
-            </div>
-            <div>
-              <dt>Step</dt>
-              <dd>{detail.step}</dd>
+              <dt>Reported by</dt>
+              <dd>{detail.service ? "Monitoring" : "A transaction step"}</dd>
             </div>
             <div>
               <dt>Problem</dt>
@@ -626,7 +642,7 @@ function IncidentDetailView({
         </div>
       </Panel>
 
-      {/* Findings, confidence transparency, missing evidence, suggested change */}
+      {/* Who analysed it, how far the evidence goes, what is missing, suggested change */}
       <Panel
         title="Investigation findings"
         action={
@@ -638,7 +654,7 @@ function IncidentDetailView({
         }
       >
         <div className="case-body">
-          {!report ? (
+          {!report || !analysis ? (
             <p className="quiet-note">
               {detail.investigation.detail ||
                 "No investigation report is available yet."}
@@ -646,15 +662,17 @@ function IncidentDetailView({
           ) : (
             <>
               <div className="decision">
-                <strong>
-                  Confidence: Not supplied by V2 contract
-                </strong>
-                <small>
-                  Model: {report.model ?? "Local rules / not specified"} ·
-                  Backend returns <code>uncertainty</code>, <code>risk</code>,
-                  supporting/conflicting citations, and missing evidence gaps
-                  instead of a numeric confidence score.
-                </small>
+                <strong>{analysis.sourceLabel}</strong>
+                <small>{analysis.sourceNote}</small>
+              </div>
+              <div className="decision">
+                <div className="start">
+                  <Tag tone={analysis.evidenceTone}>{analysis.evidenceLabel}</Tag>
+                  {analysis.missing.length > 0 && (
+                    <Tag tone="wait">Evidence is missing</Tag>
+                  )}
+                </div>
+                <small>{analysis.evidenceNote}</small>
               </div>
 
               {report.findings.length === 0 ? (
@@ -679,6 +697,12 @@ function IncidentDetailView({
                       </span>
                     </header>
                     <p>{finding.summary}</p>
+                    <p className="quiet-note" style={{ marginTop: 6 }}>
+                      Confidence:{" "}
+                      {finding.confidence
+                        ? `${finding.confidence} (the investigator’s own estimate)`
+                        : "not stated by the investigator"}
+                    </p>
                     {finding.uncertainty && (
                       <p className="quiet-note" style={{ marginTop: 6 }}>
                         Uncertainty: {finding.uncertainty}
@@ -708,13 +732,22 @@ function IncidentDetailView({
                 ))
               )}
 
-              {report.gaps.length > 0 && (
+              {analysis.impact.length > 0 && (
                 <section>
-                  <h2>Missing evidence</h2>
+                  <h2>Effect on customers</h2>
+                  {analysis.impact.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
+                </section>
+              )}
+
+              {analysis.missing.length > 0 && (
+                <section>
+                  <h2>Missing evidence and open questions</h2>
                   <ul className="plain-list">
-                    {report.gaps.map((gap) => (
+                    {analysis.missing.map((gap) => (
                       <li key={gap}>
-                        <Tag tone="wait">Missing</Tag>
+                        <Tag tone="wait">Open</Tag>
                         <span>{gap}</span>
                       </li>
                     ))}
@@ -769,7 +802,7 @@ function IncidentDetailView({
                   {detail.review.cause.summary}
                 </small>
               )}
-              <small>{formatUtcTimestamp(detail.review.reviewed_at)} UTC</small>
+              <small>{formatUtcTimestamp(detail.review.reviewed_at)}</small>
             </div>
           )}
           <ReviewIncidentForm detail={detail} onDone={reloadAll} />
@@ -798,7 +831,12 @@ function IncidentDetailView({
       {/* Affected Transactions */}
       <Panel title={`Affected transactions (${detail.transactions.length})`}>
         {detail.transactions.length === 0 ? (
-          <p className="quiet-note">No affected transactions linked.</p>
+          <div className="case-body">
+            <p className="quiet-note">
+              Business impact unknown. No transaction is linked to this
+              incident, so nothing here shows whether customers were affected.
+            </p>
+          </div>
         ) : (
           <div className="table-scroll">
             <table>
@@ -869,10 +907,15 @@ export function V2Incidents() {
     () =>
       v2Api.incidents({
         status: statusFilter === "all" ? undefined : statusFilter,
-        environment: envFilter.trim() || undefined,
+        environment: envFilter || undefined,
         limit: 100,
       }),
   );
+
+  const environmentLoad = useLoad(reviewer ? `environments:${reviewer.name}` : null, () =>
+    v2Api.environments(),
+  );
+  const environments = environmentLoad.data?.items ?? [];
 
   useEffect(() => {
     if (!reviewer) return;
@@ -944,12 +987,16 @@ export function V2Incidents() {
                 <option value="open">Open</option>
                 <option value="closed">Closed</option>
               </select>
-              <input
-                aria-label="Environment filter"
-                placeholder="Environment (optional)"
+              <select
+                aria-label="Environment"
                 value={envFilter}
                 onChange={(event) => setEnvFilter(event.target.value)}
-              />
+              >
+                <option value="">Any environment</option>
+                {environments.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
             </div>
 
             {!data && listLoad.loading ? (
@@ -957,9 +1004,10 @@ export function V2Incidents() {
                 Loading…
               </p>
             ) : items.length === 0 ? (
-              <Blank title="No V2 incidents yet">
-                An incident opens automatically when a connected source reports a
-                rejected, timed out, or conflicting workflow step.
+              <Blank title={statusFilter === "all" && !envFilter ? "No V2 incidents yet" : "No incident matches these filters"}>
+                An incident opens when a connected source reports a rejected,
+                timed out or conflicting workflow step, or when monitoring sees
+                a service fail twice in a row.
               </Blank>
             ) : (
               <div className="table-scroll">
@@ -980,6 +1028,7 @@ export function V2Incidents() {
                         INVESTIGATION_LABEL[item.investigation.status];
                       const [svcTone, svcLabel] =
                         SERVICE_STATE_LABEL[item.service_state];
+                      const impact = customerImpact(item);
                       return (
                         <tr key={item.incident_id}>
                           <td>
@@ -1003,7 +1052,7 @@ export function V2Incidents() {
                             <Tag tone={svcTone}>{svcLabel}</Tag>
                           </td>
                           <td>
-                            {item.unresolved} / {item.affected} open
+                            <Tag tone={impact.tone}>{impact.label}</Tag>
                           </td>
                           <td>
                             <time dateTime={item.opened_at}>

@@ -78,14 +78,15 @@ function ServiceMetrics() {
         <section key={report.source} className="stack" style={{ padding: "14px 20px" }}>
           <div className="start">
             <h3>{report.source}</h3>
+            {report.environment && <Tag tone="quiet">env: {report.environment}</Tag>}
             <Tag tone={report.stale ? "wait" : "good"}>
               {report.stale ? "Stale (>90s)" : "Fresh"}
             </Tag>
             <span className="quiet-note">
-              Sampled {formatUtcTimestamp(report.sampled_at)} UTC (
+              Sampled {formatUtcTimestamp(report.sampled_at)} (
               {snapshotAgeLabel(report.sampled_at)})
               {report.received_at
-                ? ` · received ${formatUtcTimestamp(report.received_at)} UTC`
+                ? ` · received ${formatUtcTimestamp(report.received_at)}`
                 : ""}
             </span>
           </div>
@@ -104,10 +105,18 @@ function ServiceMetrics() {
                 {report.services.map((row) => {
                   const status = snapshotStatus(report, row);
                   const synthetic = isSyntheticProbe(row.service);
+                  const reading = report.observations?.find((item) => item.service === row.service);
                   return (
                     <tr key={row.service}>
                       <td>
                         <strong>{row.service}</strong>
+                        {reading && (
+                          <p className="quiet-note">
+                            {reading.kind === "request" ? "Last repeated check (not customer traffic)" : "Last reading"}
+                            : {reading.summary}, {formatUtcTimestamp(reading.observed_at)}
+                            {reading.stale ? " · out of date" : ""}
+                          </p>
+                        )}
                         {synthetic && (
                           <p className="quiet-note">
                             Synthetic probe — does not measure live user throughput.
