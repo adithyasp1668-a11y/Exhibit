@@ -9,7 +9,7 @@ import {
   ReactFlow,
   type Edge,
   type Node,
-  type NodeChange,
+  type OnNodesChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import { Badge } from "@/components/ui/badge";
@@ -38,16 +38,16 @@ export function ServiceGraph({
   const flow = useRef<ReactFlowInstance | null>(null);
   // React Flow hides a node it has no size for, so sizes must outlive a redraw.
   const [sizes, setSizes] = useState<Record<string, Node["measured"]>>({});
-  const measure = useCallback((changes: NodeChange[]) => {
-    const found = changes.flatMap((change) =>
-      change.type === "dimensions" && change.dimensions
+  const measure = useCallback<OnNodesChange>((changes) => {
+    const found = changes.getByType("dimensions").flatMap((change) =>
+      change.dimensions
         ? [[change.id, change.dimensions] as const]
         : [],
     );
     if (found.length)
       setSizes((old) => ({ ...old, ...Object.fromEntries(found) }));
   }, []);
-  const sized = useMemo(
+  const sized = useMemo<Node[]>(
     () => nodes.map((node) => ({ ...node, measured: sizes[node.id] })),
     [nodes, sizes],
   );
