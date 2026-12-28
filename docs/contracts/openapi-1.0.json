@@ -1167,6 +1167,106 @@
         }
       }
     },
+    "/api/v1/recovery": {
+      "get": {
+        "tags": [
+          "recovery"
+        ],
+        "summary": "Overview",
+        "description": "Statistics and exposure over everything, and one row per incident, newest first.",
+        "operationId": "overview_api_v1_recovery_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recovery/{incident_id}": {
+      "get": {
+        "tags": [
+          "recovery"
+        ],
+        "summary": "Detail",
+        "description": "One incident's row, with everything that happened to it in order.",
+        "operationId": "detail_api_v1_recovery__incident_id__get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentRecoveryDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -4706,6 +4806,45 @@
         ],
         "title": "ErrorOut"
       },
+      "Exposure": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          },
+          "incomplete_count": {
+            "type": "integer",
+            "title": "Incomplete Count"
+          },
+          "uncertain_count": {
+            "type": "integer",
+            "title": "Uncertain Count"
+          },
+          "eligible_count": {
+            "type": "integer",
+            "title": "Eligible Count"
+          },
+          "recovered_minor": {
+            "type": "integer",
+            "title": "Recovered Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "amount_minor",
+          "incomplete_count",
+          "uncertain_count",
+          "eligible_count",
+          "recovered_minor"
+        ],
+        "title": "Exposure",
+        "description": "Paid orders without a verified shipment. Not a realized loss."
+      },
       "FixComparison": {
         "properties": {
           "summary": {
@@ -5056,6 +5195,278 @@
           "summary"
         ],
         "title": "Incident"
+      },
+      "IncidentRecovery": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "service_restored_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored At"
+          },
+          "service_restored_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shipping_check",
+                  "alerts_ended",
+                  "recovery_check",
+                  "recovery_watch",
+                  "reviewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored Source"
+          },
+          "service_restored_after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored After S"
+          },
+          "business_state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "manual_review",
+              "recovered",
+              "not_affected",
+              "unknown"
+            ],
+            "title": "Business State"
+          },
+          "business_recovered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Recovered At"
+          },
+          "business_recovered_after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Recovered After S"
+          },
+          "exposure": {
+            "items": {
+              "$ref": "#/components/schemas/Exposure"
+            },
+            "type": "array",
+            "title": "Exposure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "title",
+          "service",
+          "severity",
+          "status",
+          "opened_at",
+          "service_restored_at",
+          "service_restored_source",
+          "service_restored_after_s",
+          "business_state",
+          "business_recovered_at",
+          "business_recovered_after_s",
+          "exposure"
+        ],
+        "title": "IncidentRecovery"
+      },
+      "IncidentRecoveryDetail": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "service_restored_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored At"
+          },
+          "service_restored_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shipping_check",
+                  "alerts_ended",
+                  "recovery_check",
+                  "recovery_watch",
+                  "reviewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored Source"
+          },
+          "service_restored_after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Restored After S"
+          },
+          "business_state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "manual_review",
+              "recovered",
+              "not_affected",
+              "unknown"
+            ],
+            "title": "Business State"
+          },
+          "business_recovered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Recovered At"
+          },
+          "business_recovered_after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Recovered After S"
+          },
+          "exposure": {
+            "items": {
+              "$ref": "#/components/schemas/Exposure"
+            },
+            "type": "array",
+            "title": "Exposure"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineItem"
+            },
+            "type": "array",
+            "title": "Timeline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "title",
+          "service",
+          "severity",
+          "status",
+          "opened_at",
+          "service_restored_at",
+          "service_restored_source",
+          "service_restored_after_s",
+          "business_state",
+          "business_recovered_at",
+          "business_recovered_after_s",
+          "exposure",
+          "timeline"
+        ],
+        "title": "IncidentRecoveryDetail"
       },
       "IncompleteTransaction": {
         "properties": {
@@ -5494,6 +5905,51 @@
         ],
         "title": "RecoveryConfirmation",
         "description": "What a reviewer found when they looked at the service themselves."
+      },
+      "RecoveryOverview": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "exposure": {
+            "items": {
+              "$ref": "#/components/schemas/Exposure"
+            },
+            "type": "array",
+            "title": "Exposure"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentRecovery"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "statistics",
+          "exposure",
+          "items",
+          "next_cursor"
+        ],
+        "title": "RecoveryOverview"
       },
       "RecoveryWatch": {
         "properties": {
@@ -5948,6 +6404,98 @@
         "title": "SimulatedReading",
         "description": "One metric at the end of a trial run, with and without the command."
       },
+      "Statistics": {
+        "properties": {
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "services_restored": {
+            "type": "integer",
+            "title": "Services Restored"
+          },
+          "businesses_recovered": {
+            "type": "integer",
+            "title": "Businesses Recovered"
+          },
+          "waiting_for_business": {
+            "type": "integer",
+            "title": "Waiting For Business"
+          },
+          "average_service_restoration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Service Restoration S"
+          },
+          "average_business_recovery_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Business Recovery S"
+          },
+          "orders_affected": {
+            "type": "integer",
+            "title": "Orders Affected"
+          },
+          "orders_recovered": {
+            "type": "integer",
+            "title": "Orders Recovered"
+          },
+          "orders_open": {
+            "type": "integer",
+            "title": "Orders Open"
+          },
+          "orders_uncertain": {
+            "type": "integer",
+            "title": "Orders Uncertain"
+          },
+          "fixes_run": {
+            "type": "integer",
+            "title": "Fixes Run"
+          },
+          "fixes_worked": {
+            "type": "integer",
+            "title": "Fixes Worked"
+          },
+          "fixes_failed": {
+            "type": "integer",
+            "title": "Fixes Failed"
+          },
+          "fixes_unconfirmed": {
+            "type": "integer",
+            "title": "Fixes Unconfirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incidents",
+          "services_restored",
+          "businesses_recovered",
+          "waiting_for_business",
+          "average_service_restoration_s",
+          "average_business_recovery_s",
+          "orders_affected",
+          "orders_recovered",
+          "orders_open",
+          "orders_uncertain",
+          "fixes_run",
+          "fixes_worked",
+          "fixes_failed",
+          "fixes_unconfirmed"
+        ],
+        "title": "Statistics"
+      },
       "Target": {
         "properties": {
           "environment_id": {
@@ -6023,6 +6571,92 @@
           "text"
         ],
         "title": "TimelineEntry"
+      },
+      "TimelineItem": {
+        "properties": {
+          "occurred_at": {
+            "type": "string",
+            "title": "Occurred At"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "incident",
+              "alert",
+              "order",
+              "investigation",
+              "review",
+              "action",
+              "service_restored",
+              "business_recovered"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "action_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "system",
+              "gemini"
+            ],
+            "title": "Source",
+            "default": "system"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_at",
+          "kind",
+          "text"
+        ],
+        "title": "TimelineItem"
       },
       "ToolLogEntry": {
         "properties": {

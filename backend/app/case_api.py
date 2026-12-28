@@ -162,13 +162,23 @@ def orders(db):
                    eligible=eligible, eligibility_reason="rejected_before_dispatch" if eligible else reason)
 
 
+def linked(case, purchases):
+    return [p for p in purchases if p["incident_id"] == case["incident_id"] or p["trace_id"] in case["trace_ids"]]
+
+
+def exposure(purchases):
+    if not purchases:
+        return []
+    exposed = [p for p in purchases if p["exposure_minor"]]
+    return [dict(currency="USD", amount_minor=sum(p["exposure_minor"] for p in exposed),
+                 incomplete_count=len(exposed), uncertain_count=sum(p["state"] == "manual_review" for p in exposed),
+                 eligible_count=sum(p["eligible"] for p in exposed))]
+
+
 def project(case, purchases):
-    matches = [p for p in purchases if p["incident_id"] == case["incident_id"] or p["trace_id"] in case["trace_ids"]]
-    exposed = [p for p in matches if p["exposure_minor"]]
+    matches = linked(case, purchases)
     if matches:
-        case["exposure"] = [dict(currency="USD", amount_minor=sum(p["exposure_minor"] for p in exposed),
-                                 incomplete_count=len(exposed), uncertain_count=sum(p["state"] == "manual_review" for p in exposed),
-                                 eligible_count=sum(p["eligible"] for p in exposed))]
+        case["exposure"] = exposure(matches)
         if all(p["state"] == "recovered" for p in matches):
             case["verification"]["transaction_state"] = "recovered"
         elif any(p["state"] == "manual_review" for p in matches):

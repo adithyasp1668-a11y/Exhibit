@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from . import action_api, case_api, investigations, observations, records, sessions, watch
+from . import action_api, case_api, investigations, observations, records, recovery_api, sessions, watch
 from .action_gate import simulator_url
 from .api import api_router
 from .api.errors import case_error, http_error, store_unavailable, validation_error
@@ -59,6 +59,7 @@ def create_app(
         def tick():
             app.state.cases.watch_recoveries()
             action_api.reconcile_pending(app.state.store)
+            action_api.confirm_restored(app.state.store)
 
         watcher = threading.Thread(target=watch.run, args=(tick, stopped), name="recovery-watch", daemon=True)
         watcher.start()
@@ -107,6 +108,7 @@ def create_app(
     app.include_router(action_api.router, dependencies=protected)
     app.include_router(case_api.router, dependencies=protected)
     app.include_router(investigations.router, dependencies=protected)
+    app.include_router(recovery_api.router, dependencies=protected)
     app.include_router(api_router, dependencies=protected)
     from . import shipping, order_dna
     from .purchases import router as purchases
