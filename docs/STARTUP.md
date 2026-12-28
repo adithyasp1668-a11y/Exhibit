@@ -68,7 +68,7 @@ Use a separate settings file and database. For the CustomWorks rehearsal `run.py
 
 **Without `run.py`,** build the website with the last one set: `$env:NEXT_PUBLIC_EXHIBIT_V2="1"; npm.cmd run build --prefix frontend`, or `NEXT_PUBLIC_EXHIBIT_V2=1 npm run build --prefix frontend` on Ubuntu. `API_INTERNAL_URL` is the address of the backend, `http://127.0.0.1:8000` when empty. Building it once without V2 hides the pages until the next build.
 
-**Gemini in V2** is off until all three are set in the backend's file: `EXHIBIT_V2_GEMINI_SCOPE=customworks/staging`, `EXHIBIT_V2_GEMINI_MODEL` and `GOOGLE_API_KEY`. Set the scope only after the owner of the data agreed. Without it, or when Gemini fails, the local rules answer and the incident says so. [Member 3's notes](../backend/v2_investigation/M2_HANDOFF.md) say what is sent.
+**Gemini in V2** is off until all three are set in the backend's file: `EXHIBIT_V2_GEMINI_SCOPE=customworks/staging`, `EXHIBIT_V2_GEMINI_MODEL=gemini-3.5-flash-lite` and `GOOGLE_API_KEY`. `run.py` does not try the key or the model. Set the scope only after the owner of the data agreed. Without it, or when Gemini fails, the local rules answer and the incident says so. [Member 3's notes](../backend/v2_investigation/M2_HANDOFF.md) say what is sent.
 
 ## Is it running?
 

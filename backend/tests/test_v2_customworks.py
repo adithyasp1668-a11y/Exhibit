@@ -5,6 +5,7 @@ Its executor answers over HTTP on this machine. Only the Docker project and the 
 
 from __future__ import annotations
 
+import os
 import secrets
 import socket
 import sys
@@ -12,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -22,6 +24,8 @@ from dotenv import dotenv_values
 from fastapi import HTTPException
 
 from app.v2 import base, executor, incidents
+from intelligence import quota
+from v2_investigation import explain
 from app.v2.plans import Plans
 from app.v2.policy import Policy
 
@@ -154,7 +158,27 @@ def lab(monkeypatch):
                               read=lambda: cw_lab.publish(call, sources, project("read")), investigated=investigated)
 
 
-def test_a_refused_catalogue_is_repaired_without_any_order(lab):
+@pytest.fixture(params=["gemini off", "gemini fails"])
+def gemini(request, lab, monkeypatch, tmp_path):
+    """No provider is ever contacted. A failing one is asked once and must not stand in anybody's way."""
+    asked = []
+
+    async def fails(*_):
+        asked.append(1)
+        raise RuntimeError("the provider is down")
+
+    monkeypatch.setattr(explain, "generate", fails)
+    monkeypatch.setattr(quota, "DB", tmp_path / "quota.sqlite3")
+    settings = {} if request.param == "gemini off" else {
+        "EXHIBIT_V2_GEMINI_SCOPE": "customworks/staging", "EXHIBIT_V2_GEMINI_MODEL": "gemini-test", "GOOGLE_API_KEY": "fixture"}
+    if settings:
+        quota.configure(10, 100)
+    with patch.dict(os.environ, settings):
+        yield
+    assert len(asked) == bool(settings)
+
+
+def test_a_refused_catalogue_is_repaired_without_any_order(lab, gemini):
     call, project = lab.call, lab.project
     lab.read()
     assert call("/incidents")["items"] == []  # one lost answer is no outage
@@ -164,6 +188,7 @@ def test_a_refused_catalogue_is_repaired_without_any_order(lab):
     finding, = seen["report"]["findings"]
     assert (finding["service"], finding["conflicting_ids"], seen["report"]["model"]) == (SERVICE, [], None)
     assert evidence in finding["supporting_ids"] and len(finding["supporting_ids"]) == 3
+    assert "Business impact unknown." in seen["report"]["gaps"] and any("Local rules" in gap for gap in seen["report"]["gaps"])
     path, reason = f"/incidents/{seen['incident_id']}", "4000 is refused and 4001 serves the product"
     call(f"{path}/review", {"decision": "accept", "reason": reason})
     plan = call(f"{path}/plans", {"service": SERVICE, "base_revision": BASE, "change": FIX,
@@ -192,18 +217,18 @@ def test_a_real_order_that_failed_joins_the_same_finding(lab):
 
 @pytest.mark.parametrize("wrong", ["one credential", "no health target", "targets disagree", "unbound"])
 def test_no_port_is_compared_without_both_sources(lab, monkeypatch, wrong):
+    unbound = {"EXHIBIT_V2_PORT_BINDING": ""} if wrong == "unbound" else {}
     probe, target = lab.sources
     if wrong == "one credential":
         lab.sources = (probe, probe)
-    elif wrong == "unbound":
-        monkeypatch.setenv("EXHIBIT_V2_PORT_BINDING", "")
     for number in range(2):
         if wrong == "targets disagree":
             monkeypatch.setattr(cw_lab, "HEALTH_TARGET", "4000" if number else "4002")
         call = lab.call if wrong != "no health target" else (
             lambda path, body, who: None if who == target else lab.call(path, body, who))
         cw_lab.publish(call, lab.sources, lab.project("read"))
-    report = lab.investigated()["report"]
+    with patch.dict(os.environ, unbound):
+        report = lab.investigated()["report"]
     assert report["findings"] == [] and report["gaps"]
 
 

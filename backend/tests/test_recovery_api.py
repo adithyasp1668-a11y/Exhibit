@@ -82,6 +82,7 @@ def test_the_recovery_gap_runs_until_the_last_customer_has_their_order(lab):
 
     lab.healthy = True
     confirm(lab)
+    since = now()
     with lab.client.app.state.store.engine.begin() as db:  # the service has been healthy for two minutes
         for seq, data in db.execute(select(r.events.c.seq, r.events.c.data).where(r.events.c.name == "verification.updated")).all():
             db.execute(r.events.update().where(r.events.c.seq == seq).values(data=dict(data, occurred_at=now(120))))
@@ -95,12 +96,13 @@ def test_the_recovery_gap_runs_until_the_last_customer_has_their_order(lab):
 
     action = lab.prepare(order)
     lab.decide(action), lab.execute(action), lab.finish_retry(order, ago=20)
+    took = seconds(since, now())  # a slow computer needs more than a moment for these steps
     assert lab.get("recovery").json()["items"][0]["recovery_gap_running"]  # shipped, but nobody verified it
     assert lab.post(action + "/verify").json()["state"] == "verified"
     found = lab.get("recovery").json()
     row, = found["items"]
     assert not row["recovery_gap_running"] and row["orders_open"] == 0 and row["oldest_open_order"] is None
-    assert row["recovery_gap_s"] == seconds(row["service_restored_at"], row["business_recovered_at"]) and 98 <= row["recovery_gap_s"] <= 102
+    assert row["recovery_gap_s"] == seconds(row["service_restored_at"], row["business_recovered_at"]) and 98 <= row["recovery_gap_s"] <= 102 + took
     figures = found["statistics"]
     assert (figures["recovery_gaps"], figures["average_recovery_gap_s"], figures["longest_running_gap_s"]) == (1, row["recovery_gap_s"], None)
 
