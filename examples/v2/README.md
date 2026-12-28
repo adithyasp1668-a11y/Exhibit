@@ -31,7 +31,7 @@ EXHIBIT_V2_MEMBERS=alice:demo
 NEXT_PUBLIC_EXHIBIT_V2=1
 ```
 
-Start both parts with `./a.sh`, then send the events:
+Start both parts with `./run.sh`, then send the events:
 
 ```bash
 EXHIBIT_V2_TOKEN=SECOND_CODE backend/.venv/bin/python examples/v2/replay.py --url http://127.0.0.1:8000
