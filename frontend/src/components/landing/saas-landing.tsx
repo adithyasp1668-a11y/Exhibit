@@ -187,7 +187,7 @@ export function SaaSLanding() {
                   Read-only telemetry connector
                 </span>
                 <span>Gemini &amp; OpenAI</span>
-                <span>Zero unapproved writes</span>
+                <span>No changes outside your limits</span>
                 <span>MIT Open Core</span>
               </div>
             </div>
