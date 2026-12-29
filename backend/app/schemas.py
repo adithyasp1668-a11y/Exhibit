@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, SerializationInfo, field_serializer, field_validator
 
 # A Kubernetes DNS-1123 label: what a service or deployment name can look like.
 SERVICE_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
@@ -344,9 +344,9 @@ class CodeFix(BaseModel):
     status: Literal["checked", "blocked", "opening", "failed", "open", "closed", "merged", "working", "not_working"] = "checked"
     repository: str
     path: str
-    before: str
+    before: str  # these two may hold secrets of the repository, so only the store gets them (see below)
     after: str
-    diff: str
+    diff: str  # redacted
     reason: str
     author: str
     created_at: str
@@ -363,6 +363,10 @@ class CodeFix(BaseModel):
     check: Optional[CodeCheck] = None
     settled_by: Optional[str] = None
     note: Optional[str] = None
+
+    @field_serializer("before", "after")
+    def _private(self, value: str, info: SerializationInfo) -> str:
+        return value if (info.context or {}).get("private") else ""
 
 
 class CodeFixIn(BaseModel):

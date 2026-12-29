@@ -218,3 +218,56 @@ def test_a_service_that_is_down_is_not_working(world):
     with pytest.raises(Conflict):
         fixes.settle(inc, fix.id, "writer", True, "Looks fine")
     assert fixes.settle(inc, fix.id, "writer", False, "It is down").status == "not_working"
+
+
+SECRET = "const password = 'hunter2hunter2';"
+
+
+@pytest.mark.parametrize("text", [f"{SECRET}\n{OLD}\n", f"{SECRET}\n{OLD}"])
+def test_an_approver_sees_every_new_line(world, text):
+    """An old secret in the passage must not excuse a new line that redaction hides."""
+    hub, fixes, inc, _ = world
+    hub.text = text
+    passage = {"before": f"{SECRET}\n{OLD}"}
+    for hidden in ("const token = steal(cart);", "const token =\nsteal(cart);"):
+        with pytest.raises(CaseError, match="could not read"):
+            fixes.dry_run(inc, change(**passage, after=f"{SECRET}\n{OLD}\n{hidden}"), "writer")
+    fix = fixes.dry_run(inc, change(**passage, after=f"{SECRET}\n{NEW}"), "writer")
+    assert f"+{NEW}" in fix.diff.split("\n") and "hunter2" not in fix.diff
+
+
+def test_the_unredacted_passages_stay_in_the_store(world):
+    hub, fixes, inc, store = world
+    hub.text = f"{SECRET}\n{OLD}\n"
+    fix = fixes.dry_run(inc, change(before=f"{SECRET}\n{OLD}", after=f"{SECRET}\n{NEW}"), "writer")
+    kept = store.get_incident(inc)
+    assert SECRET in kept.code_fix.before
+    for answer in (fix.model_dump_json(), kept.model_dump_json(), str(kept.model_dump())):
+        assert "hunter2" not in answer
+    assert fixes.approve(inc, fix.id, "approver").status == "open"
+    assert base64.b64decode(hub.writes[1][2]["content"]).decode() == f"{SECRET}\n{NEW}\n"
+
+
+def test_a_new_investigation_drops_the_dry_run_and_nothing_is_decided_meanwhile(world):
+    _, fixes, inc, store = world
+    fix = fixes.dry_run(inc, change(), "writer")
+    fixes.cases.start_investigation(inc)
+    assert store.get_incident(inc).code_fix.status == "closed"
+    for decide in (lambda: fixes.block(inc, fix.id, "approver", "Too risky"), lambda: fixes.approve(inc, fix.id, "approver"),
+                   lambda: fixes.check(inc, fix.id, "approver"), lambda: fixes.settle(inc, fix.id, "approver", False, "No")):
+        with pytest.raises(Conflict, match="investigated again"):
+            decide()
+
+
+def test_no_investigation_starts_while_a_pull_request_is_opened(world):
+    _, fixes, inc, store = world
+    fixes.dry_run(inc, change(), "writer")
+    with store.unit() as unit:
+        case = unit.get_incident(inc)
+        case.code_fix = case.code_fix.model_copy(update={"status": "opening", "branch": "exhibit/x"})
+        unit.save_incident(case)
+    with pytest.raises(Conflict, match="being opened"):
+        fixes.cases.start_investigation(inc)
+    fixes.cases.recover_interrupted()  # after a restart nobody is opening it any more
+    assert store.get_incident(inc).code_fix.status == "failed"
+    fixes.cases.start_investigation(inc)

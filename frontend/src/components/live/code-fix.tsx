@@ -13,7 +13,7 @@ const STATE: Record<CodeFix["status"], { tone: "good" | "bad" | "act" | "quiet";
   opening: { tone: "act", label: "Opening the pull request" },
   failed: { tone: "bad", label: "The pull request was not opened" },
   open: { tone: "act", label: "Pull request open" },
-  closed: { tone: "bad", label: "Pull request dropped" },
+  closed: { tone: "bad", label: "Dropped" },
   merged: { tone: "act", label: "Merged. Check the running service" },
   working: { tone: "good", label: "Working again" },
   not_working: { tone: "bad", label: "Still failing" },

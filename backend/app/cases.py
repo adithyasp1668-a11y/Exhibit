@@ -232,6 +232,11 @@ class CaseService:
             inc.status = "failed"
             inc.error = "The backend restarted during this investigation. Run it again."
             self.store.update_incident(inc)
+        for inc in self.list():
+            if inc.code_fix and inc.code_fix.status == "opening":
+                note = f"The backend restarted while the pull request was opened. Look for the branch {inc.code_fix.branch} on GitHub."
+                inc.code_fix = inc.code_fix.model_copy(update={"status": "failed", "note": note})
+                self.store.update_incident(inc)
         return len(stuck)
 
     def start_investigation(self, incident_id: str, automatic: bool = False) -> Incident:
@@ -243,6 +248,12 @@ class CaseService:
             if automatic and inc.status != "new":
                 raise Conflict("Somebody has already started on this incident")
             self._refuse_if_running(unit, incident_id)
+            fix = inc.code_fix
+            if fix and fix.status == "opening":
+                raise Conflict("The pull request of an approved code fix is being opened. Wait for it to finish")
+            if fix and fix.status == "checked":  # it was written for the cause that is now looked at again
+                inc.code_fix = fix.model_copy(update={"status": "closed", "note": "A new investigation started. Run a new dry run."})
+                unit.audit(incident_id, "code_fix_closed", {"fix_id": fix.id})
             linking.keep(self.store, unit, inc)
             inc.status = "investigating"
             inc.error = None

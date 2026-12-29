@@ -14,7 +14,7 @@ import difflib
 import os
 import re
 from pathlib import PurePosixPath
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
@@ -84,6 +84,8 @@ class CodeFixes:
         return inc
 
     def _fix(self, inc: Incident, fix_id: str, *states: str) -> CodeFix:
+        if inc.status == "investigating":  # its result would overwrite this decision
+            raise Conflict("This incident is being investigated again. Wait for the result")
         fix = inc.code_fix
         if not fix or fix.id != fix_id:
             raise NotFound("This code fix is no longer the newest one")
@@ -130,8 +132,6 @@ class CodeFixes:
             raise Conflict("An approved code fix is still under way")
         if body.before == body.after:
             raise CaseError("The new code is the same as the old code")
-        if redact_text(body.after) != body.after and redact_text(body.before) == body.before:
-            raise CaseError("The new code looks like it contains a password, key or address. Use an environment variable")
 
         def attempt(client: httpx.Client) -> Tuple[str, str, str, str]:
             github = self._github(client, repo)
@@ -140,10 +140,14 @@ class CodeFixes:
             return head, blob, text, self._apply(text, body)
 
         head, blob, text, changed = self._reach(attempt)
-        diff = "".join(difflib.unified_diff(text.splitlines(True), changed.splitlines(True), f"a/{body.path}", f"b/{body.path}"))
+        diff = "\n".join(difflib.unified_diff(text.split("\n"), changed.split("\n"), f"a/{body.path}", f"b/{body.path}", lineterm=""))
+        shown_diff = redact_text(diff)
+        if self._changed(diff) != self._changed(shown_diff):
+            raise CaseError("A new line looks like it contains a password, key or address, so the person who approves could not read it. "
+                            "Write it differently, or use an environment variable")
         fix = CodeFix(
             id=f"FIX-{uuid4().hex[:12]}", repository=repo, path=body.path, before=body.before, after=body.after,
-            reason=body.reason, author=actor, created_at=self.cases.now(), base_revision=head, file_version=blob, diff=redact_text(diff),
+            reason=body.reason, author=actor, created_at=self.cases.now(), base_revision=head, file_version=blob, diff=shown_diff,
         )
         with self.store.unit() as unit:
             inc = self._case(unit, incident_id)
@@ -151,6 +155,12 @@ class CodeFixes:
             if inc.code_fix and inc.code_fix.status in ACTIVE:
                 raise Conflict("An approved code fix is still under way")
             return self._save(unit, inc, fix, "code_fix_dry_run", actor, base_revision=head)
+
+    @staticmethod
+    def _changed(diff: str) -> Tuple[List[str], int]:
+        """Every new line, and how many lines go. Nobody may approve what redaction hides from them."""
+        lines = diff.split("\n")
+        return [line for line in lines if line.startswith("+")], sum(line.startswith("-") for line in lines)
 
     @staticmethod
     def _apply(text: str, fix: Any) -> str:

@@ -51,10 +51,10 @@ class Unit:
         return _incident(self._session, incident_id)
 
     def add_incident(self, incident: Incident) -> None:
-        self._session.add(IncidentRow(id=incident.id, created_at=_now(), data=incident.model_dump_json()))
+        self._session.add(IncidentRow(id=incident.id, created_at=_now(), data=incident.model_dump_json(context={"private": True})))
 
     def save_incident(self, incident: Incident) -> None:
-        self._session.execute(update(IncidentRow).where(IncidentRow.id == incident.id).values(data=incident.model_dump_json()))
+        self._session.execute(update(IncidentRow).where(IncidentRow.id == incident.id).values(data=incident.model_dump_json(context={"private": True})))
 
     def audit(self, incident_id: str, event_type: str, payload: Dict[str, Any]) -> None:
         self._session.add(AuditRow(incident_id=incident_id, event_type=event_type, payload=json.dumps(payload), created_at=_now()))
