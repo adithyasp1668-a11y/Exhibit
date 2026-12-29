@@ -456,6 +456,41 @@ function AuditTrail({ items }: { items: V2AuditItem[] }) {
   );
 }
 
+function CheckoutReceipt({ detail, tx, onDone }: {
+  detail: V2IncidentDetail;
+  tx: V2IncidentDetail["transactions"][number];
+  onDone: () => void;
+}) {
+  const { reviewer } = useSignIn();
+  const { busy, error, run } = useAction();
+  if (detail.environment !== "test-shop" || tx.workflow !== "sandbox-checkout") return null;
+  if (tx.settled) return <p>Outcome recorded · {tx.outcome?.outcome}</p>;
+  const ref = detail.evidence.find(e => e.kind === "event" && e.healthy === false &&
+    e.evidence_id.startsWith(`event:checkout-lab/${tx.transaction_id}-`))?.evidence_ref;
+  if (!ref?.startsWith("trace://")) return null;
+  const verified = detail.plans.some(plan => plan.state === "verified" &&
+    detail.evidence.filter(e => plan.verification?.evidence_ids.includes(e.evidence_id) &&
+      e.service === plan.service && e.source === "checkout-lab" && e.kind === "request" &&
+      e.healthy && e.probe?.check === "call_ok" && e.probe.trace_id === ref.slice(8)).length >= 2);
+  if (!verified) return null;
+  return (
+    <div className="stack">
+      <p>Verified in the test shop · 1 payment, 1 order, original receipt unchanged.</p>
+      <button className="control strong" disabled={!reviewer || Boolean(busy)}
+        onClick={() => void run("record", async () => {
+          await v2Api.settleTransaction(tx.workflow, tx.transaction_id, {
+            outcome: "completed", seen_updated_at: tx.updated_at, evidence_ref: ref,
+            reason: "Reviewed two verified test-shop reads for this checkout and the original payment.",
+          });
+          onDone();
+        })}>
+        {busy ? "Recording…" : "Record completed order"}
+      </button>
+      <Problem>{error}</Problem>
+    </div>
+  );
+}
+
 function IncidentDetailView({
   incidentId,
   onBack,
@@ -872,7 +907,10 @@ function IncidentDetailView({
                         {TX_STATE[tx.state][1]}
                       </Tag>
                     </td>
-                    <td>{tx.reason}</td>
+                    <td>
+                      {tx.reason}
+                      <CheckoutReceipt detail={detail} tx={tx} onDone={reloadAll} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

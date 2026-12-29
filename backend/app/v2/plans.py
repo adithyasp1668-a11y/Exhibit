@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -58,6 +59,17 @@ class Plans:
             against = policy.permits(given)
             base.need(not against, " ".join(against))
             self.incidents.cited(db, row, given.evidence_ids)
+            if row.environment == "test-shop" and os.getenv("EXHIBIT_SHOP_RECOVERY") == "1":
+                items = self.incidents.evidence(db, row, given.evidence_ids)
+                failed = [e for e in items if e["kind"] == "event" and e["source"] == "checkout-lab"
+                          and e["healthy"] is False]
+                base.need(len(failed) == 1 and len(given.evidence_ids) == 2 and failed[0]["evidence_id"] in given.evidence_ids
+                          and (given.check_service or given.service) == given.service
+                          and any(e["evidence_id"] in given.evidence_ids and e["kind"] == "request"
+                                  and e["service"] == given.service and e["source"] == "checkout-lab"
+                                  and e["healthy"] is False and e["deployed_sha"] == given.base_revision
+                                  and "trace://" + ((e["probe"] or {}).get("trace_id") or "") == failed[0]["evidence_ref"]
+                                  for e in items), "Select the failed checkout and its matching request.")
             doc = {
                 "plan_id": str(uuid4()), "workspace": workspace, "environment": row.environment, "incident_id": row.id,
                 "service": given.service, "check_service": given.check_service or given.service,
@@ -108,6 +120,10 @@ class Plans:
                 f"The last report of {key} is too old." if shown["stale"] else f"{key} no longer has the value to replace."))
         asked = self._seen(db, doc, doc["check_service"], "request")
         newest = asked[0] if asked else None
+        if doc["environment"] == "test-shop" and os.getenv("EXHIBIT_SHOP_RECOVERY") == "1":
+            checks.append(base.check("checkout", newest and newest["source"] == "checkout-lab"
+                                     and newest["evidence_id"] in doc["evidence_ids"],
+                                     "The same checkout still needs recovery.", "The active checkout changed."))
         checks.append(base.check(
             "still_failing", newest and not newest["stale"] and not newest["healthy"],
             f"The request check of {doc['check_service']} still fails.",
@@ -256,6 +272,14 @@ class Plans:
 
         seen = later(self._seen(db, doc, service, since=since))
         asked = later(self._seen(db, doc, doc["check_service"], "request", since))[:PROOFS]
+        if doc["environment"] == "test-shop" and os.getenv("EXHIBIT_SHOP_RECOVERY") == "1":
+            original = next((e for e in self._seen(db, doc, service, "request")
+                             if e["evidence_id"] in doc["evidence_ids"] and e["source"] == "checkout-lab"
+                             and e["healthy"] is False), None)
+            trace = (original["probe"] or {}).get("trace_id") if original else None
+            asked = [e for e in asked if trace and e["source"] == "checkout-lab"
+                     and (e["probe"] or {}).get("trace_id") == trace and e["deployed_sha"] == doc["base_revision"]]
+            seen = asked
         if change["type"] == "set_config":
             what, wanted = change["key"], change["to_value"]
             shown = next((item for item in seen if what in item["config"]), None)

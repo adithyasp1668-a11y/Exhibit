@@ -21,6 +21,11 @@ if [ "${EXHIBIT_HOSTED_SANDBOX:-}" = "1" ] && [ "${EXHIBIT_V2:-}" = "1" ]; then
   # Exhibit also starts when the sandbox cannot.
   if SANDBOX_ENV="$(python -m integration.client_sandbox.hosted prepare "$SANDBOX_DIR")"; then
     eval "$SANDBOX_ENV"
+    if [ "${EXHIBIT_SHOP_RECOVERY:-}" = 1 ] && [ -n "${GEMINI_API_KEY:-}" ]; then
+      export GOOGLE_API_KEY="${GOOGLE_API_KEY:-$GEMINI_API_KEY}"
+      export EXHIBIT_V2_GEMINI_SCOPE="${EXHIBIT_V2_GEMINI_SCOPE-$EXHIBIT_SANDBOX_WORKSPACE/test-shop}"
+      export EXHIBIT_V2_GEMINI_MODEL="${EXHIBIT_V2_GEMINI_MODEL:-gemini-3.5-flash-lite}"
+    fi
     PORT="$PORT" python -m integration.client_sandbox.hosted serve "$SANDBOX_DIR" &
     SANDBOX_PID=$!
   else

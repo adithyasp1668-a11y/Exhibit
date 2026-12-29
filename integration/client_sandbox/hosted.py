@@ -40,15 +40,39 @@ def prepare(folder: Path, env) -> dict:
         "adapter": {"url": f"http://127.0.0.1:{PORT}", "token_env": "EXHIBIT_V2_SANDBOX_TOKEN"}}]), encoding="utf-8")
     event_token = secrets.token_hex(32)
     sources = [env.get("EXHIBIT_V2_SOURCES", "").strip(), f"{workspace}/{SOURCE}@{ENVIRONMENT}:{event_token}"]
+    extra = recovery_settings(folder, workspace, env)
     return {
+        **extra,
         "EXHIBIT_V2_SANDBOX": str(registered),
         "EXHIBIT_V2_SANDBOX_TOKEN": secrets.token_hex(32),
         "EXHIBIT_V2_SOURCES": ",".join(filter(None, sources)),
         "EXHIBIT_V2_WORKFLOWS": env.get("EXHIBIT_V2_WORKFLOWS", "").strip() or str(HERE / "workflows"),
-        "EXHIBIT_V2_INVESTIGATOR": env.get("EXHIBIT_V2_INVESTIGATOR", "").strip() or "v2_investigation.integration:investigate",
+        "EXHIBIT_V2_INVESTIGATOR": env.get("EXHIBIT_V2_INVESTIGATOR", "").strip() or (
+            "integration.client_sandbox.shop_analysis:investigate" if extra else "v2_investigation.integration:investigate"),
         "EXHIBIT_SANDBOX_EVENT_TOKEN": event_token,
         "EXHIBIT_SANDBOX_WORKSPACE": workspace,
     }
+
+
+def recovery_settings(folder, workspace, env):
+    if any(env.get(k) for k in ("EXHIBIT_V2_POLICY", "EXHIBIT_V2_MEMORY", "EXHIBIT_V2_INVESTIGATOR",
+                                "APPROVAL_SIGNING_KEY_FILE")):
+        return {}
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, PublicFormat
+    private = Ed25519PrivateKey.generate()
+    key = folder / "approval.pem"
+    key.write_bytes(private.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+    key.chmod(0o600)
+    (folder / "verify.pem").write_bytes(private.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo))
+    policy = folder / "policy.yaml"
+    policy.write_text(yaml.safe_dump([dict(workspace=workspace, environment=ENVIRONMENT, mode="controlled",
+        services=["confirmation", "payment-gateway"], changes=["set_config"], config_keys=["CONFIRMATION", "DELAY_MS"],
+        separate_approver=True, plan_valid_s=600,
+        executor=dict(url="http://127.0.0.1:8780/shop", token_env="EXHIBIT_SHOP_EXECUTOR"))]))
+    return dict(EXHIBIT_SHOP_EXECUTOR=secrets.token_hex(32), EXHIBIT_V2_POLICY=str(policy),
+                APPROVAL_SIGNING_KEY_FILE=str(key), EXHIBIT_V2_MEMORY="integration.client_sandbox.shop_analysis",
+                EXHIBIT_SHOP_RECOVERY="1")
 
 
 def baseline(_name):
@@ -60,13 +84,28 @@ def baseline(_name):
 
 
 def app(folder: Path, workspace: str, token: str, event_token: str, client: httpx.Client):
+    shop = None
+    if os.getenv("EXHIBIT_SHOP_RECOVERY") == "1" and (folder / "verify.pem").exists():
+        from integration.client_sandbox.shop_executor import Shop
+        shop = Shop(folder, workspace, event_token, client)
+
     def perform(order, _until, _stop):
+        if shop and order.scenario_id != checkout.DOUBLE:
+            return shop.stage(order, _until, _stop)
         result = checkout.run(order.scenario_id, approved=True)
         checkout.send(client, event_token, result)
         return (f"Test {result['experiment_id']}: {result['attempts']} attempt(s), {result['payments']} payment(s), "
                 f"{result['orders']} order(s). Last step {result['events'][-1]['status'].replace('_', ' ')}. Temporary data removed.")
 
-    return create(token, folder / "sandbox.sqlite", baseline, perform, place=(workspace, ENVIRONMENT), catalog=OFFERED)
+    def available(name):
+        if shop and shop.pending(name):
+            return False, "A checkout is waiting for recovery. Finish its incident before repeating this test."
+        return baseline(name)
+
+    adapter = create(token, folder / "sandbox.sqlite", available, perform, place=(workspace, ENVIRONMENT), catalog=OFFERED)
+    if shop:
+        adapter.mount("/shop", shop.router)
+    return adapter
 
 
 def main():

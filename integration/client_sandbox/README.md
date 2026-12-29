@@ -88,6 +88,27 @@ Expect a nonzero exit with a blocked candidate. Only the explicit lab
 injection path can stage the known bad fixture. This is a static policy,
 not a guard learned from incident memory or installed on GitHub.
 
+## Hosted test shop
+
+The Docker defaults plus EXHIBIT_V2=1 enable the test shop. Existing custom policy,
+investigator, memory or signing-key settings take precedence over the bundled recovery setup.
+The checkout source, executor and signing keys are temporary. A restart invalidates pending plans.
+Only a synthetic checkout snapshot stays in memory for up to 15 minutes. No customer connection is needed.
+
+1. As an operator with reviewer and lab_operator roles, start one confirmation failure or timeout.
+   Duplicate checkout is a control. Two attempts should produce one payment and one order without an incident.
+2. Open the linked incident. Wait for automatic investigation and check the trace, captured payment,
+   ledger counts and failed request. The model can select only a supported explanation.
+   Check analysis for the actual provider, fallback and request count.
+3. Review the cause and give a reason. Propose the suggested change using the two selected records.
+   Check that the isolated preview names this order and preserves the original receipt.
+4. A different signed-in reviewer must approve the exact plan within ten minutes. Send it once as an
+   authorized operator. Check verification after several seconds. The adapter rereads the synthetic
+   ledger under the source credential. These are local order lookups, not independent payment provider checks.
+5. Under Affected transactions, record the completed order after checking both reads. Close the
+   incident with a reason. Repeat the same scenario only after closure and experiment cleanup.
+   A verified memory match should show zero model requests and still requires new approval.
+
 ## Synthetic checkout
 
 For a fresh local V2 backend include the absolute directory

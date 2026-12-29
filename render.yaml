@@ -29,6 +29,8 @@ services:
       - key: EXHIBIT_SERVICE_HEALTH
         sync: false
       # Checkout experiments on the Sandbox page. Whoever starts one needs lab_operator in EXHIBIT_ROLES.
+      - key: EXHIBIT_V2
+        value: "1"
       - key: EXHIBIT_HOSTED_SANDBOX
         value: "1"
       - key: EXHIBIT_AI_MODE

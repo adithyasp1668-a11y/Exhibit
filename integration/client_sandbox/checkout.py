@@ -27,7 +27,7 @@ def events(transaction, trace, outcomes):
                    evidence_ref="trace://" + trace)
 
 
-def run(scenario, *, approved=False, reconcile=None):
+def run(scenario, *, approved=False, reconcile=None, retain=None):
     """Call only after the host authorizes a single staging experiment."""
     require(approved is True and scenario in SCENARIOS, "Unapproved or unknown experiment")
     transaction, trace = str(uuid4()), uuid4().hex
@@ -40,7 +40,11 @@ def run(scenario, *, approved=False, reconcile=None):
         db.executescript("""
         CREATE TABLE payments (id TEXT PRIMARY KEY, receipt TEXT UNIQUE);
         CREATE TABLE orders (id TEXT PRIMARY KEY REFERENCES payments(id));
+        CREATE TABLE settings (delay_ms INTEGER, deadline_ms INTEGER);
         """)
+        with db:
+            db.execute("INSERT INTO settings VALUES (?,300)", (800 if scenario == SLOW else 0,))
+        delay, deadline = db.execute("SELECT * FROM settings").fetchone()
         if scenario == FAIL:
             db.execute("""CREATE TRIGGER unavailable BEFORE INSERT ON orders
                           BEGIN SELECT RAISE(ABORT, 'confirmation unavailable'); END""")
@@ -53,8 +57,8 @@ def run(scenario, *, approved=False, reconcile=None):
                 db.execute("INSERT OR IGNORE INTO payments VALUES (?,?)", (transaction, uuid4().hex))
                 receipt = db.execute("SELECT receipt FROM payments WHERE id=?", (transaction,)).fetchone()[0]
             captured.set()
-            if scenario == SLOW:
-                time.sleep(.8)
+            if delay:
+                time.sleep(delay / 1000)
             return {"receipt": receipt}
 
         replies = []
@@ -62,7 +66,7 @@ def run(scenario, *, approved=False, reconcile=None):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             url = f"http://127.0.0.1:{sock.getsockname()[1]}/payment/{transaction}"
-            with serve(gateway, sock), httpx.Client(trust_env=False, timeout=httpx.Timeout(3, read=.3)) as client:
+            with serve(gateway, sock), httpx.Client(trust_env=False, timeout=httpx.Timeout(3, read=deadline/1000)) as client:
                 for _ in range(2 if scenario == DOUBLE else 1):
                     attempts += 1
                     try:
@@ -90,6 +94,8 @@ def run(scenario, *, approved=False, reconcile=None):
             require(len(replies) == 2 and len(set(replies)) == 1 and orders == 1, "Duplicate protection failed")
         result = dict(experiment_id=transaction, attempts=attempts, payments=payments, orders=orders,
                       events=list(events(transaction, trace, outcomes)))
+        if retain is not None and not orders:
+            retain(db, result)
         if reconcile is not None:
             # Persist the original observations before touching the synthetic order.
             if not reconcile(result):

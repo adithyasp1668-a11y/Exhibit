@@ -772,6 +772,7 @@ export function V2PlansPanel({
 
         {proposeGate.allowed && policy ? (
           <ProposePlanForm
+            key={`${incident.incident_id}:${incident.report ? "reported" : "waiting"}`}
             incident={incident}
             policy={policy}
             onCreated={onUpdated}
