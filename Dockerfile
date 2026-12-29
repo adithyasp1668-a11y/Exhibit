@@ -24,6 +24,11 @@ COPY eval ./eval
 COPY docker-start.sh ./docker-start.sh
 RUN chmod +x ./docker-start.sh
 
+# Defaults of the hosted demo. A setting of the host with the same name wins.
+ENV EXHIBIT_SOURCE_REPOS=customworks-checkout=arnavpaniya/CustomWorks \
+    EXHIBIT_HOSTED_SANDBOX=1 \
+    EXHIBIT_AI_FAILOVER=on
+
 ENV PORT=10000 \
     EXHIBIT_SIMULATOR_URL=http://127.0.0.1:9900 \
     PROMETHEUS_URL=http://127.0.0.1:9900 \

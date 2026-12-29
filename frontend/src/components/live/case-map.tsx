@@ -66,9 +66,11 @@ export function CaseMap({
       targetPosition: "left" as never,
     }));
   }, [edges, extra, marks, describe, picked, near]);
-  const lines = useMemo(
-    () =>
-      edges.map((edge) => {
+  const lines = useMemo(() => {
+    const failing = (name: string) => marks[name] === "cause" || marks[name] === "bad";
+    const spreads = (caller: string, callee: string) =>
+      failing(callee) && (failing(caller) || marks[caller] === "alert");
+    return edges.map((edge) => {
         const { caller, callee } = edge;
         const origin = "origin" in edge ? edge.origin : "observed";
         return {
@@ -85,18 +87,20 @@ export function CaseMap({
                 ? "#ff3b00"
                 : "#8b8375",
           },
-          animated: origin !== "declared" && Boolean(picked) && (caller === picked || callee === picked),
+          // Trouble moves along these lines, from the failing service to the ones that call it.
+          animated: spreads(caller, callee) ||
+            (origin !== "declared" && Boolean(picked) && (caller === picked || callee === picked)),
           className: [
             (marks[callee] === "cause" || marks[callee] === "bad") &&
               "map-line-bad",
+            spreads(caller, callee) && "map-line-spread",
             picked && caller !== picked && callee !== picked && "map-faded",
           ]
             .filter(Boolean)
             .join(" "),
         };
-      }),
-    [edges, marks, picked],
-  );
+      });
+    }, [edges, marks, picked]);
   return (
     <div className="case-map">
       <ServiceGraph nodes={nodes} edges={lines} tall={Boolean(describe)} onSelectService={onSelect} />
