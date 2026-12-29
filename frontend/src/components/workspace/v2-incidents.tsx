@@ -33,6 +33,7 @@ import type {
   V2ReviewDecision,
 } from "@/lib/v2/types";
 import { STATE as TX_STATE } from "@/lib/workflows";
+import { DecisionRecord } from "../live/decision-record";
 import { Blank, Heading, Metrics, Panel } from "./common";
 import { V2PlansPanel } from "./v2-plans";
 
@@ -102,6 +103,7 @@ function EvidenceList({
                   </time>
                 </dd>
               </div>
+              {item.received_at && <div><dt>Received (UTC)</dt><dd>{formatUtcTimestamp(item.received_at)}</dd></div>}
               {item.deployed_sha && (
                 <div>
                   <dt>Deployed revision</dt>
@@ -435,6 +437,10 @@ function AuditTrail({ items }: { items: V2AuditItem[] }) {
               </td>
               <td>
                 {item.reason || "—"}
+                {item.kind === "investigation" && Array.isArray(item.data?.evidence_ids) && (
+                  <ul>{item.data.evidence_ids.filter((id): id is string => typeof id === "string")
+                    .map((id) => <li key={id}><a href={`#v2-ev-${encodeURIComponent(id)}`}>{id}</a></li>)}</ul>
+                )}
                 {item.plan_id && (
                   <p className="quiet-note">
                     Plan <code>{item.plan_id.slice(0, 8)}</code>
@@ -654,6 +660,7 @@ function IncidentDetailView({
         }
       >
         <div className="case-body">
+          <DecisionRecord analysis={detail.analysis} prevention={report?.prevention} />
           {!report || !analysis ? (
             <p className="quiet-note">
               {detail.investigation.detail ||
@@ -661,10 +668,10 @@ function IncidentDetailView({
             </p>
           ) : (
             <>
-              <div className="decision">
+              {!detail.analysis && <div className="decision">
                 <strong>{analysis.sourceLabel}</strong>
                 <small>{analysis.sourceNote}</small>
-              </div>
+              </div>}
               <div className="decision">
                 <div className="start">
                   <Tag tone={analysis.evidenceTone}>{analysis.evidenceLabel}</Tag>
@@ -881,7 +888,7 @@ function IncidentDetailView({
       </Panel>
 
       {/* Audit Trail */}
-      <Panel title="Immutable audit trail">
+      <Panel title="Immutable audit trail" action={<Link href="/activity">Workspace activity</Link>}>
         {auditLoad.error ? (
           <Problem>{auditLoad.error}</Problem>
         ) : auditLoad.data ? (

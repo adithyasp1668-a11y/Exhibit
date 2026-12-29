@@ -127,7 +127,7 @@ export function describeAnalysis(report: V2Report): Analysis {
         ? `Fixed rules checked the evidence. ${report.model} helped choose the wording and the next check.`
         : source === "other"
           ? `The report names its model as: ${report.model}.`
-          : `Fixed rules only. No AI model was used. ${status ? whyNoGemini(status.toLowerCase()) : ""}`.trim(),
+          : `Fixed rules produced this report. ${status ? whyNoGemini(status.toLowerCase()) : ""}`.trim(),
     evidence,
     evidenceTone,
     evidenceLabel,

@@ -1,7 +1,7 @@
 import { request } from "../live/client";
 import type { WorkflowDetail, WorkflowList } from "../workflows";
 import type {
-  V2AuditPage,
+  V2AuditPage, WorkspaceConnection, Resolution, SandboxCatalog, Experiment,
   V2ClosingIn,
   V2EnvironmentList,
   V2ExecutionIn,
@@ -31,6 +31,13 @@ const post = <T>(path: string, body?: unknown, timeout = 30_000) =>
 
 /** Typed client covering ONLY existing routes in backend/app/v2/api.py. */
 export const v2Api = {
+  connection: () => request<WorkspaceConnection>("/api/v2/connection"),
+  resolution: (resolutionId: string) => request<Resolution>(`/api/v2/resolutions/${id(resolutionId)}`),
+  sandbox: () => request<SandboxCatalog>("/api/v2/sandbox"),
+  experiments: () => request<{ items: Experiment[] }>("/api/v2/sandbox/experiments"),
+  startExperiment: (body: { environment: string; scenario_id: string; reason: string; duration_s: number; authorize: true }) =>
+    post<Experiment>("/api/v2/sandbox/experiments", body),
+  stopExperiment: (experimentId: string) => post<Experiment>(`/api/v2/sandbox/experiments/${id(experimentId)}/stop`),
   serviceSnapshots: () =>
     request<V2ServiceSnapshotsResponse>("/api/v2/service-snapshots"),
 
