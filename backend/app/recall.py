@@ -89,11 +89,12 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
     alike = [past for past in store.list_incidents() if past.id != inc.id
              and (past.alert_name, past.service, past.data_source) == (inc.alert_name, inc.service, inc.data_source)
              and canonical_metric(past.metric) == metric]
+    # A later investigation can replace the evidence of a doubted incident, so its rollout is not compared.
+    if any(_doubted(store, past) for past in alike):
+        return None
     proven: Optional[Tuple[Incident, Settings, Set[str]]] = None
     for past in alike:
         if not past.causes:
-            if _doubted(store, past):
-                return None  # its later investigation failed, so which rollout was doubted is not known
             continue
         cause = past.causes[0]
         ours, records = _newest_rollout(store, inc, cause.service)
@@ -102,7 +103,6 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
         held = outcome(store, past)
         if held is None:
             continue
-        # One refusal or failed fix is enough to doubt it, whenever that happened.
         if not held or not _rolled_back(past, cause.service, namespace):
             return None
         if proven is None or past.firing_time > proven[0].firing_time:

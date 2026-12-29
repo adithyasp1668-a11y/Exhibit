@@ -160,6 +160,27 @@ def test_doubts_carry_over_and_automatic_fixes_do_not_inherit_a_persons_approval
     assert {"One clear cause", "Remembered fix"} <= failing
 
 
+def test_a_failed_repeat_counts_after_its_evidence_changed(shop):
+    shop.solve(shop.investigate().id)
+    repeat = shop.investigate()
+    shop.solve(repeat.id, recovered="not_recovered")
+    shop.again(repeat.id)  # its newest rollout is now the rollback
+    assert shop.investigate().decision_source == "model"
+
+
+def test_automatic_fixes_notice_that_another_repeat_failed(shop):
+    first = shop.investigate()
+    shop.solve(first.id)
+    saved = shop.svc.get(first.id)
+    saved.automation = Automation(status="fixed", step="Fixed", started_at=shop.svc.now())
+    shop.svc.store.update_incident(saved)
+    other, repeat = shop.investigate(), shop.investigate()
+    assert repeat.decision_source == "memory"
+    shop.svc.block(other.id, other.proposed_action.id, "alice", "Not this time")
+    checks = autopilot_policy.judge(shop.svc.store, repeat, "default", datetime.fromisoformat(shop.svc.now()))
+    assert "Remembered fix" in {c.label for c in checks if not c.ok}
+
+
 def test_automatic_fixes_check_the_source_again(shop):
     first = shop.investigate()
     shop.solve(first.id)

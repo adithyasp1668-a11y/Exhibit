@@ -30,7 +30,7 @@ Steps 5 and 8 each wait about a minute. Use the first wait to explain the eviden
 
 **How does it know that it is the same failure?** The alert, the service and the symptom match, and the latest rollout changed the same setting from the same value to the same value. This is read from fresh evidence each time.
 
-**What if it only looks similar?** Then the AI investigates. The same happens when a source is down, when the old fix was rejected or did not hold, and when nobody confirmed the recovery.
+**What if it only looks similar?** Then the AI investigates. The same happens when a source is down, when nobody confirmed the recovery, and for good once anyone rejects, corrects or blocks an incident with this alert, or its fix does not hold.
 
 **Which failures can it remember?** Those fixed by rolling back a recorded rollout. Crashes and slowness without such a change still go to the AI.
 
