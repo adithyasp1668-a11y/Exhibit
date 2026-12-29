@@ -16,10 +16,18 @@ SOURCE = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".py"}
 SDK = {
     "razorpay": ("Razorpay", "Payments"), "firebase": ("Firebase", "External service"),
     "firebase-admin": ("Firebase", "External service"), "pg": ("PostgreSQL", "Database"),
+    "cloudinary": ("Cloudinary", "Media storage"), "nodemailer": ("Email transport", "Email"),
     "redis": ("Redis", "Cache"), "ioredis": ("Redis", "Cache"),
 }
-IMPORT = re.compile(r"""(?:from\s+|import\s+|require\(\s*)['"]?(razorpay|firebase-admin|firebase|ioredis|redis|pg)(?=[/'"\s]|$)""")
+IMPORT = re.compile(r"""(?:from\s+|import\s+|require\(\s*)['"]?(razorpay|firebase-admin|firebase|ioredis|redis|pg|cloudinary|nodemailer)(?=[/'"\s]|$)""")
 HOST = re.compile(r"https?://([a-z0-9-]+\.onrender\.com)(?=[/:?#\s'\"]|$)", re.I)
+
+
+# A Next.js rewrite may point to a hosted API without a deployment manifest.
+API_DEFAULT = re.compile(
+    r"""process\.env\.(?:NEXT_PUBLIC_)?API_(?:URL|BASE_URL)\s*\|\|\s*["']https?://([a-z0-9-]+\.onrender\.com)(?=[/"'])""",
+    re.I,
+)
 
 
 def repositories(workspace):
@@ -134,11 +142,26 @@ def discover(snapshots):
 
     for repo, _, files in snapshots:
         for path, text in files.items():
-            if path.suffix not in SOURCE and path.name != "vercel.json":
+            if path.suffix not in SOURCE and path.name not in {"vercel.json", "package.json"}:
                 continue
             source = next((roots[repo, parent] for parent in path.parents if (repo, parent) in roots), None)
             if source is None:
                 continue
+            if path.name == "package.json":
+                try:
+                    package = json.loads(text)
+                except ValueError:
+                    continue
+                deps = package.get("dependencies") if isinstance(package, dict) else None
+                for name in deps if isinstance(deps, dict) else ():
+                    if name in SDK:
+                        label, kind = SDK[name]
+                        connect(source, add(("provider", label), label, kind, label))
+                continue
+            for host in API_DEFAULT.findall(text):
+                if not hosts.get(host.lower()):
+                    target = add(("endpoint", host.lower()), host.lower(), "API endpoint", "Render")
+                    connect(source, target)
             for host in HOST.findall(text):
                 targets = hosts.get(host.lower(), [])
                 if len(targets) == 1:

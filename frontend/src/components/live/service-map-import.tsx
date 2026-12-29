@@ -12,6 +12,7 @@ export function ServiceMapImport() {
   const { reviewer } = useSignIn();
   const params = useSearchParams();
   const installation = params.get("installation_id");
+  const [existingInstallation, setExistingInstallation] = useState("");
   const code = params.get("code");
   const state = params.get("state");
   const connection = useLoad(reviewer?.name ?? null, async () => {
@@ -45,7 +46,7 @@ export function ServiceMapImport() {
     try {
       if (action === "authorize") {
         const result = await request<{ url: string }>(base + "/authorize", {
-          method: "POST", body: JSON.stringify({ installation_id: installation }),
+          method: "POST", body: JSON.stringify({ installation_id: installation ?? existingInstallation.trim() }),
         });
         const url = new URL(result.url);
         if (url.origin !== "https://github.com" || url.pathname !== "/login/oauth/authorize")
@@ -88,9 +89,23 @@ export function ServiceMapImport() {
         {reviewer.roles.includes("operator") && (
           <>
             {connection.data?.install_url && !code && !installation && (
-              <a className="control" href={connection.data.install_url}>
-                {connection.data.repositories.length ? "Update GitHub connection" : "Connect GitHub"}
-              </a>
+              <>
+                <a className="control" href={connection.data.install_url} target="_blank" rel="noopener noreferrer">
+                  {connection.data.repositories.length ? "Manage GitHub installation" : "Connect GitHub"} ↗
+                </a>
+                <details>
+                  <summary>Already installed on GitHub?</summary>
+                  <form onSubmit={(event) => { event.preventDefault(); void githubAction("authorize"); }}>
+                    <p>On GitHub’s installation settings page, copy the number at the end of the address.</p>
+                    <label>
+                      Installation ID{" "}
+                      <input value={existingInstallation} onChange={(event) => setExistingInstallation(event.target.value)}
+                        required inputMode="numeric" pattern="[1-9][0-9]{0,18}" />
+                    </label>{" "}
+                    <button className="control" disabled={loading}>Authorize GitHub access</button>
+                  </form>
+                </details>
+              </>
             )}
             {installation && !code && (
               <button className="control" disabled={loading} onClick={() => githubAction("authorize")}>
