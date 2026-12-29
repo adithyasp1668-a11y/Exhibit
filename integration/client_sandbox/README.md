@@ -1,5 +1,40 @@
 # Client sandbox handoff
 
+## Dashboard adapter
+
+This is an alternative to running cw_connect. Do not run both on the same
+ports. From the repository root, use the backend Python environment and
+prepare a fresh folder with `python run.py init ../sandbox-run`. In the
+private backend.env set the following for this demo only:
+
+    EXHIBIT_V2_SANDBOX=integration/client_sandbox/sandbox.yaml
+    EXHIBIT_V2_WORKFLOWS=integration/client_sandbox/workflows
+    EXHIBIT_ROLES=proposer:viewer,proposer:reviewer,proposer:operator,proposer:lab_operator,reviewer:reviewer,reviewer:operator
+
+Set EXHIBIT_V2_SANDBOX_TOKEN to the same new random 32+ character secret
+in the backend and adapter environments. Do not reuse any other token.
+Keep the generated customworks/staging sources. Start the V2 website and
+API using `python run.py --build --env ../sandbox-run/backend.env`.
+In a separate shell, start the loopback adapter with a trusted local clone:
+
+    python -m integration.client_sandbox.server --folder ../sandbox-run --repo /mnt/d/CoderedFinal/CustomWorks
+
+Allow Docker to prepare the disposable catalogue. Visit /sandbox as
+proposer. Select a scenario, enter a reason and duration, check the
+authorization box, and start it once. Wait for cleanup before the next.
+Use the three synthetic transactions first. The duplicate is prevented,
+so no second successful payment event or incident should be fabricated.
+Use the port experiment last. Watch http://127.0.0.1:8781 and allow enough
+time for two polls, then stop the experiment or let it expire.
+Stopping destroys the lab copy. It does not prove recovery. Restart the
+adapter to provision another copy. Stop with Ctrl+C when finished.
+
+This adapter binds IPv4 loopback port 8780. It does not enable the signed
+repair executor. Use the separate staging runbook below for that demo.
+The journal survives restarts. If cleanup fails or the process is killed,
+inspect Docker and reconcile the journal before starting a fresh session.
+The adapter enforces expiry independently of the backend while running.
+
 Only run against a disposable staging workspace with explicit operator approval.
 No production DB, payment gateway, public website or customer source credentials
 are needed. No Exhibit CLI installation is involved.
@@ -68,5 +103,4 @@ are correlation IDs, not exported Jaeger spans.
 There are no new public EXHIBIT routes here. Member 2 owns that contract.
 Use Boutique for the separately approved shipping-only recovery demonstration.
 These three fixtures demonstrate detection and reconciliation, not general
-order repair. Do not present memory reuse, user permissions, full workflow
-recovery or a new dashboard button as verified by these tests.
+order repair. These fixtures do not establish memory reuse or full workflow recovery.
