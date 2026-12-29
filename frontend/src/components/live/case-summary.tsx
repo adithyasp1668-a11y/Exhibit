@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSample } from "@/lib/live/sample";
 import {
   causeLabel,
   failedRequests,
@@ -56,6 +57,7 @@ export function CaseSummary({
   item: Case;
   onOpen: (id: string) => void;
 }) {
+  const sample = useSample();
   const [lead, ...others] = item.causes;
   const failed = failedRequests(item);
   return (
@@ -97,7 +99,9 @@ export function CaseSummary({
           <strong>
             {item.decision_source === "memory"
               ? "Solved from memory, without AI"
-              : "Investigated with AI"}
+              : sample
+                ? "Sample AI answer, written in advance"
+                : "Investigated with AI"}
           </strong>
           <p>
             {item.decision_source === "memory" && item.solved_like ? (

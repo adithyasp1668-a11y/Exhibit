@@ -1,4 +1,5 @@
 import { Archive, Radio, WifiOff } from "lucide-react";
+import { useSample } from "@/lib/live/sample";
 import { formatUtcTimestamp } from "@/lib/format";
 
 const KINDS = {
@@ -21,12 +22,13 @@ export function Freshness({
   at?: string | null;
   children?: string;
 }) {
-  const { icon: Icon, label } = KINDS[kind];
+  const sample = useSample();
+  const { icon: Icon, label } = sample ? { icon: Archive, label: "Sample" } : KINDS[kind];
   return (
     <span className="freshness" data-kind={kind}>
       <Icon size={13} aria-hidden="true" />
       <strong>{label}</strong>
-      {children && <span>{children}</span>}
+      {!sample && children && <span>{children}</span>}
       {at && (
         <time dateTime={at}>
           {kind === "stale" ? "last read" : "read"} {formatUtcTimestamp(at)}

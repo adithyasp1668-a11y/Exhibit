@@ -1554,3 +1554,15 @@ tr[data-preview] {
     animation: none;
   }
 }
+.sample-tag {
+  flex: none;
+  margin-left: 12px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -1,3 +1,4 @@
+import { isSample, sampleAnswer, setLive } from "./sample";
 import type { SessionInfo } from "@/types/contracts";
 import { explain, OFFLINE } from "@/lib/messages";
 import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
@@ -42,13 +43,15 @@ async function send(path: string, init: RequestInit, timeout: number) {
   if (init.body) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
-    response = await fetch(path, {
-      ...init,
-      headers,
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeout),
-    });
+    response = isSample()
+      ? await sampleAnswer(path, init.method ?? "GET")
+      : await fetch(path, {
+          ...init,
+          headers,
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: AbortSignal.timeout(timeout),
+        });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError")
       throw new ApiError(
@@ -126,12 +129,22 @@ export async function restoreSession(): Promise<Reviewer | null> {
 }
 
 export async function signIn(username: string, password: string) {
-  return remember(
-    await request<SessionInfo>(SESSION, {
-      method: "POST",
-      body: JSON.stringify({ username, password }),
-    }),
-  );
+  const sample = isSample();
+  if (sample) setLive(true);
+  try {
+    const reviewer = remember(
+      await request<SessionInfo>(SESSION, {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      }),
+    );
+    // Nothing of the sample data may stay on screen next to live incidents.
+    if (sample) window.location.reload();
+    return reviewer;
+  } catch (error) {
+    if (sample) setLive(false);
+    throw error;
+  }
 }
 
 export async function signOut() {
@@ -141,7 +154,9 @@ export async function signOut() {
     // Already signed out is what was asked for.
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
   }
+  setLive(false);
   setReviewer(null);
+  window.location.reload();
 }
 
 const id = encodeURIComponent;

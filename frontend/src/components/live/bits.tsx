@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSample } from "@/lib/live/sample";
 import {
   Check,
   CircleAlert,
@@ -46,8 +47,10 @@ export function StateTag({ item }: { item: Case }) {
 /** Whether the page is talking to the backend, and where its data comes from. */
 export function LinkBadge() {
   const { link, config } = useLive();
-  const text =
-    link === "connecting"
+  const sample = useSample();
+  const text = sample
+    ? "Sample data"
+    : link === "connecting"
       ? "Connecting"
       : link === "offline"
         ? "Not connected"

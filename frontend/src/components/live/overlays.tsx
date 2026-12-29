@@ -1,4 +1,5 @@
 "use client";
+import { useSample } from "@/lib/live/sample";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,12 +12,13 @@ import { useAction, useLive } from "./provider";
 
 /** Sign in with the name and code set up on the backend, or sign out. */
 export function Account({ onDone }: { onDone?: () => void }) {
+  const sample = useSample();
   const { config, canSignIn } = useLive();
   const reviewer = useReviewer();
   const { busy, error, run, setError } = useAction();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  if (reviewer)
+  if (reviewer && !sample)
     return (
       <div className="stack">
         <p>

@@ -6,6 +6,7 @@ import {
   UserRound,
   Sparkles,
 } from "lucide-react";
+import { useSample } from "@/lib/live/sample";
 import { SearchHint } from "./search-hint";
 import type { Overlay } from "@/components/live/provider";
 import { currentSection } from "./navigation";
@@ -22,6 +23,7 @@ export function TopBar({
   waiting: number;
   reviewer: string | null;
 }) {
+  const sample = useSample();
   return (
     <header className="workspace-bar">
       <button
@@ -37,6 +39,14 @@ export function TopBar({
         <strong>{currentSection(path).label}</strong>
         {path.startsWith("/incidents/") && <span>/ Details</span>}
       </div>
+      {sample && (
+        <span
+          className="sample-tag"
+          title="A saved test run with AI answers written in advance. Sign in for live data."
+        >
+          Sample data
+        </span>
+      )}
       <div className="bar-tools">
         <button
           className="search-trigger"
