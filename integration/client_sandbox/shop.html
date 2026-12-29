@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field Goods · Test store</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f5ef;color:#173a34;font:16px system-ui;margin:auto;max-width:960px;padding:5vw}header,footer{display:flex;justify-content:space-between;align-items:center;gap:20px}header{border-bottom:1px solid #ced6cd;padding:20px 0}strong{font:bold 30px Georgia}small{letter-spacing:.16em;font-size:11px;font-weight:700}main{margin:60px auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:center;gap:6vw}svg{width:100%;border-radius:22px;background:#e6e4d7}h1{font:48px/1.03 Georgia;margin:18px 0}p{line-height:1.6}button{background:#173a34;color:white;font:inherit;padding:13px 24px;border:none;border-radius:32px;cursor:pointer}footer{color:#4a6059;font-size:13px}body.failed svg{opacity:.22}body.failed h1{color:#994228}
+</style>
+<header><strong>Field Goods</strong><small>STAGING / TEST STORE</small></header>
+<main><svg viewBox="0 0 400 400" aria-label="Illustration of a ceramic mug" role="img">
+<defs><linearGradient id="glaze"><stop stop-color="#a64923"/><stop offset=".37" stop-color="#ef995b"/><stop offset="1" stop-color="#ad4620"/></linearGradient></defs>
+<ellipse cx="200" cy="304" rx="132" ry="18" fill="#2222"/><path d="M250 160 C368 120 348 286 246 264" fill="none" stroke="#ae512c" stroke-width="24"/>
+<path d="M90 124 L106 273 Q110 311 182 307 Q253 311 258 273 L274 124Z" fill="url(#glaze)"/>
+<ellipse cx="182" cy="124" rx="91" ry="22" stroke="#f5ba88" stroke-width="6" fill="#7a361a"/>
+<path d="M100 216 Q183 242 264 216" fill="none" stroke="#ffdfb9" stroke-width="7"/></svg>
+<section aria-live="polite"><small id="label">CATALOGUE</small><h1 id="name">Checking stock…</h1><p id="stock"></p><button onclick="refresh()">Refresh catalogue</button></section></main>
+<footer><span>Read-only preview · No purchases</span><span id="stamp"></span></footer>
+<script>
+const el=id=>document.getElementById(id);
+let busy=false;
+async function refresh(){
+ if(busy)return;busy=true;
+ try {
+ const r=await fetch('/catalogue',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const d=await r.json();
+ if(!r.ok)throw Error(d.error||'Catalogue request failed');
+ el('label').textContent='IN STOCK';el('name').textContent=d.name;
+ el('stock').textContent='₹'+d.price+' · '+d.stock+' available';document.body.className='';
+ } catch(e){document.body.className='failed';el('label').textContent='SERVICE UNAVAILABLE';
+ el('name').textContent='Could not load products';el('stock').textContent=e.message}
+ el('stamp').textContent='Checked '+new Date().toLocaleTimeString(); busy=false
+}
+refresh();setInterval(refresh,5000)
+</script></html>

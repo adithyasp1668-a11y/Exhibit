@@ -33,6 +33,26 @@ def sample(compose):
     return dict(port=port, sha=revision, trace=trace, healthy=valid, duration=duration)
 
 
+def product(compose):
+    # Display only the approved fixture fields. Never forward a raw response.
+    script = """
+    (async()=>{
+      try {
+        const r=await fetch('http://127.0.0.1:4000/api/products/public',
+          {signal:AbortSignal.timeout(4000),redirect:'error'});
+        const {products}=await r.json(), p=products[0];
+        if(r.status===200 && products.length===1 && p.id==='cw-demo' &&
+           p.name==='Exhibit test mug' && Number(p.price)===250 && p.stock===12){
+          console.log(JSON.stringify({ok:true,name:p.name,price:Number(p.price),stock:p.stock}));
+          return
+        }
+      } catch {}
+      console.log(JSON.stringify({ok:false,error:'Catalogue request failed'}))
+    })()
+    """
+    return json.loads(invoke(*compose, "exec", "-T", "api", "node", "-e", script, limit=10))
+
+
 def run(repo):
     with catalogue(repo, CI_SHA) as (project, compose):
         require(request(compose, 4000), "Control failed")
@@ -42,6 +62,9 @@ def run(repo):
             verb, _, deadline = line.strip().partition(" ")
             if verb == "stop":
                 break
+            if verb == "product":
+                print(json.dumps(product(compose)), flush=True)
+                continue
             if verb == "base" and phase == "control":
                 with redirect_stdout(sys.stderr):
                     deploy(compose, BASE, manifest(4001), inject=True)
