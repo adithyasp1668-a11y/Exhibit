@@ -29,8 +29,24 @@ time for two polls, then stop the experiment or let it expire.
 Stopping destroys the lab copy. It does not prove recovery. Restart the
 adapter to provision another copy. Stop with Ctrl+C when finished.
 
-This adapter binds IPv4 loopback port 8780. It does not enable the signed
-repair executor. Use the separate staging runbook below for that demo.
+The adapter binds IPv4 loopback port 8780. For signed recovery append
+`--enable-recovery` to the adapter command above. This starts the existing
+executor on 127.0.0.1:8770 against the same disposable catalogue. Leave
+cw_connect stopped. The executor is off by default.
+
+1. Use a 300-second catalogue experiment. After two failed reads open
+   /v2-incidents. Review the listener evidence and confirm only if the
+   configured port is 4001 and the expected port is 4000.
+2. As proposer, use base revision `786936802a0679edf91e07fd4284ded8ed9892d5`
+   and propose 4001 to 4000. Preview checks the pinned staging PR #46
+   and its CI via read-only GitHub requests. No merge is performed.
+3. As reviewer, check the diff and tests, approve, then execute once.
+   Allow more than 60 seconds remaining for each step. Stop or expiry
+   blocks new repairs. If the outcome is unclear, inspect the audit trail
+   and sandbox-operations.sqlite before taking any further action.
+4. Verify two consecutive fresh healthy checks and the product on port
+   8781, then close the incident and stop the sandbox for cleanup.
+   Only this catalogue scenario supports signed execution.
 The journal survives restarts. If cleanup fails or the process is killed,
 inspect Docker and reconcile the journal before starting a fresh session.
 The adapter enforces expiry independently of the backend while running.
