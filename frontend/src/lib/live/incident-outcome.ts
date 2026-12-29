@@ -33,7 +33,7 @@ export function metricStatus(health: Health, metric: string, now: number) {
   return sample.value == null ? "No reading" : `${sample.value} ${sample.unit ?? ""}`.trim();
 }
 
-export function deploymentBlock(item: Case) {
+export function diagnosisBlock(item: Case) {
   if (item.status === "rejected" || item.corrected_cause)
     return "The proposed cause was rejected or corrected. A new proposal is required.";
   if (item.proposed_action?.status === "blocked")
@@ -42,5 +42,15 @@ export function deploymentBlock(item: Case) {
     (claim) => claim.status === "supported" && claim.exhibits.length > 0,
   )) return "A cited diagnosis is required.";
   if (item.status !== "confirmed") return "An engineer must review the cause first.";
-  return "The backend has not supplied a deployed Git revision or a tested patch for this incident.";
+  return null;
+}
+
+export function deploymentBlock(item: Case, operator: string | null) {
+  const blocked = diagnosisBlock(item);
+  if (blocked) return blocked;
+  if (!operator) return "An operator must approve this change.";
+  if (item.code_fix?.status !== "checked") return "A successful code dry run is required.";
+  if (operator === item.code_fix.author || operator === item.submitted_by)
+    return "Another operator must approve this change.";
+  return null;
 }

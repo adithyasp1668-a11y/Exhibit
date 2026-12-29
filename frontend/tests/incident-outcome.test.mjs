@@ -47,7 +47,7 @@ test("approval of a cause cannot authorize a deployment without a tested patch",
     causes: [{ claims: [{ status: "supported", exhibits: ["LOG-1"] }] }],
     proposed_action: { status: "dry_run_ready" },
   };
-  assert.match(deploymentBlock(item), /tested patch/);
+  assert.match(deploymentBlock(item, "operator"), /dry run/);
   assert.match(deploymentBlock({ ...item, status: "diagnosed" }), /review/);
   assert.match(deploymentBlock({ ...item, status: "rejected" }), /rejected/);
   assert.match(deploymentBlock({ ...item, causes: [] }), /cited diagnosis/);
@@ -55,4 +55,21 @@ test("approval of a cause cannot authorize a deployment without a tested patch",
   assert.equal(deploymentBlock({ ...item, proposed_action: {
     status: "blocked", block_reason: "Target changed",
   } }), "Target changed");
+});
+
+test("only an independent operator can advance a checked change to approval", () => {
+  const item = {
+    status: "confirmed", submitted_by: "reporter",
+    causes: [{ claims: [{ status: "supported", exhibits: ["CODE-1"] }] }],
+    code_fix: { status: "checked", author: "author" },
+  };
+  assert.equal(deploymentBlock(item, "peer"), null);
+  assert.match(deploymentBlock(item, null), /operator/);
+  for (const actor of ["author", "reporter"]) assert.match(deploymentBlock(item, actor), /Another operator/);
+  for (const status of ["blocked", "open", "failed"])
+    assert.ok(deploymentBlock({ ...item, code_fix: { ...item.code_fix, status } }, "peer"));
+  for (const claims of [[], [{ status: "supported", exhibits: [] }],
+    [{ status: "hypothesis", exhibits: ["CODE-1"] }]])
+    assert.match(deploymentBlock({ ...item, causes: [{ claims }] }, "peer"), /cited diagnosis/);
+  assert.match(deploymentBlock({ ...item, corrected_cause: {} }, "peer"), /corrected/);
 });

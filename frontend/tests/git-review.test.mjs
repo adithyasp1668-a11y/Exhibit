@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { commitLink, inspectPatch, MAX_PATCH_BYTES } from "../src/lib/live/git-review.ts";
+import { commitLink, gitDraftKey, inspectPatch, mappedRepository, MAX_PATCH_BYTES } from "../src/lib/live/git-review.ts";
 
 const sha = "a".repeat(40);
 test("open only immutable commits on GitHub, never a branch or an arbitrary URL", () => {
@@ -24,4 +24,20 @@ test("empty, malformed, binary, oversized and hidden-control patches are rejecte
   for (const input of ["", "hello", patch + "GIT binary patch", patch + "\u0000",
     patch + "\u202e", patch + "a".repeat(MAX_PATCH_BYTES)])
     assert.throws(() => inspectPatch(input));
+});
+
+test("System Maps supplies a repository only for an unambiguous exact service association", () => {
+  const configured = { "customworks-checkout": "arnavpaniya/CustomWorks" };
+  const entry = { id: "customworks-checkout", repository: configured["customworks-checkout"] };
+  assert.equal(mappedRepository(entry.id, configured), entry.repository);
+  assert.equal(mappedRepository(entry.id, {}, [entry]), entry.repository);
+  assert.equal(mappedRepository(entry.id, configured, [entry]), entry.repository);
+  assert.equal(mappedRepository("checkout", configured, [entry]), "");
+  assert.equal(mappedRepository(entry.id, configured, [{ ...entry, repository: "other/shop" }]), "");
+});
+
+test("incident draft keys isolate reviewers and incidents even with delimiters in IDs", () => {
+  assert.notEqual(gitDraftKey("person", "a"), gitDraftKey("person", "b"));
+  assert.notEqual(gitDraftKey("person", "a"), gitDraftKey("peer", "a"));
+  assert.notEqual(gitDraftKey("person:a", "b"), gitDraftKey("person", "a:b"));
 });

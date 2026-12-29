@@ -128,6 +128,12 @@ class CodeFixes:
     def _ready(inc: Incident) -> None:
         if inc.status != "confirmed":
             raise Conflict("Accept the cause first. A code fix needs a cause that a person confirmed")
+        if inc.corrected_cause or (inc.proposed_action and inc.proposed_action.status == "blocked"):
+            raise Conflict("The proposal was corrected or blocked. A new proposal is required")
+        if inc.inconclusive or not inc.causes or not any(
+            claim.status == "supported" and claim.exhibits for claim in inc.causes[0].claims
+        ):
+            raise Conflict("A cited diagnosis is required")
 
     def _reach(self, work: Callable[[httpx.Client], Any]) -> Any:
         try:

@@ -22,6 +22,7 @@ import { boxOf, useRepositoryMap } from "@/components/live/repository-map";
 import { useAction, useCase, useLive, useSignIn } from "@/components/live/provider";
 import { Freshness } from "@/components/live/freshness";
 import { DeploymentPreview, IncidentOutcome } from "@/components/live/incident-outcome";
+import { gitDraftKey, mappedRepository } from "@/lib/live/git-review";
 import { GitReview } from "@/components/live/git-review";
 import { IncidentTimeline } from "@/components/live/incident-timeline";
 import { AutomationPanel } from "@/components/live/autopilot";
@@ -293,7 +294,7 @@ function Timeline({
 }
 
 export function Investigation({ id }: { id: string }) {
-  const { cases, link } = useLive();
+  const { cases, link, config, manifest, compareTraces } = useLive();
   const { item, steps, missing, problem } = useCase(id);
   const { reviewer } = useSignIn();
   const v2 = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1";
@@ -322,6 +323,7 @@ export function Investigation({ id }: { id: string }) {
         </Panel>
       </>
     );
+  const draftKey = reviewer && gitDraftKey(reviewer.name, item.id);
   const openGit = () => {
     setView("Git");
     setPane("Case");
@@ -417,7 +419,9 @@ export function Investigation({ id }: { id: string }) {
                     <EvidenceCard id={id} />
                   </div>
                 ))}
-              <GitReview key={`${reviewer?.name}:${item.id}`} service={item.service} />
+              {draftKey && <GitReview key={draftKey} draftKey={draftKey} service={item.service}
+                defaultRepository={mappedRepository(item.service, config?.repositories,
+                  manifest?.github || compareTraces ? manifest?.services : undefined)} />}
             </>
           )}
           {view === "Timeline" && (
@@ -461,7 +465,7 @@ export function Investigation({ id }: { id: string }) {
               ) : (
                 <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
               )}
-              <CodeFixPanel key={item.id} item={item} />
+              <CodeFixPanel key={JSON.stringify([reviewer?.name, item.id])} item={item} deploymentReview={v2} />
             </div>
           </Panel>
           {!v2 && <RelatedIncidents key={item.id} item={item} onOpen={show} />}

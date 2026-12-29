@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useSample } from "@/lib/live/sample";
+import { deploymentBlock, diagnosisBlock } from "@/lib/live/incident-outcome";
 import { api } from "@/lib/live/client";
 import { evidenceIds, evidenceKind, when } from "@/lib/live/cases";
 import type { Case, CodeFix } from "@/lib/live/types";
@@ -122,14 +124,33 @@ function NewFix({ item }: { item: Case }) {
 }
 
 /** A fix in the source code, from the dry run to the check after the deployment. */
-export function CodeFixPanel({ item }: { item: Case }) {
-  const { reload } = useLive();
+export function CodeFixPanel({ item, deploymentReview = false }: { item: Case; deploymentReview?: boolean }) {
+  const { reload, link } = useLive();
+  const sample = useSample();
   const { reviewer } = useSignIn();
   const { busy, error, run, setError } = useAction();
   const [again, setAgain] = useState("");
   const [note, setNote] = useState("");
+  const [reviewing, setReviewing] = useState("");
   const fix = item.code_fix;
-  if (!hasCode(item) && !fix) return null;
+  const operator = reviewer?.roles.includes("operator") ? reviewer.name : null;
+  const connectionBlock = sample ? "Sign in to approve changes to a live incident." :
+    link !== "online" ? "Reconnect before reviewing this change." : null;
+  const diagnosis = diagnosisBlock(item);
+  const blocked = diagnosis ?? connectionBlock ?? deploymentBlock(item, operator);
+  const canDraft = Boolean(operator && !connectionBlock && !diagnosis && hasCode(item));
+  const confirming = !deploymentReview || reviewing === fix?.id;
+  const deploy = deploymentReview && (!fix || fix.status === "checked") && (
+    <div className="stack">
+      {blocked && <p id="deployment-block">{blocked}</p>}
+      <button type="button" className="control" disabled={Boolean(blocked) || Boolean(busy)}
+        aria-describedby={blocked ? "deployment-block" : undefined}
+        onClick={() => fix && setReviewing(fix.id)}>
+        Deploy change
+      </button>
+    </div>
+  );
+  if (!hasCode(item) && !fix) return deploy || null;
 
   const act = (name: string, work: () => Promise<unknown>) =>
     void run(name, async () => {
@@ -140,7 +161,6 @@ export function CodeFixPanel({ item }: { item: Case }) {
         await reload(item.id).catch(() => undefined);
       }
     });
-  const own = reviewer && (reviewer.name === fix?.author || reviewer.name === item.submitted_by);
   const drafting = !fix || (DONE.includes(fix.status) && again === fix.id);
 
   return (
@@ -166,21 +186,22 @@ export function CodeFixPanel({ item }: { item: Case }) {
           {fix.note && <p>{fix.settled_by ? `${fix.settled_by}: ` : ""}{fix.note}</p>}
         </>
       )}
+      {!confirming && deploy}
       {!reviewer && <SignInFirst>Sign in as a reviewer to change the code.</SignInFirst>}
-      {reviewer && fix?.status === "checked" && (
+      {operator && fix?.status === "checked" && (
         <>
           <label className="field">
             Reason, if you block it
             <textarea rows={2} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
           <div className="button-row">
-            <button
+            {confirming && <button
               className="control strong"
-              disabled={Boolean(busy) || Boolean(own) || item.status !== "confirmed"}
+              disabled={Boolean(busy) || Boolean(blocked)}
               onClick={() => act("approve", () => api.codeApprove(item.id, fix.id))}
             >
               {busy === "approve" ? "Opening…" : "Approve and open pull request"}
-            </button>
+            </button>}
             <button
               className="control"
               disabled={Boolean(busy)}
@@ -194,18 +215,16 @@ export function CodeFixPanel({ item }: { item: Case }) {
             </button>
           </div>
           <p className="quiet-note">
-            {own
-              ? "Another person has to approve this. You wrote the fix or reported the incident."
-              : "Exhibit opens the pull request. A person merges it on GitHub."}
+            {confirming && blocked ? blocked : "Exhibit opens the pull request. A person merges it on GitHub."}
           </p>
         </>
       )}
-      {reviewer && fix && (fix.status === "open" || fix.status === "merged") && (
+      {operator && fix && (fix.status === "open" || fix.status === "merged") && (
         <button className="control" disabled={Boolean(busy)} onClick={() => act("check", () => api.codeCheck(item.id, fix.id))}>
           {busy === "check" ? "Checking…" : fix.status === "open" ? "Check pull request" : "Check the service again"}
         </button>
       )}
-      {reviewer && fix?.status === "merged" && (
+      {operator && fix?.status === "merged" && (
         <>
           <label className="field">
             Repeat what the customer did. What happened?
@@ -230,13 +249,13 @@ export function CodeFixPanel({ item }: { item: Case }) {
         </>
       )}
       <Problem>{error}</Problem>
-      {reviewer && fix && !drafting && item.status === "confirmed" && DONE.includes(fix.status) && fix.status !== "working" && (
+      {canDraft && fix && !drafting && DONE.includes(fix.status) && fix.status !== "working" && (
         <button className="control" onClick={() => setAgain(fix.id)}>Try another change</button>
       )}
-      {reviewer && fix?.status === "checked" && item.status === "confirmed" && again !== fix.id && (
+      {canDraft && fix?.status === "checked" && again !== fix.id && (
         <button className="text-link" onClick={() => setAgain(fix.id)}>Edit the change</button>
       )}
-      {reviewer && item.status === "confirmed" && (drafting || (fix?.status === "checked" && again === fix.id)) && (
+      {canDraft && (drafting || (fix?.status === "checked" && again === fix.id)) && (
         <NewFix key={fix?.id ?? "first"} item={item} />
       )}
     </section>

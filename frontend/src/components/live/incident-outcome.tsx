@@ -5,7 +5,7 @@ import { Panel } from "@/components/workspace/common";
 import { exhibitApi } from "@/lib/api";
 import { formatUtcTimestamp } from "@/lib/format";
 import { api } from "@/lib/live/client";
-import { customerOutcome, deploymentBlock, metricStatus } from "@/lib/live/incident-outcome";
+import { customerOutcome, metricStatus } from "@/lib/live/incident-outcome";
 import type { Case } from "@/lib/live/types";
 import { Problem } from "./bits";
 import { hasCode } from "./code-fix";
@@ -115,14 +115,6 @@ export function DeploymentPreview({ item, onOpenGit }: {
         <p className="quiet-note">No source code was read for this incident.</p>
       )}
       <button className="control" onClick={onOpenGit}>Review Git changes</button>
-      {!hasCode(item) && (
-        <>
-          <p id="deployment-block">{deploymentBlock(item)}</p>
-          <button className="control" disabled aria-describedby="deployment-block">
-            Deploy change
-          </button>
-        </>
-      )}
     </div>
   );
 }

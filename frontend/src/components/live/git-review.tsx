@@ -2,12 +2,18 @@
 
 import { useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { commitLink, inspectPatch, MAX_PATCH_BYTES } from "@/lib/live/git-review";
+import { commitLink, inspectPatch, MAX_PATCH_BYTES, readGitDraft, type GitDraft } from "@/lib/live/git-review";
 import { Problem } from "./bits";
 
-export function GitReview({ service }: { service: string }) {
-  const [repository, setRepository] = useState("");
-  const [revision, setRevision] = useState("");
+export function GitReview({ service, draftKey, defaultRepository }: {
+  service: string;
+  draftKey: string;
+  defaultRepository: string;
+}) {
+  const [draft, setDraft] = useState(() => readGitDraft(draftKey));
+  const [saveError, setSaveError] = useState("");
+  const repository = draft.repository ?? defaultRepository;
+  const revision = draft.revision ?? "";
   const [patch, setPatch] = useState<ReturnType<typeof inspectPatch> | null>(null);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
@@ -21,6 +27,17 @@ export function GitReview({ service }: { service: string }) {
     setError("");
     setReading(false);
     if (input.current) input.current.value = "";
+  }
+
+  function saveDraft(next: GitDraft) {
+    clearPatch();
+    setDraft(next);
+    try {
+      window.localStorage.setItem(draftKey, JSON.stringify(next));
+      setSaveError("");
+    } catch {
+      setSaveError("Browser storage is unavailable. These edits will last until you leave this view.");
+    }
   }
 
   async function readPatch(file: File) {
@@ -51,18 +68,17 @@ export function GitReview({ service }: { service: string }) {
           GitHub repository
           <input value={repository} placeholder="owner/repository" autoComplete="off"
             maxLength={150} onChange={(event) => {
-              clearPatch();
-              setRepository(event.target.value);
+              saveDraft({ ...draft, repository: event.target.value });
             }} />
         </label>
         <label className="field">
           Commit SHA
           <input value={revision} placeholder="Full commit hash" autoComplete="off"
             spellCheck={false} maxLength={64} onChange={(event) => {
-              clearPatch();
-              setRevision(event.target.value);
+              saveDraft({ repository: draft.repository ?? (defaultRepository || undefined), revision: event.target.value });
             }} />
         </label>
+        <Problem>{saveError}</Problem>
         {link ? (
           <a className="text-link" href={link} target="_blank" rel="noopener noreferrer">
             Open commit on GitHub <ArrowUpRight size={15} />

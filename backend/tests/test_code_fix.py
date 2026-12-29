@@ -6,7 +6,7 @@ import httpx
 import pytest
 from app.cases import CaseError, CaseService, Conflict, Forbidden, Unavailable
 from app.code_fix import CodeFixes
-from app.schemas import AlertIn, Cause, CodeFixIn, ReviewEntry, ToolLogEntry
+from app.schemas import AlertIn, Cause, Claim, CodeFixIn, ReviewEntry, ToolLogEntry
 from app.recovery_api import _incidents
 from app.store import CaseStore
 
@@ -65,6 +65,8 @@ def world(tmp_path, monkeypatch):
     with store.unit() as unit:
         inc = unit.get_incident(inc.id)
         inc.status, inc.submitted_by = "confirmed", "reporter"
+        inc.causes = [Cause(rank=1, service="shop", cause_type="code_defect", summary="The key ignores the cart",
+                            confidence=0.9, claims=[Claim(text="Key uses only the header", status="supported", exhibits=["CODE-1"])])]
         inc.tool_log.append(ToolLogEntry(step=1, tool="get_source_code", args={}, summary="", exhibits=["CODE-1"], duration_ms=1))
         unit.save_incident(inc)
     hub = Hub()
@@ -112,6 +114,20 @@ def test_an_unconfirmed_cause_cannot_change_code(world):
         unit.save_incident(case)
     with pytest.raises(Conflict, match="Accept the cause"):
         fixes.dry_run(inc, change(), "writer")
+
+
+def test_diagnosis_losing_its_citation_blocks_dry_run_and_approval(world):
+    hub, fixes, inc, store = world
+    fix = fixes.dry_run(inc, change(), "writer")
+    with store.unit() as unit:
+        case = unit.get_incident(inc)
+        case.causes[0].claims[0].exhibits = []
+        unit.save_incident(case)
+    with pytest.raises(Conflict, match="cited diagnosis"):
+        fixes.dry_run(inc, change(), "writer")
+    with pytest.raises(Conflict, match="cited diagnosis"):
+        fixes.approve(inc, fix.id, "approver")
+    assert not hub.writes
 
 
 def test_only_another_person_can_approve_and_nothing_is_merged(world):
