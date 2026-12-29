@@ -128,6 +128,10 @@ def create_app(
     from .v2 import api as v2
     if v2.enabled():
         v2.mount(app, store)
+        # Legacy incidents share one case store. Never look up another workspace's source.
+        if isinstance(app.state.orchestrator, InvestigationOrchestrator) and set(app.state.v2_members.values()) == {v2.owner()}:
+            from .tools.mapped_source import configured
+            app.state.orchestrator.mapped_repos = lambda: configured(app.state.v2_github, v2.owner())
     if simulator_url():
         app.include_router(lab_router(cases), dependencies=protected)
     app.add_middleware(_StripApiTrailingSlash)

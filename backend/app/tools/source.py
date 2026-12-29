@@ -133,10 +133,12 @@ def _address(repo: str) -> str:
     return f"https://github.com/{repo}.git"
 
 
-def _git(folder: str, *args: str, given: bytes = b"") -> bytes:
+def _git(folder: str, *args: str, given: bytes = b"", public: bool = False) -> bytes:
     env = {"PATH": os.environ.get("PATH", ""), "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_ALLOW_PROTOCOL": PROTOCOLS, "GIT_NO_LAZY_FETCH": "1"}
-    token = os.getenv("EXHIBIT_V2_GITHUB_TOKEN", "").strip()
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "TEMP", "TMP") if k in os.environ})
+    token = "" if public else os.getenv("EXHIBIT_V2_GITHUB_TOKEN", "").strip()
     if token:  # in the environment, because a command line can be read by others
         basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
         env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
@@ -144,27 +146,27 @@ def _git(folder: str, *args: str, given: bytes = b"") -> bytes:
     return subprocess.run(["git", *args], cwd=folder, env=env, input=given, capture_output=True, timeout=BUDGET_S, check=True).stdout
 
 
-def _read(repo: str) -> Tuple[str, Dict[str, str]]:
+def _read(repo: str, public: bool = False) -> Tuple[str, Dict[str, str]]:
     """The newest commit of the default branch and all its source files. A commit never changes, so it is read once."""
     with tempfile.TemporaryDirectory() as folder:
-        newest = _git(folder, "ls-remote", _address(repo), "HEAD").decode().split()[0]
+        newest = _git(folder, "ls-remote", _address(repo), "HEAD", public=public).decode().split()[0]
         known = _LATEST.get(repo)
         if known and known[0] == newest:
             return known
         _git(folder, "clone", "--quiet", "--bare", "--depth", "1", "--single-branch", "--no-tags",
-             "--filter=blob:none", _address(repo), ".")  # the names of the files, without their contents
-        sha = _git(folder, "rev-parse", "HEAD").decode().strip()
+             "--filter=blob:none", _address(repo), ".", public=public)  # the names of the files, without their contents
+        sha = _git(folder, "rev-parse", "HEAD", public=public).decode().strip()
         if not SHA.fullmatch(sha):
             raise ValueError("Invalid commit")
         tree = {}
-        for row in _git(folder, "ls-tree", "-r", "-z", "HEAD").decode("utf-8", "replace").split("\0"):
+        for row in _git(folder, "ls-tree", "-r", "-z", "HEAD", public=public).decode("utf-8", "replace").split("\0"):
             kind, _, path = row.partition("\t")
             if path and kind.split()[0].startswith("100") and _is_source(PurePosixPath(path)):  # no link, no submodule
                 tree[path] = kind.split()[2]
         if tree:  # now the source files only, because a repository can be full of pictures
             _git(folder, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--depth", "1",
-                 f"--filter=blob:limit={MAX_BYTES}", "--stdin", "origin", given="".join(f"{blob}\n" for blob in tree.values()).encode())
-        sizes = _git(folder, "cat-file", "--batch-check", given="".join(f"{blob}\n" for blob in tree.values()).encode()).decode().split("\n")
+                 f"--filter=blob:limit={MAX_BYTES}", "--stdin", "origin", given="".join(f"{blob}\n" for blob in tree.values()).encode(), public=public)
+        sizes = _git(folder, "cat-file", "--batch-check", given="".join(f"{blob}\n" for blob in tree.values()).encode(), public=public).decode().split("\n")
         total = 0
         for path, row in zip(list(tree), sizes):
             size = int(row.split()[2]) if row.count(" ") == 2 else 0  # a file that is too large is missing here
@@ -172,7 +174,7 @@ def _read(repo: str) -> Tuple[str, Dict[str, str]]:
                 del tree[path]
             else:
                 total += size
-        raw, files = _git(folder, "cat-file", "--batch", given="".join(f"{blob}\n" for blob in tree.values()).encode()), {}
+        raw, files = _git(folder, "cat-file", "--batch", given="".join(f"{blob}\n" for blob in tree.values()).encode(), public=public), {}
         at = 0
         for path in tree:
             end = raw.index(b"\n", at)
@@ -211,6 +213,10 @@ def get_source_code(service: str, text: str, exhibit_id: str) -> Dict[str, Any]:
         why = "it took too long" if isinstance(exc, subprocess.TimeoutExpired) else "check the repository name and the token"
         return {"status": "unavailable", "source": "github", "detail": f"The source code of {service} could not be read: {why}."}
 
+    return passages(service, text, exhibit_id, repo, sha, files)
+
+
+def passages(service, text, exhibit_id, repo, sha, files):
     found = _snippets(files, _terms(text))
     if not found:
         return {"status": "ok", "exhibit_id": None,

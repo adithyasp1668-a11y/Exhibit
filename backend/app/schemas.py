@@ -382,6 +382,20 @@ class CodeFixResultIn(BaseModel):
     note: str = Field(min_length=5, max_length=1000)
 
 
+class SourceReference(BaseModel):
+    exhibit_id: str
+    repository: str
+    revision: str
+
+
+class SourceReview(SourceReference):
+    path: str
+    line: int
+    signal: str
+    runtime: List[str]
+    suggestion: Optional[str] = None
+
+
 class Incident(BaseModel):
     id: str
     alert_name: str
@@ -401,6 +415,8 @@ class Incident(BaseModel):
     proposed_action: Optional[ProposedAction] = None
     fix_comparison: Optional[FixComparison] = None  # the newest one
     code_fix: Optional[CodeFix] = None  # the newest one
+    source_review: Optional[SourceReview] = None
+    source_ref: Optional[SourceReference] = None
     automation: Optional[Automation] = None
     action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)

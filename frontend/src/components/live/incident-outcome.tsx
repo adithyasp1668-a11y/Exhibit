@@ -99,8 +99,23 @@ export function DeploymentPreview({ item, onOpenGit, source }: {
   source?: { loading: boolean; error?: string; data?: { repository: string; revision: string; files: number } };
 }) {
   const proposal = item.proposed_action;
+  const match = item.source_review;
   return (
     <div className="stack">
+      {match && (
+        <div className="stack">
+          <strong>{match.runtime.length ? "Source and runtime evidence" : "Source matches the reported error"}</strong>
+          <p><code>{match.signal}</code> appears in <code>{match.path}:{match.line}</code>.</p>
+          <small>{match.exhibit_id} · {match.repository} · {match.revision.slice(0, 10)}</small>
+          <p className="quiet-note">{match.runtime.length
+            ? "Also observed in " + match.runtime.join(", ") + ". Verify the running revision before changing code."
+            : "No independent service log or trace confirms this response. Check the running revision and the failed request."}</p>
+          {match.suggestion && !proposal && <>
+            <strong>Suggested fix for review</strong>
+            <p>{match.suggestion}</p>
+          </>}
+        </div>
+      )}
       {proposal && (
         <>
           <p>{proposal.description}</p>
@@ -112,10 +127,11 @@ export function DeploymentPreview({ item, onOpenGit, source }: {
           )}
         </>
       )}
-      {source?.data ? <p className="quiet-note">
+      {hasCode(item) ? <p className="quiet-note">Source excerpts were saved during this investigation. Open Git to inspect the cited revision.</p>
+      : source?.data ? <p className="quiet-note">
         Read {source.data.files} source files from {source.data.repository} at <code>{source.data.revision.slice(0, 10)}</code>.
-        {!hasCode(item) && " These files were fetched for review after the original investigation."}
-      </p> : !hasCode(item) && <p className="quiet-note" role="status">
+        {" These files were fetched for review after the original investigation."}
+      </p> : <p className="quiet-note" role="status">
         {source?.loading ? "Reading source from the Service map…" : source?.error ?? "No source evidence was attached to the original investigation."}
       </p>}
       <button className="control" onClick={onOpenGit}>Review Git changes</button>

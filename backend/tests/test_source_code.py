@@ -25,19 +25,20 @@ def repository(tmp_path, monkeypatch):
     for path, text in {**FILES, "backend/big.js": "Idempotency-Key cart order " * 9000}.items():
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
         (folder / path).write_text(text)
-    (folder / "backend/link.js").symlink_to("/etc/hosts")
-
-    def git(*args):
+    def git(*args, stdin=None):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=folder, check=True,
-                              capture_output=True, text=True).stdout.strip()
+                              input=stdin, capture_output=True, text=True).stdout.strip()
     git("init", "-q")
     git("config", "uploadpack.allowFilter", "true")
     git("add", ".")
+    # Exercise the actual Git symlink mode even on Windows hosts without symlink privileges.
+    blob = git("hash-object", "-w", "--stdin", stdin="/etc/hosts")
+    git("update-index", "--add", "--cacheinfo", f"120000,{blob},backend/link.js")
     git("commit", "-qm", "First")
     asked = []
     source._LATEST.clear()
     monkeypatch.setattr(source, "PROTOCOLS", "file")
-    monkeypatch.setattr(source, "_address", lambda repo: asked.append(repo) or f"file://{folder}")
+    monkeypatch.setattr(source, "_address", lambda repo: asked.append(repo) or folder.as_uri())
     monkeypatch.setenv("EXHIBIT_SOURCE_REPOS", "shop=acme/shop, bad=../../x")
     monkeypatch.delenv("EXHIBIT_V2_GITHUB_TOKEN", raising=False)
     return SimpleNamespace(asked=asked, sha=git("rev-parse", "HEAD"))

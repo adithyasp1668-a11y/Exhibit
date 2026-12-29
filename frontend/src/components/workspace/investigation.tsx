@@ -15,7 +15,7 @@ import { AskBox } from "@/components/live/ask-box";
 import { Problem, SignInFirst, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
 import { CaseSummary } from "@/components/live/case-summary";
-import { CodeFixPanel } from "@/components/live/code-fix";
+import { CodeFixPanel, hasCode } from "@/components/live/code-fix";
 import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
 import { FixPanel } from "@/components/live/fix-panel";
 import { boxOf, useRepositoryMap } from "@/components/live/repository-map";
@@ -302,7 +302,8 @@ export function Investigation({ id }: { id: string }) {
   const [view, setView] = useState<View>("Summary");
   const [pane, setPane] = useState("Case");
   const [opened, setOpened] = useState("");
-  const source = useMappedSource(v2 && !missing && !problem ? item ?? undefined : undefined);
+  const source = useMappedSource(v2 && item && !missing && !problem && !hasCode(item) &&
+    item.status !== "investigating" && item.status !== "new" ? item : undefined);
   if (link === "signed-out" || problem?.status === 401)
     return <SignInFirst>Sign in to view this incident.</SignInFirst>;
   if (problem?.status === 403)
@@ -428,8 +429,8 @@ export function Investigation({ id }: { id: string }) {
                   </div>
                 ))}
               {draftKey && <GitReview key={draftKey} draftKey={draftKey} service={item.service}
-                defaultRevision={source.ref?.revision}
-                defaultRepository={source.ref?.repository ?? mappedRepository(item.service, config?.repositories,
+                defaultRevision={item.source_ref?.revision ?? source.ref?.revision}
+                defaultRepository={item.source_ref?.repository ?? source.ref?.repository ?? mappedRepository(item.service, config?.repositories,
                   manifest?.github || compareTraces ? manifest?.services : undefined)} />}
             </>
           )}

@@ -78,7 +78,7 @@ def snapshot(client, repo, deadline):
     return sha, files, partial
 
 
-def discover(snapshots):
+def discover(snapshots, *, source_roots=None):
     services, roots, hosts = {}, {}, {}
 
     def add(key, label, kind, provider, repo=None, sha=None):
@@ -173,6 +173,8 @@ def discover(snapshots):
                 connect(source, add(("provider", label), label, kind, label))
     if len(services) > 200:
         raise ValueError("GitHub scan found more than 200 services")
+    if source_roots is not None:
+        source_roots.update({entry["id"]: path for (_, path), entry in roots.items()})
     return list(services.values())
 
 
