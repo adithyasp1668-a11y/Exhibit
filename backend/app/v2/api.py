@@ -24,7 +24,7 @@ from ..auth import require_reviewer
 from ..store import CaseStore
 from ..tools import source as source_code
 from . import base, connection, github_map, policy, sandbox
-from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
+from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review, owner
 from .contract import (
     Accepted, AuditPage, Closing, ConnectionOut, Decision, EnvironmentList, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn,
     PlanIn, PlanOut, PlanPage, PolicyOut, Problem, Resolution, ResolutionPage, Review, ServiceSnapshot, Settlement, SnapshotList, TransactionDetail,
@@ -436,8 +436,7 @@ def github_service_map(request: Request, workspace: str = Depends(workspace_of))
                 raise HTTPException(409, "GitHub connection changed during the scan.")
             return result
         repos = github_map.repositories(workspace)
-        own = os.getenv("EXHIBIT_WORKSPACE", "").strip() or "default"
-        if not repos and workspace == own and source_code.repositories():
+        if not repos and workspace == owner() and source_code.repositories():
             return github_map.scan_with_git(list(dict.fromkeys(source_code.repositories().values()))[:4])
         if not repos:
             raise HTTPException(503, "Connect GitHub or configure repositories for this workspace.")

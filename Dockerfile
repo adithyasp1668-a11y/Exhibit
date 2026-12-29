@@ -19,6 +19,8 @@ COPY backend ./backend
 COPY simulator ./simulator
 COPY faults ./faults
 COPY integration ./integration
+# Saved results for the accuracy test under Reports
+COPY eval ./eval
 COPY docker-start.sh ./docker-start.sh
 RUN chmod +x ./docker-start.sh
 

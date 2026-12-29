@@ -71,7 +71,7 @@ export function IncidentOutcome({ item }: { item: Case }) {
           </div>
           <div>
             <dt>Deployed Git revision</dt>
-            <dd>Unavailable</dd>
+            <dd>{item.code_fix?.check?.running_revision?.slice(0, 7) ?? "Not reported by the service"}</dd>
           </div>
         </dl>
         {sample && <p className="quiet-note">

@@ -505,3 +505,11 @@ def test_github_app_session_binding_and_scoped_scan(api, monkeypatch):
     assert api.post(base + "/service-map", headers=headers).json() == {"repositories": ["team/storefront"]}
     assert api.delete(base + "/connection", headers=headers).status_code == 204
     assert api.get(base + "/connection").json()["repositories"] == []
+
+
+def test_repository_names_stay_in_the_workspace_that_owns_them(start, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_SOURCE_REPOS", "shop=acme/private-shop")
+    monkeypatch.setenv("EXHIBIT_WORKSPACE", "acme")
+    api = start()
+    assert api.get("/api/config", headers=bearer(ALICE)).json()["repositories"] == {"shop": "acme/private-shop"}
+    assert api.get("/api/config", headers=bearer(BOB)).json()["repositories"] == {}

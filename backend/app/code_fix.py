@@ -22,13 +22,20 @@ from uuid import uuid4
 import httpx
 
 from .cases import CaseError, CaseService, Conflict, Forbidden, NotFound, Unavailable
-from .schemas import CodeCheck, CodeFix, CodeFixIn, Incident
+from .schemas import CodeCheck, CodeFix, CodeFixIn, Incident, TimelineEntry
 from .store import Unit
 from .tools.redact import mask_keys, redact_text
 from .tools.source import MAX_BYTES, SHA, repository
 
 # Letters that draw nothing although Unicode does not call them control or format characters.
 BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]")
+STORY = {
+    "code_fix_dry_run": "Dry run of a change to {path} by {actor}",
+    "code_fix_blocked": "Code fix blocked by {actor}",
+    "code_fix_opened": "Code fix approved by {actor}, pull request {pull} opened",
+    "code_fix_failed": "The pull request of the code fix could not be opened",
+    "code_fix_settled": "{actor} checked the deployed code fix: it {result}",
+}
 ACTIVE = ("opening", "open", "merged")
 
 
@@ -104,6 +111,9 @@ class CodeFixes:
 
     def _save(self, unit: Unit, inc: Incident, fix: CodeFix, event: str, actor: str, **more: Any) -> CodeFix:
         inc.code_fix = fix
+        if event in STORY:
+            inc.timeline.append(TimelineEntry(time=self.cases.now(), text=STORY[event].format(
+                actor=actor, path=fix.path, pull=fix.pull_number, result="works" if fix.status == "working" else "does not work")))
         unit.save_incident(inc)
         unit.audit(inc.id, event, {"actor": actor, "fix_id": fix.id, "path": fix.path, "status": fix.status, **more})
         return fix

@@ -339,6 +339,7 @@ export interface CodeFix {
     code_changed: boolean | null;
     answers: boolean | null;
     deployed: boolean | null;
+    running_revision?: string | null;
   } | null;
   settled_by: string | null;
   settled_at?: string | null;

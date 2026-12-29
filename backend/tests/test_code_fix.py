@@ -7,6 +7,7 @@ import pytest
 from app.cases import CaseError, CaseService, Conflict, Forbidden, Unavailable
 from app.code_fix import CodeFixes
 from app.schemas import AlertIn, Cause, CodeFixIn, ReviewEntry, ToolLogEntry
+from app.recovery_api import _incidents
 from app.store import CaseStore
 
 HEAD, MERGE, COMMIT, BLOB, NEWER = "a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40
@@ -198,6 +199,12 @@ def test_after_the_deployment_the_running_version_is_read_again(world):
     hub.health = {"commit": MERGE}
     assert fixes.check(inc, fix.id, "writer").check.deployed is True
     assert fixes.settle(inc, fix.id, "writer", True, "Ordered 100 after 10").status == "working"
+    with fixes.store.engine.connect() as db:
+        row = next(row for row, _ in _incidents(db) if row["incident_id"] == inc)
+    assert row["service_restored_source"] == "reviewer"
+    assert [e.text for e in fixes.store.get_incident(inc).timeline][-3:] == [
+        f"Dry run of a change to {PATH} by writer", "Code fix approved by approver, pull request 7 opened",
+        "writer checked the deployed code fix: it works"]
 
 
 def test_a_version_the_service_does_not_report_stays_unknown(world):

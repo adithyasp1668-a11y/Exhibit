@@ -224,7 +224,7 @@ def _commands(trail):
     """
     restored, results = Restored(), []
     for event, payload, at in trail:
-        if event == "action_approved" or (event == "step_settled" and payload["result"] == "ran"):
+        if event == "action_approved" or (event == "step_settled" and payload["result"] == "ran") or event == "code_fix_opened":
             restored = Restored()
             results.append("unconfirmed")
             continue
@@ -236,6 +236,8 @@ def _commands(trail):
             healthy, found = seen["status"] == "recovered", Restored(utc(seen["healthy_since"]), "recovery_watch")
         elif event == "step_settled" and payload["result"] in ("recovered", "not_recovered"):
             healthy, found = payload["result"] == "recovered", Restored(utc(at), "reviewer")
+        elif event == "code_fix_settled":  # a person repeated what the customer did after the deployment
+            healthy, found = payload["working"], Restored(utc(at), "reviewer")
         else:
             continue
         restored = found if healthy else Restored()
@@ -256,7 +258,7 @@ def _requests_state(incident):
 def _incidents(db):
     """Yields each row with the results of its commands."""
     trails = defaultdict(list)
-    events = ("action_approved", "recovery_checked", "recovery_watched", "step_settled")
+    events = ("action_approved", "recovery_checked", "recovery_watched", "step_settled", "code_fix_opened", "code_fix_settled")
     for row in db.execute(select(AuditRow.incident_id, AuditRow.event_type, AuditRow.payload, AuditRow.created_at)
                           .where(AuditRow.event_type.in_(events)).order_by(AuditRow.id)):
         trails[row.incident_id].append((row.event_type, json.loads(row.payload), row.created_at))

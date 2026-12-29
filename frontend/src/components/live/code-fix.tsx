@@ -7,7 +7,7 @@ import type { Case, CodeFix } from "@/lib/live/types";
 import { Problem, SignInFirst, Tag } from "./bits";
 import { useAction, useLive, useLoad, useSignIn } from "./provider";
 
-const STATE: Record<CodeFix["status"], { tone: "good" | "bad" | "act" | "quiet"; label: string }> = {
+export const STATES: Record<CodeFix["status"], { tone: "good" | "bad" | "act" | "quiet"; label: string }> = {
   checked: { tone: "act", label: "Dry run passed. Waiting for approval" },
   blocked: { tone: "bad", label: "Blocked" },
   opening: { tone: "act", label: "Opening the pull request" },
@@ -151,7 +151,7 @@ export function CodeFixPanel({ item }: { item: Case }) {
       )}
       {fix && !drafting && (
         <>
-          <Tag tone={STATE[fix.status].tone}>{STATE[fix.status].label}</Tag>
+          <Tag tone={STATES[fix.status].tone}>{STATES[fix.status].label}</Tag>
           <p>
             {fix.reason} Written by {fix.author}
             {fix.decided_by && `, ${fix.status === "blocked" ? "blocked" : "approved"} by ${fix.decided_by}`}.

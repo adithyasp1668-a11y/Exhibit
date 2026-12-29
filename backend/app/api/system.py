@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from ..auth import require_reviewer
 from ..schemas import ConfigOut, ReadyOut
+from ..v2.access import owner
 from ..services.system import get_config, service_health
 from ..store import CaseStore
 from .deps import get_store
@@ -28,8 +29,12 @@ def ready(store: CaseStore = Depends(get_store)) -> ReadyOut:
 
 
 @router.get("/api/config", response_model=ConfigOut, response_model_exclude_none=True)
-def read_config(config: Dict[str, Any] = Depends(get_config)) -> Dict[str, Any]:
+def read_config(request: Request, config: Dict[str, Any] = Depends(get_config)) -> Dict[str, Any]:
     """What this backend is connected to. No secrets."""
+    # Only the workspace that owns the configured repositories sees their names.
+    members = getattr(request.app.state, "v2_members", None)
+    if members is not None and members.get(getattr(request.state, "actor", None)) != owner():
+        config = {**config, "repositories": {}}
     return config
 
 

@@ -57,6 +57,11 @@ def load_sources(env: Mapping[str, str] = os.environ) -> Dict[str, Source]:
     return sources
 
 
+def owner() -> str:
+    """The workspace that the settings of this server belong to, such as its repositories."""
+    return os.getenv("EXHIBIT_WORKSPACE", "").strip() or "default"
+
+
 def load_members(env: Mapping[str, str] = os.environ) -> Dict[str, str]:
     members: Dict[str, str] = {}
     for number, item in enumerate(filter(str.strip, env.get("EXHIBIT_V2_MEMBERS", "").split(",")), 1):

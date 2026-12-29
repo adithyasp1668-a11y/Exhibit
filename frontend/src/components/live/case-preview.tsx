@@ -12,6 +12,7 @@ import {
 } from "@/lib/live/cases";
 import type { Case, Fix } from "@/lib/live/types";
 import { Problem, StateTag } from "./bits";
+import { STATES as CODE_FIX } from "./code-fix";
 
 const FIX: Record<Fix["status"], string> = {
   none: "No fix was suggested.",
@@ -138,7 +139,12 @@ export function CasePreview({
           <section>
             <h3>Fix</h3>
             <p>
-              {fix.description} {FIX[fix.status]}
+              {fix.description}{" "}
+              {item.code_fix
+                ? CODE_FIX[item.code_fix.status].label + "."
+                : fix.status === "none" && fix.description
+                  ? "This needs a change in the code."
+                  : FIX[fix.status]}
             </p>
           </section>
         )}
