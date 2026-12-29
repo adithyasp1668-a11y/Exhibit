@@ -11,7 +11,7 @@ from app import autopilot_policy
 from app.gemini_client import GeminiClient
 from app.orchestrator import InvestigationOrchestrator
 from app.runbooks import issue_type
-from app.schemas import AlertmanagerAlert, GeminiDiagnosisOut, ReviewIn, SettleIn
+from app.schemas import AlertmanagerAlert, Automation, GeminiDiagnosisOut, ReviewIn, SettleIn
 from intelligence import failover
 
 
@@ -44,7 +44,12 @@ class Shop(Ward):
                     "proposed_action": {"description": "Roll back.", "command": UNDO if scenario == "S10" else None}, "unknowns": []})
 
         stats = dict(total_tokens=0, peak_prompt_tokens=0, calls=0, retries=0, cost_usd=0, model_label="test")
-        return Counted(self.svc.store, lambda: SimpleNamespace(**stats)).investigate(case)
+        self.orchestrator = Counted(self.svc.store, lambda: SimpleNamespace(**stats))
+        return self.orchestrator.investigate(case)
+
+    def again(self, case):
+        self.svc.start_investigation(case)
+        return self.orchestrator.investigate(case)
 
     def solve(self, case, recovered="recovered"):
         action = self.svc.get(case).proposed_action.id
@@ -123,6 +128,14 @@ def test_a_blocked_repeat_stops_the_reuse(shop):
     assert shop.investigate().decision_source == "model"
 
 
+def test_investigating_again_does_not_erase_a_block(shop):
+    shop.solve(shop.investigate().id)
+    repeat = shop.investigate()
+    shop.svc.block(repeat.id, repeat.proposed_action.id, "alice", "Not this time")
+    assert shop.again(repeat.id).decision_source == "model"  # nor on the incident itself
+    assert shop.investigate().decision_source == "model"
+
+
 def test_a_failure_counts_even_if_a_later_repeat_worked(shop):
     first, second = shop.investigate(), None
     shop.solve(first.id)
@@ -145,6 +158,20 @@ def test_doubts_carry_over_and_automatic_fixes_do_not_inherit_a_persons_approval
     now = datetime.fromisoformat(shop.svc.now())
     failing = {c.label for c in autopilot_policy.judge(shop.svc.store, repeat, "default", now) if not c.ok}
     assert {"One clear cause", "Remembered fix"} <= failing
+
+
+def test_automatic_fixes_check_the_source_again(shop):
+    first = shop.investigate()
+    shop.solve(first.id)
+    saved = shop.svc.get(first.id)
+    saved.automation = Automation(status="fixed", step="Fixed", started_at=shop.svc.now())
+    shop.svc.store.update_incident(saved)
+    repeat = shop.investigate()
+    check = lambda: next(c.ok for c in autopilot_policy.judge(  # noqa: E731
+        shop.svc.store, repeat, "default", datetime.fromisoformat(shop.svc.now())) if c.label == "Remembered fix")
+    assert check()
+    shop.svc.record_review(first.id, ReviewIn(decision="reject", reason="It was something else"), "alice")
+    assert not check()
 
 
 def test_another_failure_and_a_blind_exercise_ask_the_model(shop):

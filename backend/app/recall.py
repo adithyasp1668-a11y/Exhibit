@@ -32,10 +32,24 @@ def _newest_rollout(store: CaseStore, inc: Incident, service: str) -> Tuple[Sett
     return frozenset((c.setting, c.before, c.after) for c in newest), set(newest.values())
 
 
-def _outcome(inc: Incident) -> Optional[bool]:
+def _doubted(store: CaseStore, inc: Incident) -> bool:
+    """Whether anybody ever refused the diagnosis or its fix, or it did not hold. A new investigation does not erase that."""
+    if any(row.decision != "accept" for row in inc.reviews) or any(row.event == "blocked" for row in inc.action_log):
+        return True
+    for row in store.list_audit(inc.id):
+        given = row["payload"]
+        if row["event"] == "step_settled" and given.get("result") == "not_recovered":
+            return True
+        if row["event"] == "recovery_watched" and given.get("watch", {}).get("status") in ("came_back", "not_recovered"):
+            return True
+    return False
+
+
+def outcome(store: CaseStore, inc: Incident) -> Optional[bool]:
     """Whether the diagnosis and its fix held. None when that was never established."""
-    # reviews[0] is the newest one
-    if inc.status == "rejected" or inc.corrected_cause or (inc.reviews and inc.reviews[0].decision != "accept"):
+    if _doubted(store, inc):
+        return False
+    if inc.status == "rejected" or inc.corrected_cause:
         return False
     action = inc.proposed_action
     if action and action.status == "blocked":
@@ -64,7 +78,7 @@ def _rolled_back(inc: Incident, service: str, namespace: str) -> bool:
 
 def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str) -> Optional[Known]:
     """The proven solution that fits the evidence already collected for this incident, or None."""
-    if unavailable:
+    if unavailable or _doubted(store, inc):
         return None
     metric = canonical_metric(inc.metric)
     symptom = next((step.exhibits[0] for step in inc.tool_log if step.tool == "get_metrics" and step.exhibits
@@ -72,16 +86,20 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
     if not symptom or not metric:
         return None
 
-    alike = [past for past in store.list_incidents() if past.id != inc.id and past.causes
+    alike = [past for past in store.list_incidents() if past.id != inc.id
              and (past.alert_name, past.service, past.data_source) == (inc.alert_name, inc.service, inc.data_source)
              and canonical_metric(past.metric) == metric]
     proven: Optional[Tuple[Incident, Settings, Set[str]]] = None
     for past in alike:
+        if not past.causes:
+            if _doubted(store, past):
+                return None  # its later investigation failed, so which rollout was doubted is not known
+            continue
         cause = past.causes[0]
         ours, records = _newest_rollout(store, inc, cause.service)
         if not ours or _newest_rollout(store, past, cause.service)[0] != ours:
             continue
-        held = _outcome(past)
+        held = outcome(store, past)
         if held is None:
             continue
         # One refusal or failed fix is enough to doubt it, whenever that happened.

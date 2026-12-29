@@ -10,7 +10,7 @@ import os
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from . import linking, recovery
+from . import linking, recall, recovery
 from .remediation import CommandRejected, RemediationCommand, parse_command
 from .schemas import AutomationCheck, Cause, Incident
 from .store import CaseStore
@@ -103,9 +103,9 @@ def _remembered(store: CaseStore, inc: Incident) -> List[AutomationCheck]:
     if inc.decision_source != "memory":
         return []
     past = store.get_incident(inc.solved_like or "")
-    ok = bool(past and past.automation and past.automation.status == "fixed")
+    ok = bool(past and past.automation and past.automation.status == "fixed" and recall.outcome(store, past))
     return [_check("Remembered fix", ok, f"The fix of {inc.solved_like} met every limit then." if ok
-                   else f"The fix comes from {inc.solved_like}, which people approved. A person has to approve it again.")]
+                   else f"The fix comes from {inc.solved_like}, which did not meet every limit by itself. A person has to approve it again.")]
 
 
 def _target(command: RemediationCommand, cause: Cause) -> AutomationCheck:
