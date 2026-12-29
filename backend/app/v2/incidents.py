@@ -364,12 +364,15 @@ class Incidents:
 
         def ask() -> None:
             try:
-                if self.memory.module:
+                hooks = {}
+                if self.memory.hooked:
+                    hooks = self.memory.hooks(job, answer)
+                elif self.memory.module:
                     answer["known"], answer["fingerprint"], answer["memory"] = self.memory.recall(job)
                     if answer["known"]:  # the investigator is not called, so no model can be asked
                         answer["report"] = answer["known"]
                         return
-                found = self.investigator(job)
+                found = self.investigator(job, **hooks)
                 answer["report"] = asyncio.run(_await(found)) if inspect.isawaitable(found) else found
             except Exception as error:  # whatever it is, the incident has to say that nobody found a cause
                 log.exception("The V2 investigator failed")
@@ -385,6 +388,8 @@ class Incidents:
             problem = f"The investigator failed ({answer['error']})."
         else:
             report, problem = self._valid(job, answer["report"])
+            if report and answer.get("known") and report.proposed_change is None:
+                report = report.model_copy(update={"proposed_change": answer["known"].change})
         with self._write() as db:
             self._finish(db, row, "failed" if problem else "done", problem, report,
                          self._analysis(report, answer), answer.get("fingerprint"))

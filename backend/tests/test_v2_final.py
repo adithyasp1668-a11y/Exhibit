@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from dataclasses import dataclass
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -376,6 +377,76 @@ def test_memory_has_to_be_set_up_completely(lab, monkeypatch):
         monkeypatch.setenv("EXHIBIT_V2_MEMORY", name)
         with pytest.raises(ConfigError, match=words):
             lab.start()
+
+
+@dataclass(frozen=True)
+class Signature:
+    workspace: str
+    revision: str
+    current: int
+    digest: str
+    version: int = 1
+
+
+@pytest.fixture
+def callbacks(lab, brain, monkeypatch):
+    """An investigator that asks the memory itself, with the names and rules of Member 3's MEMORY.md."""
+    brain.models = 0
+
+    def investigate(job, *, memory_lookup=None, policy_allows=None, audit=None):
+        ids, previous, reason = brain.failing(job), None, "miss"
+        signature = Signature(job.workspace, OLD, 6543, "f" * 64)
+        try:
+            found = memory_lookup(signature)
+            if len(found) == 1:
+                assert found[0].signature == signature and found[0].successful and found[0].independently_verified
+                allowed = policy_allows(signature, found[0].approved_action)
+                previous, reason = (found[0].incident_id, "verified_match") if allowed else (None, "policy_denied")
+            audit(SimpleNamespace(evidence_ids=tuple(ids), reason=reason, previous=previous, prevention={
+                "service": "catalog", "setting": "DB_PORT", "must_equal": 5432}))
+        except Exception:
+            previous = None
+        brain.models += previous is None
+        return Report(incident_id=job.incident_id, findings=[Finding(service="catalog", summary="The port is closed", supporting_ids=ids)])
+
+    monkeypatch.setitem(sys.modules, "stand_in", SimpleNamespace(
+        evaluate=lambda: None, Resolution=SimpleNamespace, investigate=investigate))
+    lab.start()
+    return brain
+
+
+def test_an_investigator_that_asks_the_memory_itself(lab, callbacks):
+    first = solve(lab, callbacks)
+    known, = lab.get("/resolutions").json()["items"]
+    assert known["fingerprint"]["parts"]["current"] == "6543" and known["prevention"][0]["expected"] == "5432"
+    for number in (2, 3):  # the third time two resolutions with the same change exist, which is no doubt
+        incident = again(lab, f"tx-{number}")
+        seen = callbacks.look()
+        assert callbacks.models == 1
+        analysis = seen["analysis"]
+        assert (analysis["decision_source"], analysis["memory"], analysis["model_requests"]) == ("memory", "hit", 0)
+        assert analysis["previous_incident_id"] == first
+        assert lab.get(f"/incidents/{incident}").json()["report"]["proposed_change"] == FIX
+        assert lab.review(incident, decision="accept", cause=None).status_code == 200
+        assert fix(lab, incident)["state"] == "verified"
+        close(lab, incident)
+        first = incident
+
+
+@pytest.mark.parametrize("reading,policy,words", [
+    ({"config": {"DB_PORT": "6000"}}, {}, "value that was replaced"), ({}, {"config_keys": []}, "policy"), ({}, {"mode": "observe"}, "policy")])
+def test_the_own_checks_also_bind_that_investigator(lab, callbacks, reading, policy, words):
+    solve(lab, callbacks)
+    again(lab, **reading)
+    lab.policy(**policy)
+    seen = callbacks.look()["analysis"]
+    assert (seen["memory"], seen["decision_source"], callbacks.models) == ("miss", "rules", 2) and words in seen["memory_detail"]
+
+
+def test_that_memory_needs_its_own_investigator(lab, callbacks, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_V2_INVESTIGATOR", "app.v2.investigator:member3")
+    with pytest.raises(ConfigError, match="belongs to it"):
+        lab.start()
 
 
 # --- what a model was really asked ---

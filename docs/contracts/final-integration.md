@@ -106,7 +106,7 @@ Also new and optional in the `Report`, for the prevention advice:
 1. When an investigation starts, Exhibit asks the module for a fingerprint and keeps it with the incident.
 2. It looks up verified resolutions with the same fingerprint, version, workspace and environment.
 3. With candidates, it asks the module which one fits. Then it checks the answer itself, see below.
-4. On a hit the investigator is not called at all. The report names the earlier cause and proposes the same change. A person reviews the diagnosis, and the change needs a new plan, test, approval and signature.
+4. On a hit no model is asked, because the investigator is not called at all (or, with Member 3's callbacks, skips its model). The report names the earlier cause and proposes the same change. A person reviews the diagnosis, and the change needs a new plan, test, approval and signature.
 5. On a miss, or if the module fails, the normal investigation runs.
 
 A resolution is stored only when a plan became `verified` and a person had confirmed the cause. It is withdrawn for good when a reviewer rejects or corrects a diagnosis that came from it, or when the same change later ends as `not_recovered`.
@@ -143,6 +143,10 @@ def match(job: Job, candidates: list[Resolution]) -> MemoryMatch: ...
 - Neither function may call a model, the network or the database.
 - `candidates` has at most five, the newest first.
 - Both share the 90 seconds of the investigation.
+
+#### Member 3's callbacks
+
+`v2_investigation.memory` has another form, and Exhibit supports it under the same setting. The investigator then compares the failure itself and calls `memory_lookup`, `policy_allows` and `audit`, as described in `backend/v2_investigation/MEMORY.md`. The refusals above still apply: `audit` raises when one of them objects, and the investigator goes on with its normal work. Exhibit keeps the fields of the signature as `parts` and offers only the newest resolution of each change. The advice from `audit` is stored only once the change is verified.
 
 ### Memory on the website
 

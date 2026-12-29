@@ -4,6 +4,7 @@ Member 3's module recognises a failure and picks a candidate. This file stores, 
 the evidence and the policy of right now. On a match the investigator is not called, so no model is asked.
 
     EXHIBIT_V2_MEMORY=package.module    with fingerprint(job) and match(job, candidates)
+    EXHIBIT_V2_MEMORY=v2_investigation.memory    asked by Member 3's investigator itself, see Memory.hooks
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import inspect
 import json
 import logging
 import os
+from dataclasses import fields
+from datetime import datetime
 from importlib import import_module
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
@@ -37,11 +40,20 @@ def load_module(name: Optional[str] = None) -> Any:
         found = import_module(name)
     except (ImportError, ValueError) as error:
         raise ConfigError(f"EXHIBIT_V2_MEMORY cannot be loaded ({type(error).__name__})") from None
-    if not all(callable(getattr(found, function, None)) for function in ("fingerprint", "match")):
+    if not hooked(found) and not all(callable(getattr(found, function, None)) for function in ("fingerprint", "match")):
         raise ConfigError("EXHIBIT_V2_MEMORY must name a module with the functions fingerprint and match")
     if not os.getenv("EXHIBIT_V2_INVESTIGATOR", ""):
         raise ConfigError("EXHIBIT_V2_MEMORY needs EXHIBIT_V2_INVESTIGATOR for failures that it does not know")
+    if hooked(found):
+        from .incidents import load_investigator
+        if "memory_lookup" not in inspect.signature(load_investigator()).parameters:
+            raise ConfigError("EXHIBIT_V2_MEMORY needs the investigator that belongs to it")
     return found
+
+
+def hooked(module: Any) -> bool:
+    """Whether the investigator asks this memory itself, in the middle of its work."""
+    return all(callable(getattr(module, name, None)) for name in ("evaluate", "Resolution"))
 
 
 def _call(function: Any, *given: Any) -> Any:
@@ -83,17 +95,22 @@ def against(job: Job, known: Resolution, match: MemoryMatch) -> str:
         shown = newest(known.service, lambda item: item.deployed_sha)
         if shown is None or shown.stale or shown.deployed_sha != known.base_revision:
             return f"{known.service} is not known to run the revision that was replaced then."
+    return refused(job, known, match.supporting_ids)
+
+
+def refused(job: Job, known: Resolution, evidence_ids: List[str]) -> str:
+    """What the policy says against this change now."""
     allowed = policy.find(job.workspace, job.environment)
     if allowed.mode == "observe":
         return "The policy is read-only, so no change may be suggested."
     return " ".join(allowed.permits(PlanIn(
         service=known.service, base_revision=known.base_revision, change=known.change,
-        evidence_ids=match.supporting_ids, reason="A verified solution")))
+        evidence_ids=evidence_ids, reason="A verified solution")))
 
 
 class Memory:
     def __init__(self, engine: Any, module: Any) -> None:
-        self._engine, self.module = engine, module
+        self._engine, self.module, self.hooked = engine, module, hooked(module)
 
     # -- using --------------------------------------------------------------------------------
 
@@ -128,6 +145,58 @@ class Memory:
             log.exception("The V2 memory failed")
             return None, mark, {"memory": "unavailable", "memory_detail": f"The memory failed ({type(error).__name__})."}
 
+    def hooks(self, job: Job, answer: Dict[str, Any]) -> Dict[str, Any]:
+        """The three callbacks of Member 3's investigator. It asks its model only when they lead to no verified solution.
+
+        It compares the failure. The checks in `against` still apply. When one of them objects, `audit` raises, and the
+        investigator then goes on as if there were no memory.
+        """
+        offered: Dict[Any, Resolution] = {}
+        answer["memory"] = {"memory": "miss", "memory_detail": "The evidence is not enough to recognise the failure."}
+
+        def lookup(signature: Any) -> List[Any]:
+            try:
+                parts = {field.name: getattr(signature, field.name) for field in fields(signature)}
+                mark = Fingerprint(version=f"m3-{signature.version}", value=signature.digest,
+                                   parts={name: str(value) for name, value in parts.items()})
+                answer["fingerprint"] = mark.model_dump(mode="json")
+                for known in self._candidates(job, mark):  # the newest of each change, since repeating one is no doubt
+                    change = known.change
+                    if change.type == "set_config" and change.from_value.isdigit() and change.to_value.isdigit():
+                        offered.setdefault((change.key, int(change.from_value), int(change.to_value)), known)
+                return [self.module.Resolution(
+                    signature=type(signature)(**{name: type(value)(known.fingerprint.parts[name]) for name, value in parts.items()}),
+                    incident_id=known.incident_id, verified_at=datetime.fromisoformat(known.verified_at),
+                    independently_verified=True, successful=True, approved_action=action) for action, known in offered.items()]
+            except Exception as error:
+                log.exception("The V2 memory failed")
+                answer["memory"] = {"memory": "unavailable", "memory_detail": f"The memory failed ({type(error).__name__})."}
+                raise
+
+        def allows(signature: Any, action: Any) -> bool:
+            return action in offered and not refused(job, offered[action], [job.evidence[0].evidence_id])
+
+        def audit(review: Any) -> None:
+            answer["fingerprint"]["prevention"] = [{
+                "check": "intended_config", "service": review.prevention["service"], "key": review.prevention["setting"],
+                "expected": str(review.prevention["must_equal"]), "summary": "Compare this setting with the port of the health check."}]
+            if review.previous is None:
+                answer["memory"] = {"memory": "miss", "memory_detail": {
+                    "miss": "No verified solution is known for this failure.", "policy_denied": "The policy does not allow that change now.",
+                }.get(review.reason, f"Not reused: {review.reason.replace('_', ' ')}.")}
+                return
+            chosen = next(item for item in offered.values() if item.incident_id == review.previous)
+            said = {"resolution_id": chosen.resolution_id, "previous_incident_id": chosen.incident_id}
+            problem = against(job, chosen, MemoryMatch(resolution_id=chosen.resolution_id, reason=review.reason,
+                                                       supporting_ids=list(review.evidence_ids)))
+            if problem:
+                answer["memory"] = {"memory": "miss", "memory_detail": problem, **said}
+                raise ValueError(problem)
+            answer["memory"] = {"memory": "hit", "memory_detail": "The same failure, revision and ports as in an earlier incident.", **said}
+            answer["known"] = chosen
+
+        return {"memory_lookup": lookup, "policy_allows": allows, "audit": audit}
+
     def _candidates(self, job: Job, fingerprint: Fingerprint) -> List[Resolution]:
         row = ResolutionRow
         with self._engine.connect() as db:
@@ -145,6 +214,7 @@ class Memory:
         mark = json.loads(incident.fingerprint) if incident.fingerprint else None
         if mark is None or cause is None or cause["service"] != plan["service"]:
             return
+        advice = mark.pop("prevention", None)
         report = json.loads(incident.report) if incident.report else {}
         resolution = str(uuid4())
         db.execute(insert(ResolutionRow).values(
@@ -153,7 +223,7 @@ class Memory:
             verified_at=base.now().isoformat(), withdrawn_reason="", data=base.canonical({
                 "fingerprint": mark, "check_service": plan["check_service"], "cause": redact_text(cause["summary"]),
                 "evidence_ids": cause["evidence_ids"], "change": plan["change"], "base_revision": plan["base_revision"],
-                "prevention": report.get("prevention", []), "verification_ids": plan["verification"]["evidence_ids"]})))
+                "prevention": advice or report.get("prevention", []), "verification_ids": plan["verification"]["evidence_ids"]})))
         base.note(db, incident.workspace, incident.environment, base.SYSTEM, "memory", "stored", "", incident.id, plan["plan_id"],
                   resolution_id=resolution)
 
