@@ -63,6 +63,8 @@ Use a separate settings file and database. For the CustomWorks rehearsal `run.py
 | `APPROVAL_SIGNING_KEY_FILE` | Private Ed25519 key, for the backend only. The connector gets the public half |
 | `EXHIBIT_V2_INVESTIGATOR` | `v2_investigation.integration:investigate` |
 | `EXHIBIT_V2_PORT_BINDING` | Which source reports the running port and which one the intended port |
+| `EXHIBIT_V2_MEMORY` | Optional. The module that recognises a failure that was solved before. Needs `EXHIBIT_V2_INVESTIGATOR` |
+| `EXHIBIT_V2_SANDBOX`, `EXHIBIT_V2_SANDBOX_TOKEN` | Optional. The registered test faults, see [the contract](contracts/final-integration.md#sandbox). Whoever starts one also needs `lab_operator` in `EXHIBIT_ROLES` |
 | `EXHIBIT_V2_WORKFLOWS` | Optional. A folder of workflow files, read at start. Monitoring incidents need none |
 | `NEXT_PUBLIC_EXHIBIT_V2=1` | Shows the V2 pages. It is fixed when the website is built. `run.py` sets it whenever `EXHIBIT_V2=1` |
 

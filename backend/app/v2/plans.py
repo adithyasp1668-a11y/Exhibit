@@ -288,12 +288,22 @@ class Plans:
             if row.state == "applied":
                 found = doc["verification"] = self._proof(db, doc)
                 self._save(db, row, doc, "applied" if found["result"] == "waiting" else found["result"])
+                self._remember(db, row, doc, found["result"])
                 if found["result"] != "waiting" or actor != base.SYSTEM:
                     self._note(db, doc, actor, "verification", {"waiting": "not_confirmed"}.get(found["result"], found["result"]),
                                base.failed(found["checks"]), evidence_ids=found["evidence_ids"])
             else:
                 base.need(doc.get("applied_at"), "This change was not applied, so there is nothing to verify.")
         return self.get(workspace, plan_id, actor)
+
+    def _remember(self, db: Any, row: Any, doc: Dict[str, Any], result: str) -> None:
+        """Only a proven change becomes a verified solution, and one that failed takes the same earlier solution back."""
+        if result in ("verified", "not_recovered"):
+            incident = self.incidents.row(db, row.workspace, row.incident_id)
+            if result == "verified":
+                self.incidents.memory.keep(db, incident, self.incidents.cause(incident), doc)
+            else:
+                self.incidents.memory.failed(db, incident, doc)
 
     def reconcile(self, workspace: str, plan_id: str, given: Settlement, actor: str) -> Dict[str, Any]:
         """For what neither the executor nor the readings can answer. A person decides, with evidence from afterwards."""
@@ -309,6 +319,7 @@ class Plans:
             if given.outcome == "applied":
                 doc["applied_at"] = doc["dispatched_at"]  # the earliest it can have been
             self._save(db, row, doc, {"not_applied": "failed"}.get(given.outcome, given.outcome))
+            self._remember(db, row, doc, given.outcome)
             self._note(db, doc, actor, "reconciliation", given.outcome, given.reason, evidence_ids=[given.evidence_id])
 
         self._attempt(workspace, plan_id, actor, "reconciliation", step)

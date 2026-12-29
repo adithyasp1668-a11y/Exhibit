@@ -69,7 +69,7 @@ What is connected right now, for each environment. It never contains a key.
 
 ## Model usage
 
-Every incident now has `analysis`. It is `null` until the investigation ended.
+Every incident now has `analysis`. It is `null` until the investigation ended, and for incidents that were investigated before this version.
 
 ```json
 {"decision_source": "memory", "provider": null, "model": null, "model_requests": 0, "fallback_reason": "",
@@ -235,6 +235,7 @@ Exhibit calls four routes with `Authorization: Bearer <EXHIBIT_V2_SANDBOX_TOKEN>
 - `state` is `running`, `stopping`, `cleaned_up` or `cleanup_failed`.
 - Repeating a `POST` with a known `experiment_id` changes nothing and answers with its state.
 - 400, 401, 403, 409 and 422 mean that nothing was injected. 404 means that the ID is unknown.
+- Refuse an order whose `ends_at` has passed. Exhibit relies on it when a start got lost.
 - **Clean up at `ends_at` by yourself,** also when Exhibit is not running. Exhibit asks for a stop after that time as a second safeguard.
 - Report symptoms through the normal sources only. Never send the scenario, the cause or the fix as evidence.
 

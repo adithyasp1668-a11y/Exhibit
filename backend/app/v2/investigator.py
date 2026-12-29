@@ -14,10 +14,11 @@ from intelligence.models import stamp
 from v2_investigation import Snapshot, investigate
 
 from . import base
-from .contract import Evidence, Finding, Job, Report
+from .contract import Evidence, Finding, Job, Report, Usage
 
 SOURCES = {"call_ok": "trace", "call_failed": "trace", "connection_refused": "trace", "revision_changed": "deployment",
            "dns_ok": "probe", "endpoints_ready": "probe", "auth_ok": "probe", "error_percent": "metric", "log_error": "log"}
+NO_MODEL = Usage(requests=0, status="local_rules")  # these rules have no way to ask one
 NEWEST = 5  # of each check and result, so that a finding never cites more than a report may hold
 GAPS = {
     "revision_changed": "No deployment was reported.", "dns_ok": "Nobody checked whether the name resolves.",
@@ -38,7 +39,7 @@ async def member3(job: Job) -> Report:
               if item.probe and not item.stale and re.fullmatch("[0-9a-f]{40}", item.deployed_sha or "")]
     failed = next((item for item in usable if item.probe.check in ("connection_refused", "call_failed")), None)
     if failed is None:
-        return Report(incident_id=job.incident_id, gaps=["No source reported a fresh failed call with its trace and revision."])
+        return Report(incident_id=job.incident_id, usage=NO_MODEL, gaps=["No source reported a fresh failed call with its trace and revision."])
     pair = dict(workspace=job.workspace, environment=job.environment, service=failed.service, dependency=failed.probe.dependency)
     groups: Dict[Any, List[Evidence]] = defaultdict(list)
     for item in usable:  # newest first
@@ -58,7 +59,7 @@ async def member3(job: Job) -> Report:
         return [names[name].evidence_id for name in given]
 
     return Report(
-        incident_id=job.incident_id,
+        incident_id=job.incident_id, usage=NO_MODEL,
         findings=[Finding(
             # A dependency that is not ready is itself the cause. Anything else is about how the caller reaches it.
             service=item["dependency"] if item["cause"] == "unavailable" else item["service"],

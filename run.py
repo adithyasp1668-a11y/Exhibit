@@ -132,10 +132,11 @@ def check_basics(found: Found) -> None:
 def check_v2(found: Found) -> None:
     """The same readers that the backend uses, so both refuse the same settings."""
     from app import autopilot_policy
-    from app.v2 import policy
+    from app.v2 import policy, sandbox
     from app.v2.access import ConfigError, load_members, load_sources
     from app.v2.contract import load_workflows
     from app.v2.incidents import load_investigator
+    from app.v2.memory import load_module
 
     def read(what):
         try:
@@ -153,6 +154,8 @@ def check_v2(found: Found) -> None:
         read(lambda: load_workflows(ROOT / workflows))
     investigator = os.getenv("EXHIBIT_V2_INVESTIGATOR", "")
     read(load_investigator)
+    read(load_module)
+    check_sandbox(found, read(sandbox.read) or [], members)
     if not sources:
         found.warnings.append("EXHIBIT_V2_SOURCES is empty, so no monitor can open an incident.")
     if not members:
@@ -162,6 +165,17 @@ def check_v2(found: Found) -> None:
     check_people(found, members, policies)
     check_ports_binding(found, sources, investigator)
     check_gemini(found, {(workspace, environment) for workspace, environment, _ in sources}, investigator)
+
+
+def check_sandbox(found: Found, sandboxes, members) -> None:
+    roles = {tuple(part.strip() for part in item.split(":", 1)) for item in os.getenv("EXHIBIT_ROLES", "").split(",")}
+    for entry in sandboxes:
+        name = f"{entry.workspace}/{entry.environment}"
+        found.notes.append(f"{name}: test faults can be started here: {', '.join(entry.scenarios)}.")
+        starters = [actor for actor, workspace in members.items() if workspace == entry.workspace
+                    and {(actor, "operator"), (actor, "lab_operator")} <= roles]
+        if not starters:
+            found.warnings.append(f"{name}: nobody may start a test fault. It needs the roles operator and lab_operator in EXHIBIT_ROLES.")
 
 
 def check_people(found: Found, members, policies) -> None:

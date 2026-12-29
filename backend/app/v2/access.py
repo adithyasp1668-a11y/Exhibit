@@ -11,7 +11,7 @@ from __future__ import annotations
 import hmac
 import os
 import re
-from typing import Dict, Mapping, NamedTuple, Optional
+from typing import Dict, Mapping, NamedTuple, Optional, Tuple
 
 from fastapi import HTTPException
 
@@ -21,6 +21,7 @@ from .base import SYSTEM
 
 MIN_TOKEN_LENGTH = 32
 NAME = r"[a-z][a-z0-9_-]{0,63}"
+KEY_PERMISSIONS = ("events", "service_snapshots")  # all that an API key can ever be allowed to send
 OTHER_TOKENS = ("EVENT_TOKEN", "LAB_READ_TOKEN", "LAB_EXEC_TOKEN", "ALERTMANAGER_TOKEN", "OBSERVE_TOKEN")
 
 
@@ -32,6 +33,7 @@ class Source(NamedTuple):
     workspace: str
     name: str
     environment: str = "default"
+    permissions: Tuple[str, ...] = (*KEY_PERMISSIONS, "observations")
 
 
 def load_sources(env: Mapping[str, str] = os.environ) -> Dict[str, Source]:

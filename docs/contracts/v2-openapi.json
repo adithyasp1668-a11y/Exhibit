@@ -19,6 +19,102 @@
     "title": "Accepted",
     "type": "object"
    },
+   "Analysis": {
+    "description": "How the investigation came to its answer.",
+    "properties": {
+     "decision_source": {
+      "enum": [
+       "memory",
+       "model",
+       "rules",
+       "none"
+      ],
+      "title": "Decision Source",
+      "type": "string"
+     },
+     "fallback_reason": {
+      "default": "",
+      "title": "Fallback Reason",
+      "type": "string"
+     },
+     "memory": {
+      "default": "off",
+      "enum": [
+       "hit",
+       "miss",
+       "unavailable",
+       "off"
+      ],
+      "title": "Memory",
+      "type": "string"
+     },
+     "memory_detail": {
+      "default": "",
+      "title": "Memory Detail",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "model_requests": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model Requests"
+     },
+     "previous_incident_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous Incident Id"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "resolution_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolution Id"
+     }
+    },
+    "required": [
+     "decision_source"
+    ],
+    "title": "Analysis",
+    "type": "object"
+   },
    "ApiKey": {
     "properties": {
      "created_at": {
@@ -27,6 +123,11 @@
      },
      "created_by": {
       "title": "Created By",
+      "type": "string"
+     },
+     "environment": {
+      "default": "default",
+      "title": "Environment",
       "type": "string"
      },
      "expires_at": {
@@ -58,6 +159,21 @@
        }
       ],
       "title": "Last Used At"
+     },
+     "permissions": {
+      "default": [
+       "events",
+       "service_snapshots"
+      ],
+      "items": {
+       "enum": [
+        "events",
+        "service_snapshots"
+       ],
+       "type": "string"
+      },
+      "title": "Permissions",
+      "type": "array"
      },
      "revoked_at": {
       "anyOf": [
@@ -156,7 +272,9 @@
        "rejection",
        "execution",
        "verification",
-       "reconciliation"
+       "reconciliation",
+       "memory",
+       "sandbox"
       ],
       "title": "Kind",
       "type": "string"
@@ -246,6 +364,51 @@
      "state"
     ],
     "title": "AuthorizationResult",
+    "type": "object"
+   },
+   "Capability": {
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "granted": {
+      "title": "Granted",
+      "type": "boolean"
+     },
+     "last_received_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Received At"
+     },
+     "name": {
+      "enum": [
+       "metrics",
+       "business_events",
+       "request_checks",
+       "logs",
+       "traces",
+       "configuration",
+       "repository_access",
+       "approved_execution"
+      ],
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "granted",
+     "detail",
+     "last_received_at"
+    ],
+    "title": "Capability",
     "type": "object"
    },
    "Cause": {
@@ -373,6 +536,131 @@
     "title": "ConflictOut",
     "type": "object"
    },
+   "ConnectedService": {
+    "properties": {
+     "healthy": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Healthy"
+     },
+     "last_observed_at": {
+      "title": "Last Observed At",
+      "type": "string"
+     },
+     "service": {
+      "title": "Service",
+      "type": "string"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "stale": {
+      "title": "Stale",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "service",
+     "source",
+     "last_observed_at",
+     "stale",
+     "healthy"
+    ],
+    "title": "ConnectedService",
+    "type": "object"
+   },
+   "ConnectedSource": {
+    "properties": {
+     "credential": {
+      "enum": [
+       "api_key",
+       "server"
+      ],
+      "title": "Credential",
+      "type": "string"
+     },
+     "key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Id"
+     },
+     "last_received_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Received At"
+     },
+     "may_send": {
+      "items": {
+       "type": "string"
+      },
+      "title": "May Send",
+      "type": "array"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "receiving",
+       "quiet",
+       "never"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "credential",
+     "key_id",
+     "may_send",
+     "last_received_at",
+     "status"
+    ],
+    "title": "ConnectedSource",
+    "type": "object"
+   },
+   "ConnectionOut": {
+    "properties": {
+     "environments": {
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentConnection"
+      },
+      "title": "Environments",
+      "type": "array"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "environments"
+    ],
+    "title": "ConnectionOut",
+    "type": "object"
+   },
    "CreatedKey": {
     "properties": {
      "created_at": {
@@ -381,6 +669,11 @@
      },
      "created_by": {
       "title": "Created By",
+      "type": "string"
+     },
+     "environment": {
+      "default": "default",
+      "title": "Environment",
       "type": "string"
      },
      "expires_at": {
@@ -416,6 +709,21 @@
        }
       ],
       "title": "Last Used At"
+     },
+     "permissions": {
+      "default": [
+       "events",
+       "service_snapshots"
+      ],
+      "items": {
+       "enum": [
+        "events",
+        "service_snapshots"
+       ],
+       "type": "string"
+      },
+      "title": "Permissions",
+      "type": "array"
      },
      "revoked_at": {
       "anyOf": [
@@ -515,6 +823,53 @@
      "revision"
     ],
     "title": "DeployRevision",
+    "type": "object"
+   },
+   "EnvironmentConnection": {
+    "properties": {
+     "capabilities": {
+      "items": {
+       "$ref": "#/components/schemas/Capability"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "profile": {
+      "enum": [
+       "observe",
+       "recommend",
+       "controlled"
+      ],
+      "title": "Profile",
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ConnectedService"
+      },
+      "title": "Services",
+      "type": "array"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/ConnectedSource"
+      },
+      "title": "Sources",
+      "type": "array"
+     }
+    },
+    "required": [
+     "environment",
+     "profile",
+     "capabilities",
+     "sources",
+     "services"
+    ],
+    "title": "EnvironmentConnection",
     "type": "object"
    },
    "EnvironmentList": {
@@ -795,6 +1150,228 @@
     "title": "Execution",
     "type": "object"
    },
+   "Experiment": {
+    "properties": {
+     "authorized_by": {
+      "title": "Authorized By",
+      "type": "string"
+     },
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "ends_at": {
+      "title": "Ends At",
+      "type": "string"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "incident_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Incident Ids",
+      "type": "array"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+     },
+     "started_at": {
+      "title": "Started At",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "running",
+       "stopping",
+       "cleaned_up",
+       "refused",
+       "unknown",
+       "cleanup_failed"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "experiment_id",
+     "environment",
+     "scenario_id",
+     "state",
+     "detail",
+     "reason",
+     "authorized_by",
+     "started_at",
+     "ends_at",
+     "finished_at",
+     "incident_ids"
+    ],
+    "title": "Experiment",
+    "type": "object"
+   },
+   "ExperimentIn": {
+    "additionalProperties": false,
+    "properties": {
+     "authorize": {
+      "const": true,
+      "description": "The person confirms that this fault may be injected now",
+      "title": "Authorize",
+      "type": "boolean"
+     },
+     "duration_s": {
+      "maximum": 900.0,
+      "minimum": 30.0,
+      "title": "Duration S",
+      "type": "integer"
+     },
+     "environment": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Environment",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 400,
+      "minLength": 5,
+      "title": "Reason",
+      "type": "string"
+     },
+     "scenario_id": {
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+      "title": "Scenario Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "environment",
+     "scenario_id",
+     "duration_s",
+     "reason",
+     "authorize"
+    ],
+    "title": "ExperimentIn",
+    "type": "object"
+   },
+   "ExperimentOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "duration_s": {
+      "maximum": 900,
+      "minimum": 30,
+      "title": "Duration S",
+      "type": "integer"
+     },
+     "ends_at": {
+      "title": "Ends At",
+      "type": "string"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+     },
+     "scenario_id": {
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+      "title": "Scenario Id",
+      "type": "string"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "experiment_id",
+     "workspace",
+     "environment",
+     "scenario_id",
+     "duration_s",
+     "ends_at"
+    ],
+    "title": "ExperimentOrder",
+    "type": "object"
+   },
+   "ExperimentPage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Experiment"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "items",
+     "total"
+    ],
+    "title": "ExperimentPage",
+    "type": "object"
+   },
+   "ExperimentState": {
+    "additionalProperties": false,
+    "properties": {
+     "detail": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Detail",
+      "type": "string"
+     },
+     "experiment_id": {
+      "title": "Experiment Id",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "running",
+       "stopping",
+       "cleaned_up",
+       "cleanup_failed"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "experiment_id",
+     "state"
+    ],
+    "title": "ExperimentState",
+    "type": "object"
+   },
    "Finding": {
     "additionalProperties": false,
     "properties": {
@@ -859,6 +1436,39 @@
     "title": "Finding",
     "type": "object"
    },
+   "Fingerprint": {
+    "additionalProperties": false,
+    "description": "The same value for the same kind of failure. `parts` is what a person may see of it.",
+    "properties": {
+     "parts": {
+      "maxProperties": 20,
+      "patternProperties": {
+       "^[a-z][a-z0-9_-]{0,63}$": {
+        "maxLength": 200,
+        "type": "string"
+       }
+      },
+      "title": "Parts",
+      "type": "object"
+     },
+     "value": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Value",
+      "type": "string"
+     },
+     "version": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$",
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "value"
+    ],
+    "title": "Fingerprint",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -877,6 +1487,16 @@
      "affected": {
       "title": "Affected",
       "type": "integer"
+     },
+     "analysis": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Analysis"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "business_state": {
       "enum": [
@@ -1065,6 +1685,16 @@
      "affected": {
       "title": "Affected",
       "type": "integer"
+     },
+     "analysis": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Analysis"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "business_state": {
       "enum": [
@@ -1362,9 +1992,86 @@
     "title": "KeyList",
     "type": "object"
    },
+   "MemoryMatch": {
+    "additionalProperties": false,
+    "properties": {
+     "confidence": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Confidence"
+     },
+     "conflicting_ids": {
+      "items": {
+       "pattern": "^(event|observation):[a-z][a-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Conflicting Ids",
+      "type": "array"
+     },
+     "reason": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     },
+     "resolution_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resolution Id"
+     },
+     "supporting_ids": {
+      "items": {
+       "pattern": "^(event|observation):[a-z][a-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Supporting Ids",
+      "type": "array"
+     },
+     "uncertainty": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Uncertainty",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "MemoryMatch",
+    "type": "object"
+   },
    "NewKey": {
     "additionalProperties": false,
     "properties": {
+     "environment": {
+      "default": "default",
+      "description": "Where the system runs",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Environment",
+      "type": "string"
+     },
      "expires_in_days": {
       "anyOf": [
        {
@@ -1379,6 +2086,24 @@
       "default": 90,
       "description": "null means it never expires",
       "title": "Expires In Days"
+     },
+     "permissions": {
+      "default": [
+       "events",
+       "service_snapshots"
+      ],
+      "description": "What the key may send",
+      "items": {
+       "enum": [
+        "events",
+        "service_snapshots"
+       ],
+       "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 1,
+      "title": "Permissions",
+      "type": "array"
      },
      "source": {
       "description": "The system that will use the key, for example production",
@@ -2043,6 +2768,64 @@
     "title": "PolicyOut",
     "type": "object"
    },
+   "Prevention": {
+    "additionalProperties": false,
+    "description": "Advice for people. Exhibit runs nothing from it.",
+    "properties": {
+     "check": {
+      "enum": [
+       "intended_config",
+       "endpoint_exists",
+       "healthy_before_deploy",
+       "duplicate_protection"
+      ],
+      "title": "Check",
+      "type": "string"
+     },
+     "expected": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9._:/-]{0,200}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "service": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Service",
+      "type": "string"
+     },
+     "summary": {
+      "maxLength": 300,
+      "minLength": 5,
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "check",
+     "service",
+     "summary"
+    ],
+    "title": "Prevention",
+    "type": "object"
+   },
    "Preview": {
     "additionalProperties": false,
     "properties": {
@@ -2229,6 +3012,14 @@
       ],
       "title": "Model"
      },
+     "prevention": {
+      "items": {
+       "$ref": "#/components/schemas/Prevention"
+      },
+      "maxItems": 5,
+      "title": "Prevention",
+      "type": "array"
+     },
      "proposed_change": {
       "anyOf": [
        {
@@ -2264,12 +3055,183 @@
       ],
       "title": "Risk",
       "type": "string"
+     },
+     "usage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Usage"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
      "incident_id"
     ],
     "title": "Report",
+    "type": "object"
+   },
+   "Resolution": {
+    "description": "A change that worked once, as proven by a source. It carries no approval, so using it again needs a new one.",
+    "properties": {
+     "base_revision": {
+      "title": "Base Revision",
+      "type": "string"
+     },
+     "cause": {
+      "title": "Cause",
+      "type": "string"
+     },
+     "change": {
+      "discriminator": {
+       "mapping": {
+        "deploy_revision": "#/components/schemas/DeployRevision",
+        "set_config": "#/components/schemas/SetConfig"
+       },
+       "propertyName": "type"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/SetConfig"
+       },
+       {
+        "$ref": "#/components/schemas/DeployRevision"
+       }
+      ],
+      "title": "Change"
+     },
+     "check_service": {
+      "title": "Check Service",
+      "type": "string"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "evidence_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+     },
+     "fingerprint": {
+      "$ref": "#/components/schemas/Fingerprint"
+     },
+     "incident_id": {
+      "title": "Incident Id",
+      "type": "string"
+     },
+     "last_matched_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Matched At"
+     },
+     "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+     },
+     "prevention": {
+      "items": {
+       "$ref": "#/components/schemas/Prevention"
+      },
+      "title": "Prevention",
+      "type": "array"
+     },
+     "resolution_id": {
+      "title": "Resolution Id",
+      "type": "string"
+     },
+     "service": {
+      "title": "Service",
+      "type": "string"
+     },
+     "times_matched": {
+      "title": "Times Matched",
+      "type": "integer"
+     },
+     "verification_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Verification Ids",
+      "type": "array"
+     },
+     "verified_at": {
+      "title": "Verified At",
+      "type": "string"
+     },
+     "withdrawn_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Withdrawn At"
+     },
+     "withdrawn_reason": {
+      "title": "Withdrawn Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "resolution_id",
+     "environment",
+     "incident_id",
+     "plan_id",
+     "fingerprint",
+     "service",
+     "check_service",
+     "cause",
+     "evidence_ids",
+     "change",
+     "base_revision",
+     "prevention",
+     "verified_at",
+     "verification_ids",
+     "withdrawn_at",
+     "withdrawn_reason",
+     "times_matched",
+     "last_matched_at"
+    ],
+    "title": "Resolution",
+    "type": "object"
+   },
+   "ResolutionPage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Resolution"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "workspace": {
+      "title": "Workspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "items",
+     "total"
+    ],
+    "title": "ResolutionPage",
     "type": "object"
    },
    "Retry": {
@@ -2372,6 +3334,125 @@
      "reviewed_at"
     ],
     "title": "ReviewOut",
+    "type": "object"
+   },
+   "SandboxEnvironment": {
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "max_duration_s": {
+      "title": "Max Duration S",
+      "type": "integer"
+     },
+     "scenarios": {
+      "items": {
+       "$ref": "#/components/schemas/Scenario"
+      },
+      "title": "Scenarios",
+      "type": "array"
+     }
+    },
+    "required": [
+     "environment",
+     "available",
+     "detail",
+     "max_duration_s",
+     "scenarios"
+    ],
+    "title": "SandboxEnvironment",
+    "type": "object"
+   },
+   "SandboxOut": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "environments": {
+      "items": {
+       "$ref": "#/components/schemas/SandboxEnvironment"
+      },
+      "title": "Environments",
+      "type": "array"
+     },
+     "may_start": {
+      "title": "May Start",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled",
+     "may_start",
+     "environments"
+    ],
+    "title": "SandboxOut",
+    "type": "object"
+   },
+   "Scenario": {
+    "additionalProperties": false,
+    "properties": {
+     "baseline_detail": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Baseline Detail",
+      "type": "string"
+     },
+     "baseline_healthy": {
+      "title": "Baseline Healthy",
+      "type": "boolean"
+     },
+     "description": {
+      "maxLength": 500,
+      "title": "Description",
+      "type": "string"
+     },
+     "scenario_id": {
+      "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
+      "title": "Scenario Id",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "scenario_id",
+     "title",
+     "description",
+     "baseline_healthy"
+    ],
+    "title": "Scenario",
+    "type": "object"
+   },
+   "Scenarios": {
+    "additionalProperties": false,
+    "properties": {
+     "scenarios": {
+      "items": {
+       "$ref": "#/components/schemas/Scenario"
+      },
+      "maxItems": 50,
+      "title": "Scenarios",
+      "type": "array"
+     }
+    },
+    "required": [
+     "scenarios"
+    ],
+    "title": "Scenarios",
     "type": "object"
    },
    "ServiceSample": {
@@ -3007,6 +4088,77 @@
     "title": "TransactionPage",
     "type": "object"
    },
+   "Usage": {
+    "additionalProperties": false,
+    "description": "What an investigation really asked a model. Every request that left counts, also a failed one.",
+    "properties": {
+     "input_tokens": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "requests": {
+      "maximum": 20.0,
+      "minimum": 0.0,
+      "title": "Requests",
+      "type": "integer"
+     },
+     "status": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "requests"
+    ],
+    "title": "Usage",
+    "type": "object"
+   },
    "ValidationError": {
     "properties": {
      "ctx": {
@@ -3231,9 +4383,89 @@
     ]
    }
   },
+  "/api/v2/connection": {
+   "get": {
+    "description": "Who may send what, what the policy allows, and what really arrived. Never contains a key.",
+    "operationId": "connected_api_v2_connection_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConnectionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Connected",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
   "/api/v2/environments": {
    "get": {
-    "description": "Those with a policy, a source, a transaction or an incident. GET /policy/{environment} says what is allowed there.",
+    "description": "Those with a policy, a source, a key, a transaction or an incident. GET /policy/{environment} says what is allowed there.",
     "operationId": "environments_api_v2_environments_get",
     "parameters": [
      {
@@ -5559,6 +6791,710 @@
     "summary": "Current Policy",
     "tags": [
      "v2"
+    ]
+   }
+  },
+  "/api/v2/resolutions": {
+   "get": {
+    "description": "Changes that a source proved to work, also those that were withdrawn since. Newest first.",
+    "operationId": "resolutions_api_v2_resolutions_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "environment",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Environment"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResolutionPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Resolutions",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/resolutions/{resolution_id}": {
+   "get": {
+    "operationId": "resolution_api_v2_resolutions__resolution_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "resolution_id",
+      "required": true,
+      "schema": {
+       "title": "Resolution Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Resolution"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Resolution",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/sandbox": {
+   "get": {
+    "description": "The registered scenarios as the adapter describes them. `enabled` is false when nothing is registered.",
+    "operationId": "sandboxes_api_v2_sandbox_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SandboxOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Sandboxes",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/sandbox/experiments": {
+   "get": {
+    "operationId": "experiments_api_v2_sandbox_experiments_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Experiments",
+    "tags": [
+     "v2"
+    ]
+   },
+   "post": {
+    "description": "Asks Member 4's adapter for one registered fault, with an end. Needs the roles operator and lab_operator.",
+    "operationId": "start_experiment_api_v2_sandbox_experiments_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExperimentIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Experiment"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Start Experiment",
+    "tags": [
+     "v2 decisions"
+    ]
+   }
+  },
+  "/api/v2/sandbox/experiments/{experiment_id}": {
+   "get": {
+    "operationId": "experiment_api_v2_sandbox_experiments__experiment_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Experiment"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "summary": "Experiment",
+    "tags": [
+     "v2"
+    ]
+   }
+  },
+  "/api/v2/sandbox/experiments/{experiment_id}/stop": {
+   "post": {
+    "operationId": "stop_experiment_api_v2_sandbox_experiments__experiment_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Experiment"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unauthorized"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Unprocessable Content"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Stop Experiment",
+    "tags": [
+     "v2 decisions"
     ]
    }
   },

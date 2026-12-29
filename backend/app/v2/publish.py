@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
-from . import api, contract, executor
+from . import api, contract, executor, sandbox
 
 FOLDER = Path(__file__).resolve().parents[3] / "docs" / "contracts"
 OPENAPI, SAMPLES = FOLDER / "v2-openapi.json", FOLDER / "v2-samples"
@@ -38,7 +38,8 @@ def schema() -> Dict[str, Any]:
         app.include_router(router)
     found = app.openapi()
     # Two parties are not reached through this API, but build against the same file.
-    theirs = [contract.Job, contract.Report, executor.Ordered, executor.Signed, executor.Preview, executor.Operation]
+    theirs = [contract.Job, contract.Report, executor.Ordered, executor.Signed, executor.Preview, executor.Operation,
+              contract.Fingerprint, contract.MemoryMatch, sandbox.Scenarios, sandbox.ExperimentOrder, sandbox.ExperimentState]
     _, extra = models_json_schema([(model, "validation") for model in theirs], ref_template="#/components/schemas/{model}")
     for name, model in extra["$defs"].items():
         found["components"]["schemas"].setdefault(name, model)

@@ -269,6 +269,25 @@ class Finding(_In):
     confidence: Optional[Literal["low", "medium", "high"]] = None
 
 
+class Usage(_In):
+    """What an investigation really asked a model. Every request that left counts, also a failed one."""
+    provider: Optional[str] = Field(default=None, max_length=40)
+    model: Optional[str] = Field(default=None, max_length=100)
+    requests: Annotated[StrictInt, Field(ge=0, le=20)]
+    status: str = Field(default="", max_length=100)
+    input_tokens: Optional[Annotated[StrictInt, Field(ge=0)]] = None
+    output_tokens: Optional[Annotated[StrictInt, Field(ge=0)]] = None
+
+
+class Prevention(_In):
+    """Advice for people. Exhibit runs nothing from it."""
+    check: Literal["intended_config", "endpoint_exists", "healthy_before_deploy", "duplicate_protection"]
+    service: Slug
+    key: Optional[ConfigKey] = None
+    expected: Optional[ConfigValue] = None
+    summary: str = Field(min_length=5, max_length=300)
+
+
 class Report(_In):
     """The most likely cause first. No findings means the evidence was not enough, which is a valid answer."""
     incident_id: str
@@ -278,15 +297,78 @@ class Report(_In):
     risk: Literal["low", "medium", "high", "unknown"] = "unknown"
     # For the service of the first finding. A suggestion only: a person has to propose the plan.
     proposed_change: Optional[Change] = None
+    usage: Optional[Usage] = None  # null: the investigator did not say. That is not the same as no request
+    prevention: List[Prevention] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode="after")
     def _grounded(self) -> "Report":
+        if self.model and self.usage and not self.usage.requests:
+            raise ValueError("a model that was not asked can't have answered")
         if self.proposed_change and not self.findings:
             raise ValueError("a change needs a finding")
         return self
 
     def cited(self) -> set:
         return {i for finding in self.findings for i in (*finding.supporting_ids, *finding.conflicting_ids)}
+
+
+# --- verified solutions (Member 3 recognises a failure, Exhibit stores and checks) ---
+
+class Fingerprint(_In):
+    """The same value for the same kind of failure. `parts` is what a person may see of it."""
+    version: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,31}$")]
+    value: Digest
+    parts: Dict[Slug, Annotated[str, Field(max_length=200)]] = Field(default_factory=dict, max_length=20)
+
+
+class MemoryMatch(_In):
+    resolution_id: Optional[str] = Field(default=None, max_length=64)  # null: none of the candidates fits
+    reason: str = Field(min_length=1, max_length=300)
+    supporting_ids: List[EvidenceId] = Field(default_factory=list, max_length=20)
+    conflicting_ids: List[EvidenceId] = Field(default_factory=list, max_length=20)
+    confidence: Optional[Literal["low", "medium", "high"]] = None
+    uncertainty: str = Field(default="", max_length=300)
+
+
+class Resolution(BaseModel):
+    """A change that worked once, as proven by a source. It carries no approval, so using it again needs a new one."""
+    resolution_id: str
+    environment: str
+    incident_id: str
+    plan_id: str
+    fingerprint: Fingerprint
+    service: str
+    check_service: str
+    cause: str
+    evidence_ids: List[str]
+    change: Change
+    base_revision: str
+    prevention: List[Prevention]
+    verified_at: str
+    verification_ids: List[str]
+    withdrawn_at: Optional[str]
+    withdrawn_reason: str
+    times_matched: int
+    last_matched_at: Optional[str]
+
+
+class ResolutionPage(BaseModel):
+    workspace: str
+    items: List[Resolution]
+    total: int
+
+
+class Analysis(BaseModel):
+    """How the investigation came to its answer."""
+    decision_source: Literal["memory", "model", "rules", "none"]
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    model_requests: Optional[int] = None  # null: nobody reported it
+    fallback_reason: str = ""
+    memory: Literal["hit", "miss", "unavailable", "off"] = "off"
+    memory_detail: str = ""
+    resolution_id: Optional[str] = None
+    previous_incident_id: Optional[str] = None
 
 
 # --- what a person sends ---
@@ -454,6 +536,7 @@ class IncidentOut(BaseModel):
     service_state: Literal["unknown", "failing", "healthy"]
     business_state: Literal["open", "settled"]  # stays open when monitoring opened it, because no transaction is known
     investigation: Investigation
+    analysis: Optional[Analysis] = None  # null until the investigation ended
 
 
 class IncidentPage(BaseModel):
@@ -539,7 +622,7 @@ class AuditOut(BaseModel):
     actor: str
     actor_type: Literal["person", "system", "source"]
     kind: Literal["incident", "investigation", "diagnosis", "transaction", "proposal", "approval", "rejection",
-                  "execution", "verification", "reconciliation"]
+                  "execution", "verification", "reconciliation", "memory", "sandbox"]
     result: str
     reason: str
     data: Dict[str, Any]
@@ -568,6 +651,44 @@ class SnapshotList(BaseModel):
 class EnvironmentList(BaseModel):
     workspace: str
     items: List[str]
+
+
+class Capability(BaseModel):
+    name: Literal["metrics", "business_events", "request_checks", "logs", "traces", "configuration", "repository_access",
+                  "approved_execution"]
+    granted: bool  # what the server would accept right now
+    detail: str
+    last_received_at: Optional[str]  # what really arrived
+
+
+class ConnectedSource(BaseModel):
+    source: str
+    credential: Literal["api_key", "server"]
+    key_id: Optional[str]
+    may_send: List[str]
+    last_received_at: Optional[str]
+    status: Literal["receiving", "quiet", "never"]
+
+
+class ConnectedService(BaseModel):
+    service: str
+    source: str
+    last_observed_at: str
+    stale: bool
+    healthy: Optional[bool]  # null: no request check
+
+
+class EnvironmentConnection(BaseModel):
+    environment: str
+    profile: Literal["observe", "recommend", "controlled"]
+    capabilities: List[Capability]
+    sources: List[ConnectedSource]
+    services: List[ConnectedService]
+
+
+class ConnectionOut(BaseModel):
+    workspace: str
+    environments: List[EnvironmentConnection]
 
 
 class PolicyOut(BaseModel):

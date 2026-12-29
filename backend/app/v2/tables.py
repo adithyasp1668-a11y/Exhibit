@@ -11,7 +11,7 @@ from typing import Optional
 from sqlalchemy import Engine, Index, Integer, Text, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-VERSION = 3
+VERSION = 4
 
 
 class V2Base(DeclarativeBase):
@@ -96,6 +96,9 @@ class ApiKeyRow(V2Base):
     last_used_at: Mapped[Optional[str]] = mapped_column(Text)
     revoked_by: Mapped[Optional[str]] = mapped_column(Text)
     revoked_at: Mapped[Optional[str]] = mapped_column(Text)
+    # Since schema version 4. Older keys keep what they could do.
+    environment: Mapped[str] = mapped_column(Text, server_default="default")
+    permissions: Mapped[str] = mapped_column(Text, server_default="events service_snapshots")
 
 
 class ObservationRow(V2Base):
@@ -139,6 +142,9 @@ class IncidentRow(V2Base):
     report: Mapped[Optional[str]] = mapped_column(Text)
     review: Mapped[Optional[str]] = mapped_column(Text)
     service: Mapped[str] = mapped_column(Text, server_default="")  # since schema version 3
+    # Since schema version 4: how the investigation decided, and the fingerprint of the failure as it was then.
+    analysis: Mapped[Optional[str]] = mapped_column(Text)
+    fingerprint: Mapped[Optional[str]] = mapped_column(Text)
 
 
 class AffectedRow(V2Base):
@@ -166,6 +172,44 @@ class PlanRow(V2Base):
     created_at: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[str] = mapped_column(Text)
     data: Mapped[str] = mapped_column(Text)
+
+
+class ResolutionRow(V2Base):
+    """A change that a source proved to work, for a cause that a person confirmed. Its history is in the audit trail."""
+
+    __tablename__ = "v2_resolutions"
+    __table_args__ = (Index("v2_resolutions_by_fingerprint", "workspace", "environment", "fingerprint", "version"),)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    version: Mapped[str] = mapped_column(Text)
+    incident_id: Mapped[str] = mapped_column(Text)
+    plan_id: Mapped[str] = mapped_column(Text, unique=True)
+    service: Mapped[str] = mapped_column(Text)
+    verified_at: Mapped[str] = mapped_column(Text)
+    data: Mapped[str] = mapped_column(Text)
+    withdrawn_at: Mapped[Optional[str]] = mapped_column(Text)
+    withdrawn_reason: Mapped[str] = mapped_column(Text, server_default="")
+
+
+class ExperimentRow(V2Base):
+    __tablename__ = "v2_experiments"
+    __table_args__ = (
+        # A second experiment in the same environment is refused by the database itself.
+        Index("v2_one_experiment", "workspace", "environment", unique=True, sqlite_where=text("finished_at IS NULL")),
+    )
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text)
+    environment: Mapped[str] = mapped_column(Text)
+    scenario_id: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text, server_default="")
+    reason: Mapped[str] = mapped_column(Text)
+    authorized_by: Mapped[str] = mapped_column(Text)
+    started_at: Mapped[str] = mapped_column(Text)
+    ends_at: Mapped[str] = mapped_column(Text)
+    finished_at: Mapped[Optional[str]] = mapped_column(Text)
 
 
 class AuditRow(V2Base):
@@ -200,7 +244,7 @@ def upgrade(engine: Engine) -> None:
     if stored and stored > VERSION:
         raise NewerSchema(f"The V2 tables have schema version {stored}. This code knows version {VERSION}.")
     have = {table.name: {column["name"] for column in known.get_columns(table.name)}
-            for table in (TransactionRow.__table__, IncidentRow.__table__) if known.has_table(table.name)}
+            for table in (TransactionRow.__table__, IncidentRow.__table__, ApiKeyRow.__table__) if known.has_table(table.name)}
     V2Base.metadata.create_all(engine)
     with engine.execution_options(writes=True).begin() as db:
         for name, columns in have.items():

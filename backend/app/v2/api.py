@@ -1,7 +1,8 @@
 """V2 routes. A source sends evidence with its own credential or API key. Everything else needs a signed-in member of the workspace.
 
 Roles come from sessions.authorize: a route that ends in /review needs a reviewer, any other write needs an operator.
-Only POST /plans/{plan_id}/execute reaches a customer's system, and only with a plan that a person approved.
+Only POST /plans/{plan_id}/execute reaches a customer's system, and only with a plan that a person approved. The routes
+under /sandbox reach a registered test environment.
 """
 
 from __future__ import annotations
@@ -20,16 +21,17 @@ from sqlalchemy import func, select
 from .. import autopilot_policy, sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
-from . import base, github_map, policy
+from . import base, connection, github_map, policy, sandbox
 from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
 from .contract import (
-    Accepted, AuditPage, Closing, Decision, EnvironmentList, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn,
-    PlanIn, PlanOut, PlanPage, PolicyOut, Problem, Review, ServiceSnapshot, Settlement, SnapshotList, TransactionDetail,
+    Accepted, AuditPage, Closing, ConnectionOut, Decision, EnvironmentList, Event, Execution, IncidentDetail, IncidentPage, Observation, OutcomeIn,
+    PlanIn, PlanOut, PlanPage, PolicyOut, Problem, Resolution, ResolutionPage, Review, ServiceSnapshot, Settlement, SnapshotList, TransactionDetail,
     TransactionPage, load_workflows,
 )
 from .incidents import Incidents, load_investigator
 from .github_app import AuthorizationResult, GitHubApps, InstallRequest
 from .keys import ApiKey, ApiKeys, CreatedKey, KeyLimit, KeyList, NewKey
+from .memory import load_module
 from .ledger import EventConflict, Ledger, UnknownWorkflow
 from .plans import Plans
 from .tables import AuditRow, IncidentRow, TransactionRow
@@ -59,11 +61,14 @@ def mount(app: FastAPI, store: CaseStore) -> None:
     app.state.v2_sources = load_sources()
     app.state.v2_members = members = load_members()
     policy.read()
-    investigator = load_investigator()
+    sandbox.read()
+    investigator, memory = load_investigator(), load_module()
     app.state.v2 = Ledger(store.engine)
-    app.state.v2_incidents = Incidents(app.state.v2, investigator)
+    app.state.v2_incidents = Incidents(app.state.v2, investigator, memory)
     app.state.v2_plans = Plans(app.state.v2_incidents, lambda actor, workspace: may_review(members, actor, workspace))
-    app.state.v2_work = {"v2-investigations": app.state.v2_incidents.investigate, "v2-changes": app.state.v2_plans.follow_up}
+    app.state.v2_experiments = sandbox.Experiments(store.engine)
+    app.state.v2_work = {"v2-investigations": app.state.v2_incidents.investigate, "v2-changes": app.state.v2_plans.follow_up,
+                         "v2-experiments": app.state.v2_experiments.follow_up}
     app.state.v2_keys = ApiKeys(store.engine)
     app.state.v2_github = GitHubApps(store.engine)
     directory = os.getenv("EXHIBIT_V2_WORKFLOWS", "")
@@ -98,6 +103,11 @@ def require_observer(request: Request, authorization: str = Header(""), source: 
     return source
 
 
+def permitted(source: Source, what: str) -> None:
+    if what not in source.permissions:
+        raise HTTPException(403, f"This API key may not send {what.replace('_', ' ')}.")
+
+
 def workspace_of(request: Request, actor: str = Depends(require_reviewer)) -> str:
     workspace = request.app.state.v2_members.get(actor)
     if workspace is None:
@@ -110,6 +120,7 @@ def workspace_of(request: Request, actor: str = Depends(require_reviewer)) -> st
 
 @intake.post("/events", status_code=202)
 def receive(event: Event, request: Request, source: Source = Depends(require_source)) -> Dict[str, Any]:
+    permitted(source, "events")
     try:
         stored = request.app.state.v2.record(source.workspace, source.name, event, source.environment)
     except UnknownWorkflow as error:
@@ -132,6 +143,7 @@ def observe(observation: Observation, request: Request, source: Source = Depends
 
 @intake.post("/service-snapshots", status_code=202)
 def receive_snapshot(snapshot: ServiceSnapshot, request: Request, source: Source = Depends(require_source)):
+    permitted(source, "service_snapshots")
     try:
         stored = request.app.state.v2.record_snapshot(source.workspace, source.name, snapshot, source.environment)
     except ValueError as error:
@@ -149,18 +161,60 @@ def service_snapshots(request: Request, workspace: str = Depends(workspace_of)) 
     return {"sources": request.app.state.v2_incidents.snapshots(workspace)}
 
 
-@reading.get("/environments", response_model=EnvironmentList)
-def environments(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
-    """Those with a policy, a source, a transaction or an incident. GET /policy/{environment} says what is allowed there."""
+def _environments(request: Request, workspace: str) -> List[str]:
     found = {source.environment for source in request.app.state.v2_sources.values() if source.workspace == workspace}
     try:
         found |= {entry.environment for entry in policy.read() if entry.workspace == workspace}
     except ConfigError:
         pass  # an unreadable policy must not hide the rest
+    found |= {key.environment for key in request.app.state.v2_keys.list(workspace) if key.status == "active"}
     with request.app.state.store.engine.connect() as db:
         for table in (TransactionRow, IncidentRow):
             found.update(db.scalars(select(table.environment).where(table.workspace == workspace).distinct()))
-    return {"workspace": workspace, "items": sorted(found)}
+    return sorted(found)
+
+
+@reading.get("/environments", response_model=EnvironmentList)
+def environments(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """Those with a policy, a source, a key, a transaction or an incident. GET /policy/{environment} says what is allowed there."""
+    return {"workspace": workspace, "items": _environments(request, workspace)}
+
+
+@reading.get("/connection", response_model=ConnectionOut)
+def connected(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """Who may send what, what the policy allows, and what really arrived. Never contains a key."""
+    state = request.app.state
+    repositories = [*state.v2_github.info(workspace)["repositories"], *github_map.repositories(workspace)]
+    return connection.describe(state.store.engine, workspace, _environments(request, workspace), state.v2_sources.values(),
+                               state.v2_keys.list(workspace), state.v2.snapshots(workspace), list(dict.fromkeys(repositories)))
+
+
+@reading.get("/resolutions", response_model=ResolutionPage)
+def resolutions(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset,
+                environment: Optional[str] = Query(None, max_length=64)) -> Dict[str, Any]:
+    """Changes that a source proved to work, also those that were withdrawn since. Newest first."""
+    return {"workspace": workspace, **request.app.state.v2_incidents.memory.list(workspace, limit, offset, environment)}
+
+
+@reading.get("/resolutions/{resolution_id}", response_model=Resolution)
+def resolution(resolution_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_incidents.memory.get(workspace, resolution_id)
+
+
+@reading.get("/sandbox", response_model=sandbox.SandboxOut, responses=problems(503))
+def sandboxes(request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """The registered scenarios as the adapter describes them. `enabled` is false when nothing is registered."""
+    return request.app.state.v2_experiments.offered(workspace, request.state.actor)
+
+
+@reading.get("/sandbox/experiments", response_model=sandbox.ExperimentPage)
+def experiments(request: Request, workspace: str = Depends(workspace_of), limit: int = Limit, offset: int = Offset) -> Dict[str, Any]:
+    return {"workspace": workspace, **request.app.state.v2_experiments.list(workspace, limit, offset)}
+
+
+@reading.get("/sandbox/experiments/{experiment_id}", response_model=sandbox.Experiment)
+def experiment(experiment_id: str, request: Request, workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_experiments.get(workspace, experiment_id)
 
 
 @reading.get("/transactions", response_model=TransactionPage)
@@ -291,6 +345,19 @@ def verify(plan_id: str, request: Request, actor: str = Depends(require_reviewer
 def reconcile(plan_id: str, body: Settlement, request: Request, actor: str = Depends(require_reviewer),
               workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
     return request.app.state.v2_plans.reconcile(workspace, plan_id, body, actor)
+
+
+@deciding.post("/sandbox/experiments", response_model=sandbox.Experiment, status_code=202)
+def start_experiment(body: sandbox.ExperimentIn, request: Request, actor: str = Depends(require_reviewer),
+                     workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    """Asks Member 4's adapter for one registered fault, with an end. Needs the roles operator and lab_operator."""
+    return request.app.state.v2_experiments.start(workspace, body, actor)
+
+
+@deciding.post("/sandbox/experiments/{experiment_id}/stop", response_model=sandbox.Experiment, status_code=202)
+def stop_experiment(experiment_id: str, request: Request, actor: str = Depends(require_reviewer),
+                    workspace: str = Depends(workspace_of)) -> Dict[str, Any]:
+    return request.app.state.v2_experiments.stop(workspace, experiment_id, actor)
 
 
 @managing.get("", response_model=KeyList)
