@@ -42,8 +42,8 @@ function NewKey({ made, close }: { made: CreatedKey; close: () => void }) {
         <span role="status">{copied}</span>
       </div>
       <p className="quiet-note">
-        For the Exhibit CLI, paste this key into guided setup or set{" "}
-        <code>EXHIBIT_API_KEY</code> in your telemetry worker. The Prometheus
+        Set <code>EXHIBIT_API_KEY</code> in your backend environment. Use it as
+        the Bearer token when sending events or service snapshots. The Prometheus
         connector uses <code>EXHIBIT_V2_TOKEN</code>.
       </p>
     </section>

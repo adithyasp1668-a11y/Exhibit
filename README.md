@@ -25,6 +25,36 @@ Built in Bengaluru by **Team Telepath**.
 
 ---
 
+## Connect a backend to Exhibit
+
+Create a workspace key in **Data sources → API keys** and save it as `EXHIBIT_API_KEY` in the connected service’s server-side environment. Its backend or monitoring worker must send the data. For example, a Node.js monitoring job can call this function with its measured request rate, error percentage and p95 latency. Use `null` for a missing measurement.
+
+```js
+async function sendMetrics(requestsPerSecond, errorPercent, p95Ms) {
+  const key = process.env.EXHIBIT_API_KEY;
+  if (!key) throw new Error("Set EXHIBIT_API_KEY in the backend environment");
+
+  const response = await fetch("https://exhibit-duaj.onrender.com/api/v2/service-snapshots", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sampled_at: new Date().toISOString(),
+      services: [{
+        service: "customworks",
+        requests_per_second: requestsPerSecond,
+        error_percent: errorPercent,
+        p95_ms: p95Ms,
+      }],
+    }),
+  });
+  if (response.status !== 202) throw new Error(`Exhibit returned HTTP ${response.status}`);
+}
+```
+
+For self-hosted Exhibit, use your backend origin in the URL. After an accepted snapshot, check **Data sources → Connected services**. Send workflow events to `POST /api/v2/events` using the same key. Logs and traces require configured telemetry sources. See the [V2 API contract](docs/contracts/v2.md).
+
 ## Tech Stack
 
 | Layer | Technologies |

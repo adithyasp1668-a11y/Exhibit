@@ -14,7 +14,3 @@ eval/.simulator-kubeconfig.yaml
 /.venv/
 /integration/customworks/.local/
 /eval/review-local/
-
-
-# Local Exhibit CLI package
-/exhibit-cli-*.tgz

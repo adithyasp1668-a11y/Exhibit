@@ -184,7 +184,7 @@ This is the target for real customers, from the [V2 plan](EXHIBIT_V2.md). Dashed
 flowchart TB
     SRC["Metrics, logs, traces,<br/>deployments"]
     GIT["Git repositories"]
-    CON["Read-only connector<br/>set up by the Exhibit CLI"]
+    CON["Read-only connector<br/>configured in the customer environment"]
     MAP["Service map<br/>service, code, version"]
     API["Workspaces, sign-in<br/>and alerts"]
     JOBS["Investigation worker<br/>and evidence checks"]
@@ -258,7 +258,7 @@ flowchart LR
 | Stage | Deliverable | Done when |
 |---|---|---|
 | **0 · Today** | Investigation, limits, automatic fixes on the simulator, workflow tracking | A clear fault is fixed and an unclear one goes to a person, on the simulator |
-| **1 · Read-only pilot** | CLI, connector, Git access, service map, separate customers | An existing application on two hosting providers is connected, with sources and separation verified |
+| **1 · Read-only pilot** | API key setup, connector, Git access, service map, separate customers | An existing application on two hosting providers is connected, with sources and separation verified |
 | **2 · Controlled changes** | Isolated tests, approved pull requests, verified deployment | An alert leads to an approved pull request and a verified deployment in staging, and expired approvals, failed checks and rollback are tested |
 | **3 · Production rollout** | Customer policies, access removal, audit export, backups | Recovery time and wrong diagnoses are measured before automation grows |
 

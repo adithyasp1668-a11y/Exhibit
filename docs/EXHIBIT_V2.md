@@ -62,13 +62,13 @@ Keep one versioned contract across all profiles. Record each profile as untested
 
 ### After the sprint
 
-Finish all three deployment profiles, supervised CLI installation, multi-provider onboarding, managed access, policy comparison and production hardening. The order below describes the product lifecycle. It does not commit every integration to the remaining hours.
+Finish all three deployment profiles, server-side API key setup, multi-provider onboarding, managed access, policy comparison and production hardening. The order below describes the product lifecycle. It does not commit every integration to the remaining hours.
 
 ## Current foundation
 
 - The [V2 event API](../backend/app/v2/api.py) accepts authenticated workflow events and scopes reads to a workspace. [Versioned workflows](../backend/app/v2/contract.py) preserve completed steps and distinguish a rejection from an unknown outcome.
 - The [CustomWorks lab](../integration/customworks/README.md) documents Prometheus, Loki and Jaeger. Verify a workspace-scoped historical evidence path before relying on it. Reuse the [Prometheus connector](../integration/prometheus_connector.py) for numeric aggregates via POST /api/v2/service-snapshots and verify with GET /api/v2/service-snapshots.
-- The [investigator](../backend/app/orchestrator.py) supports Gemini and OpenAI. Compact mode collects evidence before one diagnosis request. Agent mode can select tools. Claude, Git integration, the CLI and customer code deployment are planned.
+- The [investigator](../backend/app/orchestrator.py) supports Gemini and OpenAI. Compact mode collects evidence before one diagnosis request. Agent mode can select tools. Claude, Git integration and customer code deployment are planned.
 - V1 has [incident linking](../backend/app/linking.py) and [reviewed recovery](../backend/app/cases.py). V2 needs environment-specific identity and independent verification before those controls can apply to a customer deployment.
 
 - [Controlled autopilot](../backend/app/autopilot.py) exists separately. M2 must check its policy and keep unattended changes disabled for this sprint. Every modification requires explicit human approval. Confirm the effective setting before any lab test.
@@ -77,10 +77,8 @@ Finish all three deployment profiles, supervised CLI installation, multi-provide
 
 ```mermaid
 flowchart LR
-  Developer --> CLI[Exhibit CLI]
-  CLI -->|Enroll| API[Exhibit API]
-  CLI -->|Configure| Connector[Customer connector]
-  Connector -->|Outbound HTTPS| API
+  Developer -->|Set backend environment variable| Connector[Customer connector]
+  Connector -->|Send events and snapshots| API[Exhibit API]
   Git[Git provider] -->|Authorized revisions| Map[Service map]
   Connector -->|Runtime evidence| Map
   Alerts[Alerts and events] --> API
@@ -98,13 +96,13 @@ flowchart LR
   Verify --> API
 ```
 
-The CLI installs configuration once. A supervised connector runs independently of the developer's terminal. It polls Exhibit for authorized evidence requests or maintains an outbound connection. The API never needs an inbound route into the customer's network. The connector accepts typed read requests for registered services and time windows. Repository writes use a separate Git identity.
+A supervised connector runs independently of the developer's terminal. It polls Exhibit for authorized evidence requests or maintains an outbound connection. The API never needs an inbound route into the customer's network. The connector accepts typed read requests for registered services and time windows. Repository writes use a separate Git identity.
 
 ## Implementation sequence
 
 ### 1. Connect a project
 
-A workspace owner registers the application and environment, then creates a scoped API key in Exhibit. Proposed CLI commands are `exhibit init`, `exhibit connect` and `exhibit doctor`. Installation should work from a project root and be safe to repeat.
+A workspace owner registers the application and environment, then creates a scoped API key in Exhibit. Store the key as `EXHIBIT_API_KEY` in the connected backend environment. The application or monitoring worker reads it when sending events and service snapshots.
 
 - Generate a reviewable manifest with service names, repository paths and source aliases. Keep keys in a secret manager or OS credential store. Exchange the enrollment key for a revocable connector credential. Never include credentials in Git, command arguments or diagnostics.
 - Configure the connector as a managed process. Show last contact, version, permissions and source health. Allow a customer to rotate credentials and disconnect one environment.
@@ -244,7 +242,7 @@ Retain Next.js and FastAPI. Keep SQLite for the local lab. For shared deployment
 | Member 1 | Registration, customer portal, onboarding, service map, diagnosis review and deployment status |
 | Member 2 | Workspace isolation, identity, entitlements, event contract, deployment approvals and audit records |
 | Member 3 | Git source mapping, evidence selection, Claude integration, cited diagnoses, usage reporting and Shadow Mode comparisons |
-| Member 4 | CLI, deployment metadata, connector permissions, source redaction and pilot measurements |
+| Member 4 | API key setup, deployment metadata, connector permissions, source redaction and pilot measurements |
 
 Agree on workspace identity, event schemas, permission checks and failure behavior before parallel implementation. Keep the pilot behind a feature flag. Require a third-party onboarding exercise, tenant isolation tests and V1 regression results before expanding access.
 
