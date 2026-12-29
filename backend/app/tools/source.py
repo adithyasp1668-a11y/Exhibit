@@ -8,20 +8,24 @@ from __future__ import annotations
 import base64
 import math
 import os
+import posixpath
 import re
 import subprocess
 import tempfile
+import threading
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
-from .redact import redact_text
+from .redact import mask_keys, redact_text
 
 REPO = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*")
 SHA = re.compile(r"[0-9a-f]{40}")
 SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".py", ".go", ".java"}
 SKIP = {"node_modules", "vendor", "dist", "build", "test", "tests", "__tests__", "fixtures", "data", "scripts", "docs"}
-MAX_FILES, MAX_BYTES, WINDOW, SNIPPETS, BUDGET_S = 24, 150_000, 24, 3, 20
+MAX_FILES, MAX_BYTES, WINDOW, SNIPPETS, BUDGET_S = 24, 150_000, 24, 3, 10
+_LATEST: Dict[str, Tuple[str, Dict[str, str]]] = {}
+_LOCK = threading.Lock()
 PROTOCOLS = "https"
 COMMON = set("""about after again alert answer answers because before checkout code could customer does error expected failed failure
 false from have into returns same service should shop steps still that them then there they this true when with without wrong
@@ -86,18 +90,39 @@ def _snippets(files: Dict[str, str], terms: List[str]) -> List[Tuple[str, int, i
             chosen.append((path, start + 1, min(start + WINDOW, len(flat[path]))))
         if len(chosen) == SNIPPETS:
             break
-    return chosen
+    rule = _imported(files, flat, weight, chosen[:2])
+    return [*chosen[:SNIPPETS - 1], rule] if rule and rule[0] not in {path for path, _, _ in chosen[:2]} else chosen
+
+
+def _imported(files: Dict[str, str], flat: Dict[str, List[str]], weight: Dict[str, float],
+              shown: List[Tuple[str, int, int]]) -> Optional[Tuple[str, int, int]]:
+    """The passage behind a name that the best passages use, such as the rule of a check. From a local JavaScript import."""
+    best = None
+    for path, first, last in shown:
+        passage = "\n".join(files[path].split("\n")[first - 1:last])
+        for line in files[path].split("\n"):
+            found = re.search(r"""(?:require\(|from\s+)['"](\.[^'"]+)['"]""", line)
+            if not found or not any(re.search(rf"\b{name}\b", passage.replace(line, "")) for name in re.findall(r"[A-Za-z_$][\w$]{3,}", line.split(found[0])[0])
+                                    if name not in ("const", "import")):
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), found[1]))
+            target = next((t for t in (target, *(target + end for end in (".js", ".ts", ".tsx"))) if t in flat), None)
+            if target is None:
+                continue
+            values = [sum(weight[t] for t in weight if t in row) for row in flat[target]]
+            peak = max(range(len(values)), key=values.__getitem__)
+            score = values[peak] / math.sqrt(len(values))  # a word means more in a short file
+            if score and (best is None or score > best[0]):
+                start = max(1, peak + 1 - WINDOW // 2)
+                best = score, (target, start, min(start + WINDOW - 1, len(flat[target])))
+    return best[1] if best else None
 
 
 def _address(repo: str) -> str:
     return f"https://github.com/{repo}.git"
 
 
-def _checkout(repo: str, text: str) -> Tuple[str, Dict[str, str]]:
-    """The newest commit of the default branch and its likeliest source files.
-
-    git fetches one commit without its large files. GitHub's API would allow 60 requests an hour, shared by a whole host.
-    """
+def _git(folder: str, *args: str, given: bytes = b"") -> bytes:
     env = {"PATH": os.environ.get("PATH", ""), "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_ALLOW_PROTOCOL": PROTOCOLS, "GIT_NO_LAZY_FETCH": "1"}
     token = os.getenv("EXHIBIT_V2_GITHUB_TOKEN", "").strip()
@@ -105,29 +130,50 @@ def _checkout(repo: str, text: str) -> Tuple[str, Dict[str, str]]:
         basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
         env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
                    GIT_CONFIG_VALUE_0=f"Authorization: Basic {basic}")
-    with tempfile.TemporaryDirectory() as folder:
-        def git(*args: str, given: bytes = b"") -> bytes:
-            return subprocess.run(["git", *args], cwd=folder, env=env, input=given, capture_output=True, timeout=BUDGET_S, check=True).stdout
+    return subprocess.run(["git", *args], cwd=folder, env=env, input=given, capture_output=True, timeout=BUDGET_S, check=True).stdout
 
-        git("clone", "--quiet", "--bare", "--depth", "1", "--single-branch", "--no-tags",
-            f"--filter=blob:limit={MAX_BYTES}", _address(repo), ".")
-        sha = git("rev-parse", "HEAD").decode().strip()
+
+def _read(repo: str) -> Tuple[str, Dict[str, str]]:
+    """The newest commit of the default branch and all its source files. A commit never changes, so it is read once."""
+    with tempfile.TemporaryDirectory() as folder:
+        newest = _git(folder, "ls-remote", _address(repo), "HEAD").decode().split()[0]
+        known = _LATEST.get(repo)
+        if known and known[0] == newest:
+            return known
+        _git(folder, "clone", "--quiet", "--bare", "--depth", "1", "--single-branch", "--no-tags",
+             f"--filter=blob:limit={MAX_BYTES}", _address(repo), ".")
+        sha = _git(folder, "rev-parse", "HEAD").decode().strip()
         if not SHA.fullmatch(sha):
             raise ValueError("Invalid commit")
         tree = {}
-        for row in git("ls-tree", "-r", "-z", "HEAD").decode("utf-8", "replace").split("\0"):
+        for row in _git(folder, "ls-tree", "-r", "-z", "HEAD").decode("utf-8", "replace").split("\0"):
             kind, _, path = row.partition("\t")
-            if path and kind.split()[0].startswith("100"):  # a normal file, not a link or a submodule
+            if path and kind.split()[0].startswith("100") and PurePosixPath(path).suffix in SUFFIXES:  # no link, no submodule
                 tree[path] = kind.split()[2]
-        paths = _candidates(list(tree), text)
-        raw, files = git("cat-file", "--batch", given="".join(f"{tree[path]}\n" for path in paths).encode()), {}
-        for path in paths:
-            header, _, raw = raw.partition(b"\n")
+        raw, files = _git(folder, "cat-file", "--batch", given="".join(f"{blob}\n" for blob in tree.values()).encode()), {}
+        at = 0
+        for path in tree:
+            end = raw.index(b"\n", at)
+            header, at = raw[at:end], end + 1
             if header.endswith(b"missing"):  # too large, so it was not fetched
                 continue
             size = int(header.split()[2])
-            files[path], raw = raw[:size].decode("utf-8", "replace"), raw[size + 1:]
+            files[path], at = raw[at:at + size].decode("utf-8", "replace"), at + size + 1
+    _LATEST[repo] = sha, files
     return sha, files
+
+
+def _checkout(repo: str, text: str) -> Tuple[str, Dict[str, str]]:
+    """The newest commit and its likeliest source files.
+
+    git fetches one commit without its large files. GitHub's API would allow 60 requests an hour, shared by a whole host.
+    """
+    with _LOCK:
+        try:
+            sha, files = _read(repo)
+        except (subprocess.SubprocessError, OSError, ValueError, IndexError):  # GitHub stalls now and then
+            sha, files = _read(repo)
+    return sha, {path: files[path] for path in _candidates(list(files), text)}
 
 
 def get_source_code(service: str, text: str, exhibit_id: str) -> Dict[str, Any]:
@@ -146,8 +192,7 @@ def get_source_code(service: str, text: str, exhibit_id: str) -> Dict[str, Any]:
                 "summary": f"Read {len(files)} files of {repo} at {sha[:7]}. No passage matches the report."}
     snippets = []
     for path, first, last in found:
-        # Redact the passage as a whole: a private key spans lines.
-        code = redact_text("\n".join(line[:240] for line in files[path].split("\n")[first - 1:last]))
+        code = redact_text("\n".join(line[:240] for line in mask_keys(files[path]).split("\n")[first - 1:last]))
         snippets.append({"path": path, "start": first, "end": last, "code": code,
                          "url": f"https://github.com/{repo}/blob/{sha}/{quote(path)}#L{first}-L{last}"})
     shown = "\n\n".join(f"{s['path']} lines {s['start']}-{s['end']}:\n{s['code']}" for s in snippets)

@@ -66,8 +66,9 @@ def logs(service: str, start: float, end: float, pattern: Any, limit: int) -> Li
     for at, request in _requests(run, start, end):
         line = (f"INFO {request['method']} /api/orders{request['route']} {request['status']} request_key={request['key']} "
                 f"requested_quantity={request['requested_quantity']} order={request['order']} order_quantity={request['order_quantity']}")
-        if request["code"]:
-            line += f" code={request['code']}"
+        if request["code"]:  # the same refusal has the same line, so that Exhibit can count it
+            line = (f"WARN checkout refused: code={request['code']} pincode_characters={request.get('pincode_characters')} "
+                    f"requested_quantity={request['requested_quantity']} status={request['status']}")
         lines.append((at, line))
         if _wrong(request):
             lines.append((at, f"ERROR order check failed: {request['requested_quantity']} requested, order {request['order']} has "

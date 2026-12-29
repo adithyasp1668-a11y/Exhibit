@@ -2,18 +2,25 @@
 
 A past incident is only reused when its fix was a rollback that a person accepted (or the automatic fixes finished) and
 the service was then shown to recover. The new incident has to be the same alert, caused by the same rollout, seen in
-its own fresh evidence. Any doubt means the AI investigates as usual. A reused fix still needs every normal approval.
+its own fresh evidence.
+
+A fix in the code is reused when a person accepted the cause and later recorded that the deployed fix works. The new
+incident has to be the same alert with the same error in its logs, and its fresh code has to show the old or the new lines.
+
+Any doubt means the AI investigates as usual. A reused fix still needs every normal approval.
 """
 
 from __future__ import annotations
 
-from typing import FrozenSet, List, NamedTuple, Optional, Set, Tuple
+import re
+from typing import Dict, FrozenSet, List, NamedTuple, Optional, Set, Tuple
 
 from . import linking
 from .remediation import CommandRejected, parse_command
 from .schemas import GeminiDiagnosisOut, Incident
 from .store import CaseStore
 from .tools.prometheus import NO_ANOMALY, canonical_metric
+from .tools.redact import redact_text
 
 
 class Known(NamedTuple):
@@ -80,6 +87,9 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
     """The proven solution that fits the evidence already collected for this incident, or None."""
     if unavailable or _doubted(store, inc):
         return None
+    fixed_in_code = _code_solution(store, inc)
+    if fixed_in_code:
+        return fixed_in_code
     metric = canonical_metric(inc.metric)
     symptom = next((step.exhibits[0] for step in inc.tool_log if step.tool == "get_metrics" and step.exhibits
                     and step.args.get("service") == inc.service and NO_ANOMALY not in step.summary), None)
@@ -111,6 +121,56 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
         return None
     past, ours, records = proven
     return Known(past, _again(past, sorted(records), symptom, ours))
+
+
+def _errors(store: CaseStore, inc: Incident) -> Dict[str, str]:
+    """The kinds of error in the logs of this incident, without their numbers, and the record of each."""
+    found = {}
+    for step in inc.tool_log:
+        if step.tool == "get_logs" and step.args.get("service") == inc.service:
+            for ref in step.exhibits:
+                for line in (store.get_exhibit(ref) or {}).get("lines", []):
+                    if line.get("level") == "ERROR":
+                        found[re.sub(r"\S*\d\S*", "#", line["message"])] = ref
+    return found
+
+
+def _code_solution(store: CaseStore, inc: Incident) -> Optional[Known]:
+    alike = [past for past in store.list_incidents() if past.id != inc.id
+             and (past.alert_name, past.service, past.data_source) == (inc.alert_name, inc.service, inc.data_source)]
+    if any(_doubted(store, past) or (past.code_fix and past.code_fix.status == "not_working") for past in alike):
+        return None
+    proven = [past for past in alike if past.code_fix and past.code_fix.status == "working" and past.status == "confirmed"
+              and past.reviews and past.causes and past.causes[0].cause_type == "code_defect"]
+    if not proven:
+        return None
+    past = max(proven, key=lambda case: case.firing_time)
+    fix, ours, before = past.code_fix, _errors(store, inc), _errors(store, past)
+    symptom = next((ref for kind, ref in ours.items() if kind in before), None)
+    if not symptom:
+        return None
+    old, new = (redact_text(text).strip() for text in (fix.before, fix.after))
+    shown = [(ref, part["code"]) for step in inc.tool_log if step.tool == "get_source_code" for ref in step.exhibits
+             for record in [store.get_exhibit(ref) or {}] if record.get("repository") == fix.repository
+             for part in record.get("snippets", []) if part["path"] == fix.path]
+    fixed = next((ref for ref, code in shown if new and new in code), None)
+    broken = next((ref for ref, code in shown if old and old in code and not (new and new in code)), None)
+    if fixed:
+        found, state = fixed, f"The newest code of {fix.path} holds the fix of {past.id}, so the failing service may run an older version."
+        todo = f"Deploy the newest version. It holds the fix that worked in {past.id}: {fix.pull_url}"
+    elif broken:
+        found, state = broken, f"{fix.path} holds the same faulty lines that {past.id} replaced."
+        todo = f"Make the change that worked in {past.id} again: {fix.pull_url}"
+    else:
+        return None
+    cause = past.causes[0]
+    return Known(past, GeminiDiagnosisOut.model_validate({
+        "causes": [{
+            "rank": 1, "service": cause.service, "cause_type": cause.cause_type, "summary": cause.summary, "confidence": cause.confidence,
+            "claims": [{"text": f"The logs show the same error as in {past.id}.", "exhibits": [symptom]}, {"text": state, "exhibits": [found]}],
+        }],
+        "unknowns": ["Which version is deployed"], "timeline": [], "proposed_action": {"description": todo, "command": None},
+    }))
 
 
 def _again(past: Incident, records: List[str], symptom: str, settings: Settings) -> GeminiDiagnosisOut:

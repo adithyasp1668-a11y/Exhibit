@@ -42,7 +42,7 @@ flowchart LR
     P2 -->|"command"| RUN
     GIT -->|"your own pipeline deploys"| RUN
     RUN --> VER
-    VER -.->|"proven rollback is remembered"| MEM
+    VER -.->|"proven fix is remembered"| MEM
 
     classDef built fill:#d7f0e2,stroke:#1f7a4d,color:#10261b
     classDef outside fill:#ffffff,stroke:#444444,color:#111111
@@ -52,7 +52,7 @@ flowchart LR
     class APP,EX area
 ```
 
-There are two kinds of fix. A **command** (rollback, restart, scale, memory limit) repairs a running service. A **code fix** changes one file through a pull request, which Exhibit never merges. Memory covers rollbacks only.
+There are two kinds of fix. A **command** (rollback, restart, scale, memory limit) repairs a running service. A **code fix** changes one file through a pull request, which Exhibit never merges. Memory covers rollbacks that recovered the service, and code fixes that a person saw working after the deployment.
 
 One rule holds the design together: **the AI suggests, plain rules and people decide.** The AI model can only ask for read-only data. It has no way to run a command.
 

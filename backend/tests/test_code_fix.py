@@ -6,7 +6,7 @@ import httpx
 import pytest
 from app.cases import CaseError, CaseService, Conflict, Forbidden, Unavailable
 from app.code_fix import CodeFixes
-from app.schemas import AlertIn, CodeFixIn, ToolLogEntry
+from app.schemas import AlertIn, Cause, CodeFixIn, ReviewEntry, ToolLogEntry
 from app.store import CaseStore
 
 HEAD, MERGE, COMMIT, BLOB, NEWER = "a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40
@@ -271,3 +271,55 @@ def test_no_investigation_starts_while_a_pull_request_is_opened(world):
     fixes.cases.recover_interrupted()  # after a restart nobody is opening it any more
     assert store.get_incident(inc).code_fix.status == "failed"
     fixes.cases.start_investigation(inc)
+
+
+def test_a_code_fix_that_worked_is_reused_without_ai(world, monkeypatch):
+    from app import recall
+    hub, fixes, first, store = world
+    fix = opened(world)
+    merge(hub)
+    fixes.check(first, fix.id, "approver")
+
+    def evidence(inc_id, number, code, message):
+        store.save_exhibit(f"CODE-{number}", inc_id, {"id": f"CODE-{number}", "type": "code", "repository": "acme/shop",
+                                                       "snippets": [{"path": PATH, "code": code}]})
+        store.save_exhibit(f"LOG-{number}", inc_id, {"id": f"LOG-{number}", "type": "log", "lines": [{"level": "ERROR", "message": message}]})
+        with store.unit() as unit:
+            inc = unit.get_incident(inc_id)
+            inc.tool_log = [ToolLogEntry(step=1, tool="get_source_code", args={}, summary="", exhibits=[f"CODE-{number}"], duration_ms=1),
+                            ToolLogEntry(step=2, tool="get_logs", args={"service": "shop"}, summary="", exhibits=[f"LOG-{number}"], duration_ms=1)]
+            unit.save_incident(inc)
+        return store.get_incident(inc_id)
+
+    evidence(first, 11, TEXT, "order check failed: 100 requested, order CW-1 has 10")
+    with store.unit() as unit:
+        inc = unit.get_incident(first)
+        inc.causes = [Cause(rank=1, service="shop", cause_type="code_defect", summary="The key ignores the cart", confidence=0.9, claims=[])]
+        inc.reviews = [ReviewEntry(timestamp=inc.firing_time, reviewer="approver", decision="accept", reason="Seen in the code")]
+        unit.save_incident(inc)
+    again = fixes.cases.create_incident(AlertIn(alert_name="Wrong order", service="shop", summary="It happened again")).id
+    same = "order check failed: 50 requested, order CW-9 has 10"
+    new = evidence(again, 12, TEXT.replace(OLD, NEW), same)
+    assert recall.find(store, new, [], "default") is None  # nobody has said yet that it works
+    fixes.settle(first, fix.id, "approver", True, "Ordered 100 after 10")
+    known = recall.find(store, new, [], "default")
+    assert known.incident.id == first and "Deploy the newest version" in known.diagnosis.proposed_action.description
+    assert [claim.exhibits for claim in known.diagnosis.causes[0].claims] == [["LOG-12"], ["CODE-12"]]
+    assert "faulty lines" in recall.find(store, evidence(again, 13, TEXT, same), [], "default").diagnosis.causes[0].claims[1].text
+    assert recall.find(store, evidence(again, 14, "something else", same), [], "default") is None
+    assert recall.find(store, evidence(again, 15, TEXT, "the database refused"), [], "default") is None
+    assert recall.find(store, new, ["get_logs"], "default") is None
+
+
+def test_a_key_that_the_diff_cuts_through_stays_hidden(world):
+    hub, fixes, inc, _ = world
+    hub.text = "-----BEGIN PRIVATE KEY-----\n" + "MIIsecretsecret\n" * 9 + f"-----END PRIVATE KEY-----\n{OLD}\n"
+    fix = fixes.dry_run(inc, change(), "writer")
+    assert "MIIsecret" not in fix.diff and f"+{NEW}" in fix.diff
+
+
+@pytest.mark.parametrize("hidden", ["\r", "\u2028", "\u202e", "\u200b", "\x00"])
+def test_characters_that_nobody_can_see_are_refused(world, hidden):
+    _, fixes, inc, _ = world
+    with pytest.raises(CaseError, match="invisible"):
+        fixes.dry_run(inc, change(after=f"{NEW} // ok{hidden}steal();"), "writer")

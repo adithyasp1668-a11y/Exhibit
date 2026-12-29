@@ -29,6 +29,12 @@ def redact_text(text: str) -> str:
     return out
 
 
+def mask_keys(text: str) -> str:
+    """Hide private keys but keep the number of lines. Needed before a passage is cut out, which may hold only part of a key."""
+    pattern, mark = _PATTERNS[0]
+    return pattern.sub(lambda key: "\n".join([mark] * (key[0].count("\n") + 1)), text)
+
+
 def redact_obj(obj: Any) -> Any:
     """Recursively redact strings inside dicts and lists."""
     if isinstance(obj, str):

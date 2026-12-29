@@ -23,9 +23,11 @@ import httpx
 from .cases import CaseError, CaseService, Conflict, Forbidden, NotFound, Unavailable
 from .schemas import CodeCheck, CodeFix, CodeFixIn, Incident
 from .store import Unit
-from .tools.redact import redact_text
+from .tools.redact import mask_keys, redact_text
 from .tools.source import MAX_BYTES, SHA, repository
 
+# Everything that can make code look different from what it does: control characters, odd line breaks and text direction.
+HIDDEN = re.compile(r"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 ACTIVE = ("opening", "open", "merged")
 
 
@@ -130,6 +132,8 @@ class CodeFixes:
             raise CaseError("Only a file that this investigation read can be changed here")
         if inc.code_fix and inc.code_fix.status in ACTIVE:
             raise Conflict("An approved code fix is still under way")
+        if HIDDEN.search(body.after):
+            raise CaseError("The new code contains invisible characters or line breaks that a reader could not see")
         if body.before == body.after:
             raise CaseError("The new code is the same as the old code")
 
@@ -140,8 +144,8 @@ class CodeFixes:
             return head, blob, text, self._apply(text, body)
 
         head, blob, text, changed = self._reach(attempt)
-        diff = "\n".join(difflib.unified_diff(text.split("\n"), changed.split("\n"), f"a/{body.path}", f"b/{body.path}", lineterm=""))
-        shown_diff = redact_text(diff)
+        diff = self._diff(text, changed, body.path)
+        shown_diff = redact_text(self._diff(mask_keys(text), mask_keys(changed), body.path))
         if self._changed(diff) != self._changed(shown_diff):
             raise CaseError("A new line looks like it contains a password, key or address, so the person who approves could not read it. "
                             "Write it differently, or use an environment variable")
@@ -155,6 +159,10 @@ class CodeFixes:
             if inc.code_fix and inc.code_fix.status in ACTIVE:
                 raise Conflict("An approved code fix is still under way")
             return self._save(unit, inc, fix, "code_fix_dry_run", actor, base_revision=head)
+
+    @staticmethod
+    def _diff(old: str, new: str, path: str) -> str:
+        return "\n".join(difflib.unified_diff(old.split("\n"), new.split("\n"), f"a/{path}", f"b/{path}", lineterm=""))
 
     @staticmethod
     def _changed(diff: str) -> Tuple[List[str], int]:

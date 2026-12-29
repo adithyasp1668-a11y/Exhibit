@@ -39,7 +39,7 @@ Module._load = function (name, parent, ...rest) {
     const a = await post('/checkout', { 'idempotency-key': key }, JSON.stringify({ items: [{ productId: 'lab-card', quantity, options: {}, customizationRefs: [] }],
       address: { name: 'Lab', phone: '9876543210', line1: '1 Main Road', line2: '', city: 'Bengaluru', state: 'Karnataka', pincode }, paymentMethod: 'ONLINE' }));
     const saved = a.orderId && await store.getOrderById(a.orderId);
-    checks[a.id] = { key: crypto.createHash('sha256').update(key).digest('hex').slice(0, 8), requested_quantity: quantity, order: a.orderId ?? null, order_quantity: saved?.items[0].quantity ?? null, code: a.code ?? null };
+    checks[a.id] = { key: crypto.createHash('sha256').update(key).digest('hex').slice(0, 8), requested_quantity: quantity, pincode_characters: pincode.length, order: a.orderId ?? null, order_quantity: saved?.items[0].quantity ?? null, code: a.code ?? null };
     return a;
   };
   // Every 10th shopper changes the cart while the page keeps its key. Every 15th types the PIN code with a space.
