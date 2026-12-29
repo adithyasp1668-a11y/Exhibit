@@ -391,9 +391,9 @@ export type IncidentAnalysis = {
   fallback_reason: string; memory: "hit" | "miss" | "unavailable" | "off";
   memory_detail: string; resolution_id: string | null; previous_incident_id: string | null;
 };
-export type Prevention = { check: string; service: string; summary: string };
+export type Prevention = { check: string; service: string; summary: string; key?: string; expected?: string };
 export type Resolution = { resolution_id: string; incident_id: string; plan_id: string; environment: string;
-  cause: string; verified_at: string; withdrawn_at: string | null; withdrawn_reason: string;
+  cause: string; change: V2Change; verified_at: string; withdrawn_at: string | null; withdrawn_reason: string;
   times_matched: number; verification_ids: string[]; prevention: Prevention[] };
 export type SandboxCatalog = {
   enabled: boolean; may_start: boolean;

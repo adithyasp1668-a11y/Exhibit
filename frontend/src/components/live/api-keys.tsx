@@ -147,7 +147,7 @@ function Keys() {
             Loading…
           </p>
         )}
-        {data && process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ConnectionGuide key={data.workspace} workspace={data.workspace} keys={data.keys} connection={connection.data ?? undefined} refreshConnection={connection.reload} requestedEnv={environment} setRequestedEnv={setEnvironment} />}
+        {data && process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ConnectionGuide key={data.workspace} workspace={data.workspace} keys={data.keys} connection={connection.data ?? connection.last} refreshConnection={connection.reload} requestedEnv={environment} setRequestedEnv={setEnvironment} />}
         {made && <NewKey key={made.id} made={made} close={() => setMade(undefined)} />}
         {data && operator && !made && (
           <form

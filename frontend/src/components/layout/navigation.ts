@@ -8,9 +8,46 @@ import {
   ChartNoAxesCombined,
   Cable,
   Settings2,
+  FlaskConical,
+  History,
+  Workflow,
+  type LucideIcon,
 } from "lucide-react";
 
-export const destinations = [
+type Destination = {
+  href: string;
+  label: string;
+  hint: string;
+  keywords: string;
+  icon: LucideIcon;
+};
+
+/** These pages only exist when the website is built for V2. */
+const V2: Destination[] = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" ? [
+  {
+    href: "/v2-incidents",
+    label: "Workflow incidents",
+    hint: "Review automatic incidents and approve fixes",
+    keywords: "monitoring diagnosis plan approve execute verify memory",
+    icon: Workflow,
+  },
+  {
+    href: "/activity",
+    label: "Activity",
+    hint: "See what Exhibit read, decided and changed",
+    keywords: "audit trust transparency history log evidence access",
+    icon: History,
+  },
+  {
+    href: "/sandbox",
+    label: "Sandbox",
+    hint: "Try a controlled fault on the test application",
+    keywords: "playground experiment demo scenario fault test",
+    icon: FlaskConical,
+  },
+] : [];
+
+export const destinations: Destination[] = [
   {
     href: "/overview",
     label: "Overview",
@@ -62,6 +99,7 @@ export const destinations = [
     keywords: "analytics statistics accuracy evaluation",
     icon: ChartNoAxesCombined,
   },
+  ...V2,
   {
     href: "/integrations",
     label: "Data sources",
@@ -76,14 +114,13 @@ export const destinations = [
     keywords: "reduce motion animation preferences",
     icon: Settings2,
   },
-] as const;
+];
 
-const at = (href: (typeof destinations)[number]["href"]) =>
+const at = (href: string) =>
   destinations.find((item) => item.href === href)!;
 
 export function currentSection(path: string) {
   if (path === "/business-recovery") return { href: path, label: "Business recovery" };
-  if (path === "/v2-incidents") return { href: path, label: "Workflow incidents" };
   if (path === "/workflows") return { href: path, label: "Workflows" };
   if (path === "/transactions" || path === "/approvals") return at("/recovery");
   if (path === "/evaluation") return at("/reports");
