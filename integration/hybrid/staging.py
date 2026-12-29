@@ -56,7 +56,14 @@ def request(compose, port):
         return False
 
 
+def validate_candidate(content):
+    """Reject drift from the catalogue health target before any Docker operation."""
+    require(content == manifest(4000), "Blocked: candidate must match the pinned app and health target 4000")
+
+
 def deploy(compose, revision, content, *, inject=False):
+    if not inject:
+        validate_candidate(content)
     check_revision(revision)
     port = 4001 if inject else 4000
     require(content == manifest(port), "Unknown artifact, port or file content")

@@ -1,5 +1,6 @@
 """Run beside a separate local V2 backend. Reviewer actions stay in that backend. It creates no orders."""
 import argparse
+from contextlib import nullcontext
 from collections import deque
 from datetime import datetime, timezone
 import os
@@ -59,6 +60,7 @@ def main():
     parser.add_argument("--public-key", type=Path, required=True)
     parser.add_argument("--journal", type=Path, required=True)
     parser.add_argument("--backend-port", type=int, default=8000)
+    parser.add_argument("--storefront", action="store_true", help="Show the disposable catalogue on loopback port 8781")
     parser.add_argument("--minutes", type=int, default=10, choices=range(1, 31))
     args = parser.parse_args()
     require(1 <= args.backend_port <= 65535, "Invalid backend port")
@@ -86,9 +88,13 @@ def main():
 
             app = executor(token, key, policy.revision, args.journal, worker, check_ci)
             require(check_ci(), "PR or CI drift")
-            confirm("STAGE 4001")
-            with serve(app, sock):
-                monitor(client, sources, worker, args.minutes)
+            from integration.client_sandbox.storefront import shop
+            with (shop(worker, 8781) if args.storefront else nullcontext()) as url:
+                if url:
+                    log(storefront=url)
+                confirm("STAGE 4001")
+                with serve(app, sock):
+                    monitor(client, sources, worker, args.minutes)
     log(removed=True, orders=0)
 
 
