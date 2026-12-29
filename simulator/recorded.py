@@ -37,7 +37,7 @@ def _pod(run: Dict[str, Any]) -> str:
 
 
 def _wrong(request: Dict[str, Any]) -> bool:
-    return request["order"] is not None and request["order_quantity"] != request["requested_quantity"]
+    return request.get("order") is not None and request["order_quantity"] != request["requested_quantity"]
 
 
 def metric(service: str, query: str, start: float, end: float, step: float) -> List[Dict[str, Any]]:
@@ -64,6 +64,11 @@ def metric(service: str, query: str, start: float, end: float, step: float) -> L
 def logs(service: str, start: float, end: float, pattern: Any, limit: int) -> List[Dict[str, Any]]:
     run, lines = RUNS[service], []
     for at, request in _requests(run, start, end):
+        if "header_present" in request:
+            lines.append((at, f"WARN practice replay: checkout refused: code={request['code']} "
+                              f"status={request['status']} Idempotency-Key present={request['header_present']} "
+                              f"commit={run['commit']}"))
+            continue
         line = (f"INFO {request['method']} /api/orders{request['route']} {request['status']} request_key={request['key']} "
                 f"requested_quantity={request['requested_quantity']} order={request['order']} order_quantity={request['order_quantity']}")
         if request["code"]:  # the same refusal has the same line, so that Exhibit can count it
@@ -82,7 +87,10 @@ def traces(service: str, start: float, end: float, limit: int) -> List[Dict[str,
     for at, request in sorted(_requests(run, start, end), key=lambda row: -row[0])[:limit]:
         trace_id = f"{int(at * 1000):032x}"
         tags = [{"key": "http.status_code", "type": "int64", "value": request["status"]}]
-        if request["status"] >= 500:
+        if "header_present" in request:
+            tags.append({"key": "practice.rejection", "type": "string",
+                         "value": f"Replay HTTP {request['status']} {request['code']} commit={run['commit']}"})
+        if request["status"] >= 500 or ("header_present" in request and request["status"] >= 400):
             tags.append({"key": "error", "type": "bool", "value": True})
         out.append({"traceID": trace_id, "processes": {"p1": {"serviceName": service, "tags": []}}, "spans": [{
             "traceID": trace_id, "spanID": trace_id[-16:], "operationName": f"{request['method']} /api/orders{request['route']}",

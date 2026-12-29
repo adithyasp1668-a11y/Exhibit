@@ -422,23 +422,29 @@ class InvestigationOrchestrator:
                 if self.compact:
                     service = {"service": incident.service}
                     metric = canonical_metric(incident.metric) or "error_rate"
+                    replay = mapped_source.practice_replay(incident.service)
+                    if replay:
+                        # 4xx validation refusals are not failures of the server's 5xx rate.
+                        metric = "request_rate"
                     evidence.call("get_metrics", {**service, "metric": metric})
-                    evidence.call("get_service_graph", {})
+                    if not replay:
+                        evidence.call("get_service_graph", {})
                     evidence.call("get_traces", service)
                     evidence.call("get_logs", service)
-                    evidence.call("get_recent_changes", {})
-                    evidence.call("get_k8s_events", {})
+                    if not replay:
+                        evidence.call("get_recent_changes", {})
+                        evidence.call("get_k8s_events", {})
                     notes = contents[0].parts[0].text
                 else:
                     notes = self._collect(gemini, contents, evidence)
                 evidence.collect_source(self.mapped_repos() if self.mapped_repos and not blind else [])
-                if evidence.mapped and incident.source_ref and isinstance(gemini, GeminiClient):
+                if (mapped_source.practice_replay(incident.service) or (evidence.mapped and incident.source_ref)) and isinstance(gemini, GeminiClient):
                     # Keep mapped excerpts with the selected provider, even if that provider times out.
                     gemini.providers = [gemini.provider]
                 if attempts > 1 and evidence.calls == calls_before:
                     break  # nothing new to look at, so the last diagnosis stands
                 # Only the compact mode has collected everything before the first model request.
-                known = recall.find(self.store, incident, evidence.unavailable, self.namespace) if self.compact and not blind and not evidence.omitted else None
+                known = recall.find(self.store, incident, evidence.unavailable, self.namespace) if self.compact and not blind and not evidence.omitted and not mapped_source.practice_replay(incident.service) else None
                 if known:
                     diagnosis = known.diagnosis
                     incident.decision_source, incident.solved_like = "memory", known.incident.id
@@ -460,6 +466,10 @@ class InvestigationOrchestrator:
                 found = link_timeline(diagnosis.timeline, evidence.known, source)
                 incident.timeline = [t for t in incident.timeline if t.source == "system"] + found
                 # Commands outside the action gate's allowlist are dropped here, never stored as runnable.
+                review = incident.source_review
+                if review and diagnosis.proposed_action and mapped_source.weakens_guard(review.signal, diagnosis.proposed_action.description):
+                    diagnosis.proposed_action = None
+                    incident.unknowns.append("Withheld a risky proposal. Preserve checkout duplicate protection and review the caller.")
                 incident.proposed_action = build_proposed_action(f"ACT-{incident.id}", diagnosis.proposed_action, self.namespace)
                 gap = proof_gap(incident.causes, self.confidence_threshold)
                 if evidence.mapped and evidence.mapped.get("exhibit_id") and incident.causes:
@@ -475,6 +485,11 @@ class InvestigationOrchestrator:
                         elif incident.proposed_action:
                             incident.proposed_action = build_proposed_action(f"ACT-{incident.id}",
                                 diagnosis.proposed_action.model_copy(update={"command": None}), self.namespace)
+                if mapped_source.practice_replay(incident.service):
+                    # The recorded request can explain the lab result only. Never issue a command.
+                    incident.proposed_action = None
+                    if not review or not review.runtime:
+                        gap = "No matching source and recorded request at the same revision."
                 if gap is None or evidence.exhausted:
                     break
 
@@ -613,9 +628,20 @@ class InvestigationOrchestrator:
             "When an exact reported error matches a source guard, explain the failing precondition on the alerting "
             "service. Cite the CODE exhibit on that positive claim and cite a matching runtime log or trace separately "
             "only if present. Distinguish caller mistakes from backend defects. Avoid unrelated cluster events. "
+            "Preserve required headers, validation, authentication and duplicate protection. Never suggest making "
+            "idempotency optional. For invalid input fix the caller and test a retry of the same operation. "
             "Propose a minimal concrete correction and a regression check in proposed_action.description, command null. "
             "If the match is only reported, describe the fix as conditional and include the missing proof in unknowns.\n\n"
         ) if code else ""
+        if mapped_source.practice_replay(incident.service):
+            code_rules += (
+                "This is a practice replay of ONE isolated checkout request. Its log and span are derived from the "
+                "same recording. Repeated samples are not additional orders. Only diagnose the recorded request. "
+                "Use the exact service name from the alert. State the positive observed facts (header_present=False, "
+                "response and guard if supported) with their respective code, log and trace IDs in claims. "
+                "Keep speculation separate. Cite the exact source check and service response separately, "
+                "and do not claim anything happened in production.\n"
+            )
         prompt = redact_text(
             f"Write the root-cause diagnosis for alert {incident.alert_name} on {incident.service}, fired at {incident.firing_time}.\n\n"
             f"Evidence collected:\n{json.dumps(collected, indent=1)}\n\n"

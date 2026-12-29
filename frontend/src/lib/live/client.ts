@@ -227,6 +227,12 @@ export const api = {
     caseId: string,
     change: { path: string; before: string; after: string; reason: string },
   ) => post<CodeFix>(codeFix(caseId, "dry-run"), change, STEP),
+  practicePreview: (caseId: string) =>
+    post<CodeFix>(codeFix(caseId, "practice-preview"), undefined, STEP),
+  practiceDeploy: (caseId: string, fixId: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/practice-deploy`), undefined, STEP),
+  practiceCheck: (caseId: string, fixId: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/practice-check`), undefined, STEP),
   /** Opens a pull request. It is never merged from here. */
   codeApprove: (caseId: string, fixId: string) =>
     post<CodeFix>(codeFix(caseId, `${id(fixId)}/approve`), undefined, STEP),

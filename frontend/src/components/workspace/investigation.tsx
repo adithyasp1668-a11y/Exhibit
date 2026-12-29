@@ -415,6 +415,12 @@ export function Investigation({ id }: { id: string }) {
           {view === "Map" && <ServiceView item={item} />}
           {v2 && view === "Git" && (
             <>
+              {item.service === "customworks-header-lab" && <div className="case-body">
+                <h3>Practice client change</h3>
+                <p>Only the isolated caller changes. The linked CustomWorks source below stays read-only.</p>
+                {item.code_fix ? <pre className="command">{item.code_fix.diff}</pre> :
+                  <p>Accept the supported cause and run the dry run to generate the configuration diff.</p>}
+              </div>}
               {source.data && <ScannedFiles source={source.data} />}
               {source.loading && <p role="status" className="case-body">Reading the connected GitHub source…</p>}
               {source.error && <div className="case-body">

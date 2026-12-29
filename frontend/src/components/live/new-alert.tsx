@@ -35,7 +35,8 @@ const KINDS = [
 
 /** Opens an incident by hand, for a problem no alert has caught. */
 export function NewAlert({ onDone }: { onDone?: () => void }) {
-  const { put, cases, link, refresh } = useLive();
+  const { put, cases, link, refresh, config } = useLive();
+  const serviceField = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const { busy, error, run, setError } = useAction();
   const [kind, setKind] = useState(0);
@@ -115,6 +116,19 @@ export function NewAlert({ onDone }: { onDone?: () => void }) {
 
   return (
     <form className="report-compose" onSubmit={submit}>
+      {config?.data_source === "simulated" && config.repositories?.["customworks-checkout"]?.toLowerCase() === "arnavpaniya/customworks" && (
+        <div className="report-help">
+          <button type="button" className="text-link" disabled={!!busy || !!summary || !!title}
+            onClick={() => {
+              if (serviceField.current) serviceField.current.value = "customworks-header-lab";
+              setTime("");
+              setKind(0);
+              setTitle("Practice replay · Checkout refused with HTTP 400");
+              setSummary("Replay of one isolated CustomWorks POST /api/orders/checkout. A valid cart returned HTTP 400. Check the recorded response and source, propose a caller fix and a retry test. No live traffic.");
+            }}>Load CustomWorks checkout replay</button>
+          <p>One recorded test request. No live orders. Choose Report &amp; investigate to analyze it.</p>
+        </div>
+      )}
       <label className="report-help">
         What happened and who was affected?
         <textarea
@@ -132,6 +146,7 @@ export function NewAlert({ onDone }: { onDone?: () => void }) {
           Affected service
           <input
             name="service"
+            ref={serviceField}
             list="known-services"
             required
             maxLength={63}

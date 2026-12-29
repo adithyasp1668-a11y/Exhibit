@@ -102,6 +102,10 @@ export function DeploymentPreview({ item, onOpenGit, source }: {
   const match = item.source_review;
   return (
     <div className="stack">
+      {item.service === "customworks-header-lab" && <p className="quiet-note">
+        Practice replay of one isolated checkout. The timings, log and trace come from the same recorded request.
+        Repeated samples do not represent additional customers.
+      </p>}
       {match && (
         <div className="stack">
           <strong>{match.runtime.length ? "Source and runtime evidence" : "Source matches the reported error"}</strong>

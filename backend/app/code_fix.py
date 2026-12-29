@@ -31,6 +31,8 @@ from .tools.source import MAX_BYTES, SHA, repository
 BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]")
 STORY = {
     "code_fix_dry_run": "Dry run of a change to {path} by {actor}",
+    "practice_deploy": "{actor} activated the isolated practice client configuration",
+    "practice_check": "{actor} rechecked the practice client and retry headers",
     "code_fix_blocked": "Code fix blocked by {actor}",
     "code_fix_opened": "Code fix approved by {actor}, pull request {pull} opened",
     "code_fix_failed": "The pull request of the code fix could not be opened",
@@ -148,6 +150,8 @@ class CodeFixes:
         """Try the change on the newest version of the file, in memory. Nothing is written to GitHub."""
         inc = self.cases.get(incident_id)
         self._ready(inc)
+        if inc.service == "customworks-header-lab":
+            raise Conflict("Use the isolated practice preview. GitHub writes are disabled for this lab.")
         repo = repository(inc.service)
         shown = [self.store.get_exhibit(ref) or {} for step in inc.tool_log if step.tool == "get_source_code" for ref in step.exhibits]
         paths = {part["path"] for ex in shown if ex.get("repository") == repo for part in ex.get("snippets", [])}
@@ -223,6 +227,8 @@ class CodeFixes:
             self._ready(inc)
             if actor in (fix.author, inc.submitted_by):
                 raise Forbidden("Another person has to approve this. You wrote the fix or reported the incident")
+            if inc.service == "customworks-header-lab" or fix.id.startswith("LAB-"):
+                raise Conflict("A practice change cannot open a pull request.")
             if fix.repository != repository(inc.service):
                 raise Conflict("The repository of this service has changed. Run the dry run again")
             branch = f"exhibit/{inc.id}-{fix.id}".lower()

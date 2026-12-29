@@ -163,6 +163,38 @@ export function CodeFixPanel({ item, deploymentReview = false }: { item: Case; d
     });
   const drafting = !fix || (DONE.includes(fix.status) && again === fix.id);
 
+  if (item.service === "customworks-header-lab") {
+    const unavailable = connectionBlock || diagnosis || (!operator && "An operator must review this change.");
+    return <section className="stack" aria-label="Practice deployment">
+      <h3>Practice client only</h3>
+      <p>Keep checkout validation in place. Set one key per checkout and reuse it on retries. No GitHub writes or requests to the shop.</p>
+      {unavailable && <p>{unavailable}</p>}
+      {(!fix || fix.status === "closed") && <button type="button" className="control"
+        disabled={!!unavailable || !!busy} onClick={() => act("preview", () => api.practicePreview(item.id))}>
+        {busy ? "Checking…" : "Run dry run"}</button>}
+      {fix && <>
+        <pre className="command" aria-label="Sandbox diff">{fix.diff}</pre>
+        <p>{fix.note}</p>
+        {fix.status === "checked" && <>
+          <p>{blocked || "Review the diff and approve only this isolated client configuration."}</p>
+          <button type="button" className="control" disabled={!!blocked || !!busy}
+            onClick={() => setReviewing(fix.id)}>Deploy change</button>
+          {reviewing === fix.id && <button type="button" className="control strong" disabled={!!blocked || !!busy}
+            onClick={() => act("deploy", () => api.practiceDeploy(item.id, fix.id))}>Approve sandbox deployment</button>}
+          <button type="button" className="text-link" disabled={!!unavailable || !!busy}
+            onClick={() => act("block", () => api.codeBlock(item.id, fix.id, "Practice change declined"))}>Block change</button>
+        </>}
+        {fix.status === "blocked" && <p>Practice change blocked.</p>}
+        {fix.status === "working" && <>
+          <p>Practice configuration active for this incident. Approved by {fix.decided_by}.</p>
+          <button type="button" className="control" disabled={!!unavailable || !!busy}
+            onClick={() => act("check", () => api.practiceCheck(item.id, fix.id))}>Check deployed headers</button>
+        </>}
+      </>}
+      <Problem>{error}</Problem>
+    </section>;
+  }
+
   return (
     <section className="stack" aria-label="Fix in the code">
       <h3>Fix in the code</h3>

@@ -1,5 +1,6 @@
 """Resolve one service at investigation time. Browsers and alert text never supply repositories."""
 import json
+import os
 import re
 import subprocess
 from pathlib import PurePosixPath
@@ -8,6 +9,17 @@ import yaml
 
 from . import source
 from ..v2 import github_map
+
+
+def practice_replay(service):
+    return service == "customworks-header-lab" and bool(os.getenv("EXHIBIT_SIMULATOR_URL"))
+
+
+def weakens_guard(signal, suggestion):
+    """Suppress advice to remove a required checkout safety check."""
+    return "IDEMPOTENCY" in signal and bool(re.search(
+        r"\b(optional|disable|remove|bypass|omit|skip|relax|turn off|no longer require|without requiring)\b",
+        suggestion, re.I))
 
 
 def configured(apps, workspace):
@@ -28,6 +40,11 @@ def lookup(service, report, exhibit_id, repos):
     if not repos:
         return None
     try:
+        replay = practice_replay(service)
+        if replay:
+            repos = [r for r in repos if r.lower() == "arnavpaniya/customworks"]
+            if not repos:
+                return None
         snapshots = []
         for repo in repos:
             if not source.REPO.fullmatch(repo):
@@ -37,7 +54,8 @@ def lookup(service, report, exhibit_id, repos):
             snapshots.append((repo, sha, {PurePosixPath(k): v for k, v in files.items()}))
         roots = {}
         services = github_map.discover(snapshots, source_roots=roots)
-        matches = [s for s in services if s.get("repository") and service in (s["label"], s["id"])]
+        target = "backend" if replay else service
+        matches = [s for s in services if s.get("repository") and target in (s["label"], s["id"])]
         if not matches:
             return None
         if len(matches) != 1 or matches[0]["id"] not in roots:
@@ -69,7 +87,8 @@ def correlate(record, report, evidence):
         token = re.compile(r"\b" + symbol + r"\b")
         runtime = [r["exhibit_id"] for r in evidence if r["tool"] in ("get_logs", "get_traces")
                    and r["args"].get("service") == record["service"] and r["exhibit_id"]
-                   and r["status"] == "ok" and token.search(r["result"])]
+                   and r["status"] == "ok" and token.search(r["result"])
+                   and (not practice_replay(record["service"]) or "commit=" + record["revision"] in r["result"])]
         if runtime or token.search(report):
             path, line = next(iter(sites))
             matches.append(dict(path=path, line=line, signal=symbol, runtime=runtime))

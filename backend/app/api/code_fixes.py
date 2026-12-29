@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Request
 
 from ..auth import require_reviewer
 from ..code_fix import CodeFixes
+from .. import practice_fix
 from ..schemas import BlockIn, CodeFix, CodeFixIn, CodeFixResultIn
 from .errors import REVIEWER_ERRORS, errors
 
@@ -14,6 +15,21 @@ router = APIRouter(prefix="/api/incidents/{incident_id}/code-fix", tags=["code f
 
 def fixes(request: Request) -> CodeFixes:
     return CodeFixes(request.app.state.cases)
+
+
+@router.post("/practice-preview", response_model=CodeFix)
+def preview_practice(incident_id: str, actor: str = Depends(require_reviewer), code: CodeFixes = Depends(fixes)):
+    return practice_fix.run(code, incident_id, actor, "preview")
+
+
+@router.post("/{fix_id}/practice-deploy", response_model=CodeFix)
+def deploy_practice(incident_id: str, fix_id: str, actor: str = Depends(require_reviewer), code: CodeFixes = Depends(fixes)):
+    return practice_fix.run(code, incident_id, actor, "deploy", fix_id)
+
+
+@router.post("/{fix_id}/practice-check", response_model=CodeFix)
+def check_practice(incident_id: str, fix_id: str, actor: str = Depends(require_reviewer), code: CodeFixes = Depends(fixes)):
+    return practice_fix.run(code, incident_id, actor, "check", fix_id)
 
 
 @router.post("/dry-run", response_model=CodeFix)

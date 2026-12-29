@@ -1,0 +1,17 @@
+{
+  "service": "customworks-header-lab",
+  "commit": "99544ee2de40da0eb73cdc492e0bb562b684d481",
+  "recorded_at": "2026-12-29T07:38:35.957Z",
+  "seconds": 60,
+  "requests": [
+    {
+      "method": "POST",
+      "route": "/checkout",
+      "status": 400,
+      "header_present": false,
+      "duration_ms": 4.137,
+      "offset_ms": 0,
+      "code": "IDEMPOTENCY_KEY_REQUIRED"
+    }
+  ]
+}
