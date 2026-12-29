@@ -9,6 +9,7 @@ from app.v2.contract import Finding, Job, Report
 from app.v2.investigator import member3
 
 from .explain import select
+from .memory import evaluate
 
 MECHANISMS = {
     "dns_ok": "Failed resolution can prevent the caller from locating the dependency.",
@@ -49,9 +50,8 @@ def fresh(item, now):
         return False
 
 
-def ports(job, failed, rows):
+def ports(job, failed, rows, binding):
     # Both keys and authoritative connector identities are bound by the host per pair.
-    binding = os.getenv("EXHIBIT_V2_PORT_BINDING", "").split("/")
     if len(binding) != 8 or binding[:4] != [
         job.workspace,
         job.environment,
@@ -91,7 +91,9 @@ def ports(job, failed, rows):
     return pair, None
 
 
-async def investigate(job: Job) -> Report:
+async def investigate(
+    job: Job, *, memory_lookup=None, policy_allows=None, audit=None
+) -> Report:
     now = base.now()
 
     def empty(reason):
@@ -153,7 +155,8 @@ async def investigate(job: Job) -> Report:
         )
         if cause:
             findings.append((cause, f))
-    pair, gap = ports(job, failed, scoped)
+    binding = os.getenv("EXHIBIT_V2_PORT_BINDING", "").split("/")
+    pair, gap = ports(job, failed, scoped, binding)
     if gap:
         gaps.insert(0, gap)
     if pair:
@@ -207,7 +210,24 @@ async def investigate(job: Job) -> Report:
     )
     choice = None
     status = "insufficient_or_conflicting"
-    if not ambiguous:
+    review = None
+    if not ambiguous and findings[0][0] == "port_pair" and (memory_lookup or audit):
+        try:
+            review = evaluate(
+                job, failed, pair, binding, now, memory_lookup, policy_allows
+            )
+            if audit and review:
+                audit(review)
+        except Exception:  # noqa: BLE001 - fail closed on external host errors
+            review = None
+            gaps.append("Memory unavailable. Investigating fresh evidence.")
+    if review and review.previous:
+        status = "skipped_verified_recurrence"
+        gaps.insert(
+            0,
+            f"Verified prior incident {review.previous}. Request new approval before changing PORT from {old} to {new}. Validate listener, dependency and health before rollout.",
+        )
+    elif not ambiguous:
         cause, f = findings[0]
         packet = {
             "failure": p.check,
@@ -228,7 +248,9 @@ async def investigate(job: Job) -> Report:
             ],
         }
         choice, status = await select(
-            job, packet, (datetime.fromisoformat(job.deadline_at) - now).total_seconds()
+            job,
+            packet,
+            (datetime.fromisoformat(job.deadline_at) - base.now()).total_seconds(),
         )
     output = []
     for cause, f in findings[:3]:
