@@ -1,13 +1,13 @@
 # Member 3 • Verified recurrence
 
 The existing investigator still accepts one Job and returns the same Report.
-The optional hooks are private Python seams pending Member 2's published contract.
-There is no new endpoint, table, executor or approval path. Without hooks, investigation stays unchanged.
+Member 2's app.v2.memory.Memory.hooks supplies the callbacks described in docs/contracts/final-integration.md.
+Set EXHIBIT_V2_MEMORY=v2_investigation.memory to enable them. See VERIFICATION.md.
 
 ## Member 2 integration
 
-Wrap v2_investigation.integration.investigate(job, memory_lookup=lookup,
-policy_allows=allows, audit=observe). Use bounded synchronous callbacks backed by
+The backend calls v2_investigation.integration.investigate(job, memory_lookup=lookup,
+policy_allows=allows, audit=observe). Prefer bounded synchronous callbacks backed by
 prefetched trusted data. Do not perform blocking network requests in these callbacks.
 
 * lookup(signature) returns a sequence of memory.Resolution objects from the authorized

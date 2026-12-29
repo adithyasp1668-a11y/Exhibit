@@ -4,8 +4,8 @@ import asyncio
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
-from google.genai import _api_client, types
 
 from intelligence import quota
 from v2_investigation import explain
@@ -39,7 +39,12 @@ def test_sdk(monkeypatch, tmp_path, finish, text, status):
     }
     sent = []
 
-    async def transport(self, method, path, body, opts):
+    async def transport(self, request):
+        method, path, body = (
+            request.method,
+            request.url.path,
+            json.loads(request.content),
+        )
         sent.append(path)
         assert method.lower() == "post"
         assert (
@@ -59,9 +64,9 @@ def test_sdk(monkeypatch, tmp_path, finish, text, status):
                 }
             )
         )
-        return types.HttpResponse(
-            headers={},
-            body=json.dumps(
+        return httpx.Response(
+            200,
+            content=json.dumps(
                 {
                     "candidates": [
                         {
@@ -73,7 +78,9 @@ def test_sdk(monkeypatch, tmp_path, finish, text, status):
             ),
         )
 
-    monkeypatch.setattr(_api_client.BaseApiClient, "async_request", transport)
-    answer, actual = asyncio.run(explain.select(job, packet, 20))
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
+    usage = SimpleNamespace(requests=0)
+    answer, actual = asyncio.run(explain.select(job, packet, 20, usage))
+    assert usage.requests == 1
     assert actual == status and bool(answer) == (text is None)
-    assert sent == ["models/gemini-test:generateContent"]
+    assert sent == ["/v1beta/models/gemini-test:generateContent"]

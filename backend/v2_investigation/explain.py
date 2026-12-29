@@ -23,11 +23,25 @@ class Choice(BaseModel):
     explanation: str
 
 
-async def generate(model, packet):
+async def generate(model, packet, usage):
+    async def dispatched(request):
+        if usage.requests:
+            raise ResponseFailure("duplicate_dispatch_blocked")
+        usage.requests += 1
+
+    async with httpx.AsyncClient(
+        timeout=12, event_hooks={"request": [dispatched]}
+    ) as http:
+        return await _generate(model, packet, usage, http)
+
+
+async def _generate(model, packet, usage, http):
     async with genai.Client(
         api_key=os.environ["GOOGLE_API_KEY"],
         http_options=types.HttpOptions(
-            retry_options=types.HttpRetryOptions(attempts=1), timeout=12000
+            httpx_async_client=http,
+            retry_options=types.HttpRetryOptions(attempts=1),
+            timeout=12000,
         ),
     ).aio as client:
         response = await client.models.generate_content(
@@ -41,6 +55,9 @@ async def generate(model, packet):
                 system_instruction="Explain this failed call by selecting the most relevant supplied candidate and the best next diagnostic check from its allowed choices. Return its exact cause, all its citation aliases, one exact explanation from explanations and one check key. Use the cautious explanation if the mechanism does not fit the failure. No extra text.",
             ),
         )
+    if response.usage_metadata:
+        usage.input_tokens = response.usage_metadata.prompt_token_count
+        usage.output_tokens = response.usage_metadata.candidates_token_count
     if not response.candidates:
         raise ResponseFailure("empty_or_blocked")
     reason = response.candidates[0].finish_reason
@@ -86,7 +103,7 @@ def category(exc):
     return "provider_runtime_error"
 
 
-async def select(job, packet, seconds):
+async def select(job, packet, seconds, usage):
     model = os.getenv("EXHIBIT_V2_GEMINI_MODEL", "")
     scope = os.getenv("EXHIBIT_V2_GEMINI_SCOPE", "")
     if not model:
@@ -99,6 +116,8 @@ async def select(job, packet, seconds):
         return None, "missing_api_key"
     if seconds <= 1:
         return None, "deadline"
+    usage.provider = "google"
+    usage.model = model
     key, blocked = claim(job)
     if blocked:
         return None, blocked["status"]
@@ -106,8 +125,8 @@ async def select(job, packet, seconds):
     try:
         quota.reserve()
         async with asyncio.timeout(min(15, seconds - 1)):
-            answer = await generate(model, packet)
-        if any(
+            answer = await generate(model, packet, usage)
+        if usage.requests == 1 and any(
             answer.cause == item["cause"]
             and sorted(answer.citations) == sorted(item["citations"])
             and answer.check in item["checks"]
