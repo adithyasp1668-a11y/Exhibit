@@ -87,6 +87,34 @@ They are two measurements, not two independent observers.
 
 A verified plan does not settle an order. This rehearsal has none, so its business impact stays unknown.
 
+## Check a physical recurrence
+
+For this two-run test follow [Member 3's verification guide](../../backend/v2_investigation/VERIFICATION.md)
+**before starting the backend**. Enable verified memory and configure the approved model in the private
+environment. Use the shared backend for both runs. The standalone lab discards its database.
+
+1. Complete the first recovery above. Record its incident ID and the resolution ID returned by
+   `GET /api/v2/resolutions`. Let the connector clean up. Keep the backend and its database.
+2. Wait 31 minutes after the last observation. With permission, repeat step 4 against the same
+   workspace, configuration and connector identities. The connector still stages a real temporary fault.
+   A two-minute monitoring interval (`--minutes 2`) is usually enough for the second investigation.
+3. Open the new incident. Leave it unreviewed and do not create a plan. Copy its ID after investigation.
+   Run the following from the repository root in the backend Python environment, substituting the three IDs.
+
+```powershell
+python -B -m integration.hybrid.check_recurrence --first FIRST_UUID --resolution RESOLUTION_UUID --repeat SECOND_UUID
+```
+
+Enter the disposable reviewer code at the hidden prompt. The checker makes three GET requests to the local
+backend on port 8000. For an alternate rehearsal port, append `--backend-port 18200` or `--backend-port 18300`.
+It never stages a fault, contacts Gemini or executes a plan. It checks the saved API records, including the
+investigator's request count. It cannot verify provider billing.
+
+Exit 0 means all checks passed. Exit 1 lists which claims failed. For example, one attempted Gemini
+request that timed out can still lead to a verified repair and successful memory reuse. It fails the
+accepted-answer check. Missing usage never counts as zero. Exit 2 means the records could not be
+checked. Keep the audit history intact and let the second connector clean up.
+
 ## Checks without Docker or GitHub
 
 ```powershell
