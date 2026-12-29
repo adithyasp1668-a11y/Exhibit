@@ -1,11 +1,13 @@
 """A failure that was solved once is solved the same way again, without a model. And each issue type can have its own model."""
 
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 from test_simulation import UNDO
 from test_watch import Ward
 
+from app import autopilot_policy
 from app.gemini_client import GeminiClient
 from app.orchestrator import InvestigationOrchestrator
 from app.runbooks import issue_type
@@ -103,6 +105,46 @@ def test_a_rejected_repeat_stops_the_reuse(shop):
     shop.solve(shop.investigate().id)
     shop.svc.record_review(shop.investigate().id, ReviewIn(decision="reject", reason="Something else"), "alice")
     assert shop.investigate().decision_source == "model"
+
+
+@pytest.mark.parametrize("decision", ["reject", "correct"])
+def test_changing_ones_mind_after_the_recovery_stops_the_reuse(shop, decision):
+    first = shop.investigate()
+    shop.solve(first.id)
+    cause = {"service": "paymentservice", "cause_type": "latency", "summary": "It was this"} if decision == "correct" else None
+    shop.svc.record_review(first.id, ReviewIn(decision=decision, reason="On reflection", corrected_cause=cause), "alice")
+    assert shop.investigate().decision_source == "model"
+
+
+def test_a_blocked_repeat_stops_the_reuse(shop):
+    shop.solve(shop.investigate().id)
+    repeat = shop.investigate()
+    shop.svc.block(repeat.id, repeat.proposed_action.id, "alice", "Not this time")
+    assert shop.investigate().decision_source == "model"
+
+
+def test_a_failure_counts_even_if_a_later_repeat_worked(shop):
+    first, second = shop.investigate(), None
+    shop.solve(first.id)
+    second = shop.investigate()
+    shop.solve(second.id)
+    tx = next(t for t in shop.svc.transactions(first.id) if t.kind == "execute")
+    shop.svc.settle(tx.id, SettleIn(result="not_recovered", note="Orders still fail"), "alice")
+    assert shop.investigate().decision_source == "model"
+
+
+def test_doubts_carry_over_and_automatic_fixes_do_not_inherit_a_persons_approval(shop):
+    first = shop.investigate()
+    shop.solve(first.id)
+    saved = shop.svc.get(first.id)
+    saved.causes.append(saved.causes[0].model_copy(update={"rank": 2, "service": "paymentservice", "confidence": 0.85}))
+    saved.unknowns = ["Why the port changed"]
+    shop.svc.store.update_incident(saved)
+    repeat = shop.investigate()
+    assert repeat.decision_source == "memory" and repeat.causes[1].confidence == 0.85 and "Why the port changed" in repeat.unknowns
+    now = datetime.fromisoformat(shop.svc.now())
+    failing = {c.label for c in autopilot_policy.judge(shop.svc.store, repeat, "default", now) if not c.ok}
+    assert {"One clear cause", "Remembered fix"} <= failing
 
 
 def test_another_failure_and_a_blind_exercise_ask_the_model(shop):

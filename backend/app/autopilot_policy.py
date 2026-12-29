@@ -60,7 +60,7 @@ def judge(store: CaseStore, inc: Incident, namespace: str, now: datetime) -> Lis
         command = None
     if not command:
         return [*checks, _check("Fix", False, "No fix was suggested that Exhibit may run by itself.")]
-    return [*checks, _target(command, cause), *_undo(store, inc, command, cause), _measurable(inc), _cooldown(store, inc, command, now)]
+    return [*checks, *_remembered(store, inc), _target(command, cause), *_undo(store, inc, command, cause), _measurable(inc), _cooldown(store, inc, command, now)]
 
 
 def trial(inc: Incident) -> AutomationCheck:
@@ -96,6 +96,16 @@ def _evidence(cause: Cause) -> AutomationCheck:
     kinds = {exhibit.partition("-")[0] for claim in cause.claims if claim.status == "supported" for exhibit in claim.exhibits}
     count = len(kinds)
     return _check("Evidence", count >= 2, f"{count} {'kind' if count == 1 else 'kinds'} of evidence support this cause. Automatic fixes need two.")
+
+
+def _remembered(store: CaseStore, inc: Incident) -> List[AutomationCheck]:
+    """A person may have accepted what these limits would have refused, so their approval does not carry over."""
+    if inc.decision_source != "memory":
+        return []
+    past = store.get_incident(inc.solved_like or "")
+    ok = bool(past and past.automation and past.automation.status == "fixed")
+    return [_check("Remembered fix", ok, f"The fix of {inc.solved_like} met every limit then." if ok
+                   else f"The fix comes from {inc.solved_like}, which people approved. A person has to approve it again.")]
 
 
 def _target(command: RemediationCommand, cause: Cause) -> AutomationCheck:

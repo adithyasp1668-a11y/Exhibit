@@ -34,9 +34,12 @@ def _newest_rollout(store: CaseStore, inc: Incident, service: str) -> Tuple[Sett
 
 def _outcome(inc: Incident) -> Optional[bool]:
     """Whether the diagnosis and its fix held. None when that was never established."""
-    if inc.reviews and inc.reviews[-1].decision != "accept":
+    # reviews[0] is the newest one
+    if inc.status == "rejected" or inc.corrected_cause or (inc.reviews and inc.reviews[0].decision != "accept"):
         return False
     action = inc.proposed_action
+    if action and action.status == "blocked":
+        return False
     if not action or not action.executed_at:
         return None
     # A person who looked at the service decides over the automatic readings.
@@ -72,7 +75,8 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
     alike = [past for past in store.list_incidents() if past.id != inc.id and past.causes
              and (past.alert_name, past.service, past.data_source) == (inc.alert_name, inc.service, inc.data_source)
              and canonical_metric(past.metric) == metric]
-    for past in sorted(alike, key=lambda item: item.firing_time, reverse=True):
+    proven: Optional[Tuple[Incident, Settings, Set[str]]] = None
+    for past in alike:
         cause = past.causes[0]
         ours, records = _newest_rollout(store, inc, cause.service)
         if not ours or _newest_rollout(store, past, cause.service)[0] != ours:
@@ -80,11 +84,15 @@ def find(store: CaseStore, inc: Incident, unavailable: List[str], namespace: str
         held = _outcome(past)
         if held is None:
             continue
-        # The newest answer counts. A fix that was refused or did not hold is not repeated.
+        # One refusal or failed fix is enough to doubt it, whenever that happened.
         if not held or not _rolled_back(past, cause.service, namespace):
             return None
-        return Known(past, _again(past, sorted(records), symptom, ours))
-    return None
+        if proven is None or past.firing_time > proven[0].firing_time:
+            proven = past, ours, records
+    if proven is None:
+        return None
+    past, ours, records = proven
+    return Known(past, _again(past, sorted(records), symptom, ours))
 
 
 def _again(past: Incident, records: List[str], symptom: str, settings: Settings) -> GeminiDiagnosisOut:
@@ -98,7 +106,10 @@ def _again(past: Incident, records: List[str], symptom: str, settings: Settings)
                 {"text": f"The latest rollout of {cause.service} changed {changed}, exactly as in {past.id}.", "exhibits": records},
                 {"text": f"{past.service} shows the same symptom as in {past.id}.", "exhibits": [symptom]},
             ],
-        }],
-        "unknowns": [], "timeline": [],
+        }, *({  # what was doubtful then is still doubtful
+            "rank": other.rank, "service": other.service, "cause_type": other.cause_type, "summary": other.summary,
+            "confidence": other.confidence, "claims": [],
+        } for other in past.causes[1:])],
+        "unknowns": list(past.unknowns), "timeline": [],
         "proposed_action": {"description": f"{action.description} This fix worked in {past.id}.", "command": action.command},  # type: ignore[union-attr]
     })
