@@ -243,6 +243,11 @@ class CaseStore:
             truth = session.scalar(select(LabAnswerRow.truth).where(LabAnswerRow.incident_id == incident_id))
         return json.loads(truth) if truth else None
 
+    def is_blind(self, incident_id: str) -> bool:
+        """Whether nobody may be told what this exercise is. One that was picked by name is no secret."""
+        truth = self.lab_answer(incident_id)
+        return bool(truth) and not truth.get("picked")
+
     # -- evidence -------------------------------------------------------------
 
     def next_exhibit_id(self, prefix: str) -> str:

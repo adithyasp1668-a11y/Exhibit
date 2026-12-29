@@ -22,10 +22,11 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from pydantic import ValidationError
 
+from . import recall
 from .cases import build_proposed_action
 from .gemini_client import GeminiClient, GeminiUnavailable
 from .proof_linker import evidence_gap, link_proofs, link_timeline, proof_gap, run_adversarial_check
-from .runbooks import match_runbook
+from .runbooks import issue_type, match_runbook
 from .schemas import (
     GeminiDiagnosisOut,
     Incident,
@@ -331,10 +332,12 @@ class InvestigationOrchestrator:
         incident.corrected_cause = None
         incident.inconclusive = False
         incident.adversarial_check = None
+        incident.decision_source, incident.solved_like = None, None
         rb = match_runbook(incident.alert_name, incident.metric)
         incident.runbook_used = f"{rb['id']}: {rb['title']}"
         # Prior reviewed exercises can inadvertently disclose the answer to a blind case.
-        incident.similar_incidents = [] if self.store.lab_answer(incident.id) else self.store.find_similar_incidents(
+        blind = self.store.is_blind(incident.id)
+        incident.similar_incidents = [] if blind else self.store.find_similar_incidents(
             incident.service, incident.metric, incident.id
         )
         incident.metrics = None
@@ -344,6 +347,9 @@ class InvestigationOrchestrator:
 
         t0 = time.monotonic()
         gemini = GeminiClient(provider=provider) if provider else self.gemini_factory()
+        issue = issue_type(incident.alert_name, incident.metric)
+        if not provider and hasattr(gemini, "route"):
+            gemini.route(issue)
         gemini.single_request = self.compact
         incident.review_before_dry_run = self.compact
         evidence = Evidence(self.store, incident, self.namespace, self.max_tool_calls, self.context_budget_tokens)
@@ -382,7 +388,16 @@ class InvestigationOrchestrator:
                     notes = self._collect(gemini, contents, evidence)
                 if attempts > 1 and evidence.calls == calls_before:
                     break  # nothing new to look at, so the last diagnosis stands
-                diagnosis = self._diagnose(gemini, incident, evidence, notes)
+                # Only the compact mode has collected everything before the first model request.
+                known = recall.find(self.store, incident, evidence.unavailable, self.namespace) if self.compact and not blind and not evidence.omitted else None
+                if known:
+                    diagnosis = known.diagnosis
+                    incident.decision_source, incident.solved_like = "memory", known.incident.id
+                    self._note(incident, f"Recognised the failure of {known.incident.id}. Reusing its proven fix without asking an AI model.")
+                    self.store.append_audit(incident.id, "solution_reused", {"from_incident": known.incident.id})
+                else:
+                    incident.decision_source = "model"
+                    diagnosis = self._diagnose(gemini, incident, evidence, notes)
                 incident.causes, incident.unknowns = link_proofs(diagnosis, evidence.known, evidence.unavailable)
                 if evidence.omitted:
                     incident.unknowns.append("The evidence budget excluded a tool result from the diagnosis. Review the saved activity.")
@@ -423,6 +438,7 @@ class InvestigationOrchestrator:
             message = str(exc) if isinstance(exc, GeminiUnavailable) else "Check the evidence and model configuration."
             incident.error = f"Investigation failed: {redact_text(message)}"
             incident.causes, incident.proposed_action = [], None
+            incident.decision_source, incident.solved_like = None, None
             self._note(incident, "Investigation failed")
 
         incident.metrics = InvestigationMetrics(
@@ -435,7 +451,7 @@ class InvestigationOrchestrator:
             retries=gemini.retries,
             attempts=max(1, sum(1 for t in incident.tool_log if t.kind == "attempt") + 1),
             max_attempts=self.max_attempts,
-            model=gemini.model_label,
+            model="" if incident.decision_source == "memory" else gemini.model_label,
         )
         self.store.update_incident(incident)
         self.store.append_audit(

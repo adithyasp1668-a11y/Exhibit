@@ -13,6 +13,9 @@ services:
       # When one provider runs out, the other one answers. Both keys must be set.
       - key: EXHIBIT_AI_FAILOVER
         value: "on"
+      # Which model looks at which type of issue: errors, latency, crash, memory.
+      - key: EXHIBIT_AI_ROUTES
+        value: "errors=openai,latency=gemini,crash=gemini,memory=gemini/gemini-3.5-flash"
       - key: EXHIBIT_AI_MODE
         value: compact
       - key: OPENAI_API_KEY

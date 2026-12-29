@@ -354,6 +354,9 @@ class Incident(BaseModel):
     data_source: Literal["cluster", "simulated"] = "cluster"
     runbook_used: Optional[str] = None
     similar_incidents: List[SimilarIncidentRef] = Field(default_factory=list)
+    # memory: the proven solution of an earlier incident fitted, so no AI model was asked. None: not diagnosed, or an older case.
+    decision_source: Optional[Literal["memory", "model"]] = None
+    solved_like: Optional[str] = None  # the earlier incident whose solution was reused
     review_before_dry_run: bool = False
     inconclusive: bool = False
     adversarial_check: Optional[AdversarialCheck] = None

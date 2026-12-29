@@ -161,6 +161,7 @@ export interface Case {
     tool_calls: number;
     attempts: number;
     cost_usd: number;
+    api_requests: number;
     model: string;
   } | null;
   tool_log: Step[];
@@ -186,6 +187,9 @@ export interface Case {
     summary: string;
     confirmed_at: string;
   }[];
+  /** Missing on incidents saved before this was recorded. */
+  decision_source?: "memory" | "model" | null;
+  solved_like?: string | null;
   inconclusive: boolean;
   adversarial_check: { status: "passed" | "warning"; note: string } | null;
   impact: { measured_at: string; services: ServiceImpact[] } | null;

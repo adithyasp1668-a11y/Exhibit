@@ -92,6 +92,33 @@ export function CaseSummary({
           Exhibit is gathering evidence. Each step appears as it happens.
         </p>
       )}
+      {lead && item.decision_source && item.metrics && (
+        <div className="decision">
+          <strong>
+            {item.decision_source === "memory"
+              ? "Solved from memory, without AI"
+              : "Investigated with AI"}
+          </strong>
+          <p>
+            {item.decision_source === "memory" && item.solved_like ? (
+              <>
+                The same failure was fixed in{" "}
+                <Link
+                  className="text-link"
+                  href={`/incidents/${item.solved_like}`}
+                >
+                  {item.solved_like}
+                </Link>
+                . Exhibit suggests the fix that worked then.{" "}
+              </>
+            ) : (
+              "No proven fix matched this failure. "
+            )}
+            AI requests: {item.metrics.api_requests}. Time to diagnosis:{" "}
+            {item.metrics.time_to_diagnosis_s} s.
+          </p>
+        </div>
+      )}
       {lead && (
         <section>
           <h2>

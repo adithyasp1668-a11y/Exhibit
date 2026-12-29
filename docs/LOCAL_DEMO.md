@@ -95,7 +95,7 @@ The exercise uses a fresh in-memory simulator with a fixed clock per case. It in
 
 Use a dedicated loopback simulator and the same simulator for all telemetry URLs and kubeconfig. The backend and simulator are single-process local services. The simulator control port is trusted and should remain private. An exercise resets simulator history and clears its synthetic source outage on cleanup. Saved Exhibit cases remain in SQLite. The lab does not operate on an external application.
 
-Blind selection draws uniformly from the 17 entries. Only the symptom, time window and telemetry enter the investigation. Prior incident memory is disabled for lab cases. The answer key stays outside exported cases. Reveal after a completed investigation, before resetting. If an injection is interrupted, refresh the lab to inspect or clear the active exercise.
+Blind selection draws uniformly from the 17 entries. Only the symptom, time window and telemetry enter the investigation. Prior incident memory is disabled for blind cases. An exercise picked by name may use it, see [the final demo](FINAL_DEMO.md). The answer key stays outside exported cases. Reveal after a completed investigation, before resetting. If an injection is interrupted, refresh the lab to inspect or clear the active exercise.
 
 | Exercise | Expected observation |
 |---|---|

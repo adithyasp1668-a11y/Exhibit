@@ -36,6 +36,19 @@ def order(selected, usable=configured):
     return sorted(names, key=lambda name: _resting.get(name, 0) > now) or [selected]
 
 
+def route(issue):
+    """(provider, model) that EXHIBIT_AI_ROUTES sets for this type of issue, for example errors=openai,memory=gemini/gemini-3.5-flash.
+
+    None when nothing usable is set. model is None for the provider's usual one.
+    """
+    for item in os.getenv("EXHIBIT_AI_ROUTES", "").split(","):
+        name, _, target = item.partition("=")
+        if name.strip().lower() == issue:
+            provider, _, wanted = target.strip().partition("/")
+            return (provider.lower(), wanted or None) if provider.lower() in DEFAULTS else None
+    return None
+
+
 def rest(provider, seconds):
     if seconds:
         _resting[provider] = time.monotonic() + seconds

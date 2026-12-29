@@ -53,7 +53,7 @@ def lab_router(cases):
                               observed_value=alert.annotations["observed_value"],
                               threshold=alert.annotations["threshold"])
             inc = cases.create_incident(payload, submitted_by=reviewer, fingerprint=session["run"])
-            cases.store.save_lab_answer(inc.id, session["truth"])
+            cases.store.save_lab_answer(inc.id, {**session["truth"], **({} if choice == "blind" else {"picked": "1"})})
         except Exception:
             call("/clear/" + session["run"], "POST")
             raise
@@ -77,6 +77,7 @@ def lab_router(cases):
         truth = cases.store.lab_answer(inc.id)
         if not truth:
             raise HTTPException(409, "Exercise answer unavailable")
+        truth.pop("picked", None)
         hit = next((c.rank for c in inc.causes if (c.service, c.cause_type) ==
                     (truth["service"], truth["cause_type"])), None)
         return {**truth, "rank": None if inc.inconclusive else hit, "inconclusive": inc.inconclusive}

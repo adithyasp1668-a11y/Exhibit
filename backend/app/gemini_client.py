@@ -170,6 +170,7 @@ class GeminiClient:
             self.providers = failover.order(selected_provider(), available_providers().__contains__)
         self._use(self.providers[0], models)
         self._switched = False
+        self._routable = provider is None and models is None and client is None
         self.prompt_tokens = 0
         self.output_tokens = 0  # includes thinking tokens, which are billed as output
         self.cost_usd = 0.0
@@ -187,6 +188,20 @@ class GeminiClient:
         self.provider = provider
         self.models = models or provider_models()[provider]
         self.model = self._first_healthy()
+
+    def route(self, issue: str) -> None:
+        """Start with the model that is set for this type of issue. The other provider stays as the backup."""
+        chosen = failover.route(issue)
+        if not chosen or not self._routable:
+            return
+        provider, model = chosen
+        self.providers = failover.order(provider, available_providers().__contains__)
+        models = provider_models()[provider]
+        if model and self.providers[0] == provider:
+            models = [model, *(name for name in models if name != model)]
+            self._use(provider, models)
+        else:
+            self._use(self.providers[0])
 
     @property
     def openai(self) -> bool:
