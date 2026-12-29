@@ -5,15 +5,16 @@ import { ArrowUpRight } from "lucide-react";
 import { commitLink, inspectPatch, MAX_PATCH_BYTES, readGitDraft, type GitDraft } from "@/lib/live/git-review";
 import { Problem } from "./bits";
 
-export function GitReview({ service, draftKey, defaultRepository }: {
+export function GitReview({ service, draftKey, defaultRepository, defaultRevision }: {
   service: string;
   draftKey: string;
   defaultRepository: string;
+  defaultRevision?: string;
 }) {
   const [draft, setDraft] = useState(() => readGitDraft(draftKey));
   const [saveError, setSaveError] = useState("");
   const repository = draft.repository ?? defaultRepository;
-  const revision = draft.revision ?? "";
+  const revision = draft.revision ?? (repository === defaultRepository ? defaultRevision ?? "" : "");
   const [patch, setPatch] = useState<ReturnType<typeof inspectPatch> | null>(null);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
@@ -63,12 +64,13 @@ export function GitReview({ service, draftKey, defaultRepository }: {
     <div className="case-body git-review">
       <section className="stack">
         <h2>Git review · {service}</h2>
-        <p>Open a specific GitHub commit and inspect a patch beside it. The commit you enter is a reference for review.</p>
+        <p>{defaultRevision ? "Service map supplied the repository and commit. Manual overrides apply only to this review." :
+          "Open a specific GitHub commit and inspect a local patch for review."}</p>
         <label className="field">
           GitHub repository
           <input value={repository} placeholder="owner/repository" autoComplete="off"
             maxLength={150} onChange={(event) => {
-              saveDraft({ ...draft, repository: event.target.value });
+              saveDraft({ repository: event.target.value });
             }} />
         </label>
         <label className="field">
@@ -88,7 +90,7 @@ export function GitReview({ service, draftKey, defaultRepository }: {
         )}
       </section>
       <section className="stack">
-        <h2>Local patch</h2>
+        <h2>Local patch (optional)</h2>
         <p className="quiet-note">
           Choose a text file from <code>git diff --no-color</code>. It stays in this tab.
           A local patch cannot authorize deployment.

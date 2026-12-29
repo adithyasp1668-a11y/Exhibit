@@ -93,9 +93,10 @@ export function IncidentOutcome({ item }: { item: Case }) {
   );
 }
 
-export function DeploymentPreview({ item, onOpenGit }: {
+export function DeploymentPreview({ item, onOpenGit, source }: {
   item: Case;
   onOpenGit: () => void;
+  source?: { loading: boolean; error?: string; data?: { repository: string; revision: string; files: number } };
 }) {
   const proposal = item.proposed_action;
   return (
@@ -111,9 +112,12 @@ export function DeploymentPreview({ item, onOpenGit }: {
           )}
         </>
       )}
-      {!hasCode(item) && (
-        <p className="quiet-note">No source code was read for this incident.</p>
-      )}
+      {source?.data ? <p className="quiet-note">
+        Read {source.data.files} source files from {source.data.repository} at <code>{source.data.revision.slice(0, 10)}</code>.
+        {!hasCode(item) && " These files were fetched for review after the original investigation."}
+      </p> : !hasCode(item) && <p className="quiet-note" role="status">
+        {source?.loading ? "Reading source from the Service map…" : source?.error ?? "No source evidence was attached to the original investigation."}
+      </p>}
       <button className="control" onClick={onOpenGit}>Review Git changes</button>
     </div>
   );

@@ -24,6 +24,7 @@ import { Freshness } from "@/components/live/freshness";
 import { DeploymentPreview, IncidentOutcome } from "@/components/live/incident-outcome";
 import { gitDraftKey, mappedRepository } from "@/lib/live/git-review";
 import { GitReview } from "@/components/live/git-review";
+import { ScannedFiles, useMappedSource } from "@/components/live/mapped-source";
 import { IncidentTimeline } from "@/components/live/incident-timeline";
 import { AutomationPanel } from "@/components/live/autopilot";
 import { RelatedIncidents } from "@/components/live/related-incidents";
@@ -301,6 +302,7 @@ export function Investigation({ id }: { id: string }) {
   const [view, setView] = useState<View>("Summary");
   const [pane, setPane] = useState("Case");
   const [opened, setOpened] = useState("");
+  const source = useMappedSource(v2 && !missing && !problem ? item ?? undefined : undefined);
   if (link === "signed-out" || problem?.status === 401)
     return <SignInFirst>Sign in to view this incident.</SignInFirst>;
   if (problem?.status === 403)
@@ -412,6 +414,12 @@ export function Investigation({ id }: { id: string }) {
           {view === "Map" && <ServiceView item={item} />}
           {v2 && view === "Git" && (
             <>
+              {source.data && <ScannedFiles source={source.data} />}
+              {source.loading && <p role="status" className="case-body">Reading the connected GitHub source…</p>}
+              {source.error && <div className="case-body">
+                <Problem>{source.error}</Problem>
+                <button className="control" onClick={source.retry}>Retry source lookup</button>
+              </div>}
               {evidenceIds(item)
                 .filter((id) => evidenceKind(id) === "code")
                 .map((id) => (
@@ -420,7 +428,8 @@ export function Investigation({ id }: { id: string }) {
                   </div>
                 ))}
               {draftKey && <GitReview key={draftKey} draftKey={draftKey} service={item.service}
-                defaultRepository={mappedRepository(item.service, config?.repositories,
+                defaultRevision={source.ref?.revision}
+                defaultRepository={source.ref?.repository ?? mappedRepository(item.service, config?.repositories,
                   manifest?.github || compareTraces ? manifest?.services : undefined)} />}
             </>
           )}
@@ -461,7 +470,7 @@ export function Investigation({ id }: { id: string }) {
           <Panel title={v2 ? "Proposed change" : "Suggested fix"}>
             <div className="panel-copy">
               {v2 ? (
-                <DeploymentPreview item={item} onOpenGit={openGit} />
+                <DeploymentPreview item={item} onOpenGit={openGit} source={source} />
               ) : (
                 <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
               )}
