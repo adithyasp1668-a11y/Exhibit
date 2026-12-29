@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { onboardingSteps, serviceTone } from "../src/lib/v2/onboarding.ts";
 import { describeDecision } from "../src/lib/v2/decision.ts";
-import { sandboxBlock, validDuration } from "../src/lib/v2/sandbox.ts";
+import { sandboxBlock, validDuration, validExperimentReason } from "../src/lib/v2/sandbox.ts";
 
 const analysis = {
   decision_source: "memory", provider: null, model: null, model_requests: 0, fallback_reason: "",
@@ -43,6 +43,10 @@ test("the sandbox says why nothing can start and keeps the contract's limits", (
   assert.match(sandboxBlock(catalog, { ...env, available: false }, []), /not answering/);
   assert.match(sandboxBlock(catalog, env, [{ environment: "staging", state: "cleanup_failed" }]), /cleanup failed/);
   assert.ok(sandboxBlock(catalog, env, undefined));
+  assert.equal(validExperimentReason("   test "), false);
+  assert.equal(validExperimentReason("  check  "), true);
+  assert.equal(validExperimentReason("x".repeat(400)), true);
+  assert.equal(validExperimentReason("x".repeat(401)), false);
   assert.equal(validDuration(29, 300), false);
   assert.equal(validDuration(30, 300), true);
   assert.equal(validDuration(301, 300), false);

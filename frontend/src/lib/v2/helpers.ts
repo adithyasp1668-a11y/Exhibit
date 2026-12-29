@@ -234,7 +234,7 @@ export function canProposePlan(
   if (policy.mode === "observe")
     return { allowed: false, reason: `${policy.environment} policy is read-only (observe).` };
   if (!policy.executor_connected)
-    return { allowed: false, reason: "No executor is connected for this environment." };
+    return { allowed: false, reason: "No executor is configured for this environment." };
   if (!policy.services.length || !policy.changes.length)
     return { allowed: false, reason: "Policy does not allow any services or change types here." };
   return { allowed: true };

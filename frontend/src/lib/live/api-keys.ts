@@ -1,8 +1,11 @@
+import type { IntakePermission } from "../v2/types";
 import type { Tone } from "./cases";
 
 export type ApiKey = {
   id: string;
   source: string;
+  environment?: string;
+  permissions?: IntakePermission[];
   /** The first characters, to recognise a key. The rest is never sent again. */
   hint: string;
   status: "active" | "expired" | "revoked";
@@ -14,6 +17,14 @@ export type ApiKey = {
   revoked_at: string | null;
 };
 export type CreatedKey = ApiKey & { key: string };
+
+/** Keys from before scoped intake worked in default with both permissions. */
+export function replacementScope(key: ApiKey): { environment: string; permissions: IntakePermission[] } {
+  return {
+    environment: key.environment ?? "default",
+    permissions: key.permissions ?? ["events", "service_snapshots"],
+  };
+}
 
 /** Values are days. An empty value means the key never expires. */
 export const LIFETIMES = [

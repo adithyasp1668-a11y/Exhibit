@@ -955,6 +955,7 @@ export function V2Incidents() {
         </SignInFirst>
       ) : selectedId ? (
         <IncidentDetailView
+          key={JSON.stringify([reviewer.name, selectedId])}
           incidentId={selectedId}
           onBack={() => router.push("/v2-incidents")}
           onListRefresh={listLoad.reload}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { EXPERIMENT_STATE, MIN_DURATION_S, sandboxBlock, sandboxStartAvailable, validDuration } from "@/lib/v2/sandbox";
+import { EXPERIMENT_STATE, MIN_DURATION_S, sandboxBlock, sandboxStartAvailable, validDuration, validExperimentReason } from "@/lib/v2/sandbox";
 import { INVESTIGATION_LABEL, PLAN_STATE_LABEL, SERVICE_STATE_LABEL } from "@/lib/v2/helpers";
 import { v2Api } from "@/lib/v2/client";
 import type { Experiment, SandboxCatalog } from "@/lib/v2/types";
@@ -18,11 +18,11 @@ const LIVE_RECORDS = 3;
 
 export function SandboxPlayground() {
   const { reviewer } = useSignIn();
-  return reviewer ? <Playground key={reviewer.name} actor={reviewer.name} /> :
+  return reviewer ? <Playground key={reviewer.name} actor={reviewer.name} mayStop={reviewer.roles.includes("operator")} /> :
     <SignInFirst>Sign in to inspect the sandbox.</SignInFirst>;
 }
 
-function Playground({ actor }: { actor: string }) {
+function Playground({ actor, mayStop }: { actor: string; mayStop: boolean }) {
   const catalog = useLoad(actor, async () => {
     try { return await v2Api.sandbox(); }
     catch (error) {
@@ -58,7 +58,7 @@ function Playground({ actor }: { actor: string }) {
           <h2>Experiment history</h2>
           {items?.length === 0 && <p>No experiments have been recorded.</p>}
           {items?.map((item, index) => <ExperimentRecord key={item.experiment_id} item={item} live={index < LIVE_RECORDS}
-            mayStop={shown.may_start} refresh={refresh} />)}
+            mayStop={mayStop} refresh={refresh} />)}
         </>)}
     </div>
   </Panel>;
@@ -71,14 +71,15 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
   const scenario = env.scenarios.find((s) => s.scenario_id === chosen) ?? env.scenarios[0];
   const [duration, setDuration] = useState(Math.min(120, env.max_duration_s));
   const [reason, setReason] = useState("");
-  const [authorized, setAuthorized] = useState(false);
+  const [authorizedScenario, setAuthorizedScenario] = useState<string>();
+  const authorized = !!scenario && authorizedScenario === scenario.scenario_id;
   const { busy, error, run } = useAction();
   const eligible = env.available && mayStart && scenario?.baseline_healthy && authorized &&
-    reason.trim().length > 0 && validDuration(duration, env.max_duration_s);
+    validExperimentReason(reason) && validDuration(duration, env.max_duration_s);
   return <form className="stack" onSubmit={async (e) => {
     e.preventDefault();
     if (!eligible || busy) return;
-    setAuthorized(false);
+    setAuthorizedScenario(undefined);
     await run("start", () => v2Api.startExperiment({ environment: env.environment, scenario_id: scenario.scenario_id,
       duration_s: duration, reason: reason.trim(), authorize: true }));
     refresh();
@@ -87,7 +88,7 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
     {env.detail && <p>{env.detail}</p>}
     {scenario ? <>
       <label className="field"><span>Scenario</span>
-        <select value={scenario.scenario_id} onChange={(e) => { setChosen(e.target.value); setAuthorized(false); }}>
+        <select value={scenario.scenario_id} onChange={(e) => { setChosen(e.target.value); setAuthorizedScenario(undefined); }}>
           {env.scenarios.map((s) => <option key={s.scenario_id} value={s.scenario_id}>{s.title}</option>)}
         </select></label>
       <p>{scenario.description}</p>
@@ -97,10 +98,10 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
       </div>
       <label className="field"><span>Duration in seconds ({MIN_DURATION_S} to {env.max_duration_s})</span>
         <input type="number" min={MIN_DURATION_S} max={env.max_duration_s} required value={duration || ""}
-          onChange={(e) => { setDuration(Number(e.target.value)); setAuthorized(false); }} /></label>
-      <label className="field"><span>Reason for the experiment</span>
-        <input value={reason} onChange={(e) => { setReason(e.target.value); setAuthorized(false); }} required /></label>
-      <label><input type="checkbox" checked={authorized} onChange={(e) => setAuthorized(e.target.checked)} />{" "}
+          onChange={(e) => { setDuration(Number(e.target.value)); setAuthorizedScenario(undefined); }} /></label>
+      <label className="field"><span>Reason for the experiment (5 to 400 characters)</span>
+        <input value={reason} onChange={(e) => { setReason(e.target.value); setAuthorizedScenario(undefined); }} required /></label>
+      <label><input type="checkbox" checked={authorized} onChange={(e) => setAuthorizedScenario(e.target.checked ? scenario.scenario_id : undefined)} />{" "}
         I authorize this experiment in the {env.environment} sandbox.</label>
       {(blocked || !scenario.baseline_healthy) && <p className="quiet-note" role="status">
         {blocked ?? "The application must be healthy before an experiment can start."}</p>}
@@ -119,7 +120,7 @@ function ObservedIncident({ id, live }: { id: string; live: boolean }) {
     return () => clearInterval(timer);
   }, [live, reload]);
   const incident = data ?? last;
-  const plan = incident?.plans.at(-1);
+  const plan = incident?.plans[0];
   return <div>
     <Link className="text-link" href={`/v2-incidents?incident=${encodeURIComponent(id)}`}>{incident?.title ?? `Incident ${id.slice(0, 8)}`}</Link>
     {incident && <dl className="facts">
@@ -149,10 +150,10 @@ function ExperimentRecord({ item, live, mayStop, refresh }: {
     {item.incident_ids.length ? <>
       <p>Incidents that opened here during the experiment. The match is in time, not a proven cause.</p>
       {item.incident_ids.map((id) => <ObservedIncident key={id} id={id} live={live} />)}
-    </> : <p>No incident opened during this experiment.</p>}
+    </> : <p>{item.finished_at ? "No incident opened during this experiment." : "No incident recorded for this experiment yet."}</p>}
     {mayStop && item.state === "running" && <div><button className="control" disabled={!!busy} onClick={async () => {
       await run("stop", () => v2Api.stopExperiment(item.experiment_id)); refresh();
-    }}>Stop and restore</button></div>}
+    }}>Stop experiment</button></div>}
     <Problem>{error}</Problem>
   </article>;
 }

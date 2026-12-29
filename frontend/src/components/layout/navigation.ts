@@ -35,7 +35,7 @@ const V2: Destination[] = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" ? [
     href: "/activity",
     label: "Activity",
     hint: "See what Exhibit read, decided and changed",
-    keywords: "audit trust transparency history log evidence access",
+    keywords: "audit trust center transparency history log evidence access",
     icon: History,
   },
   {
@@ -104,7 +104,8 @@ export const destinations: Destination[] = [
     href: "/integrations",
     label: "Data sources",
     hint: "Check where evidence comes from",
-    keywords: "integrations logs metrics traces telemetry monitoring",
+    keywords: "integrations logs metrics traces telemetry monitoring api keys permissions" +
+      (process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" ? " trust center" : ""),
     icon: Cable,
   },
   {

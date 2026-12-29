@@ -18,8 +18,8 @@ export function ConnectionGuide({ workspace, keys, connection, refreshConnection
 }) {
   const [selected, setSelected] = useState("");
   const envs = useLoad(workspace, v2Api.environments);
-  const choices = Array.from(new Set(["default", ...(envs.data?.items ?? []), ...(connection?.environments.map((env) => env.environment) ?? [])]));
-  const environment = choices.includes(requestedEnv) ? requestedEnv : "default";
+  const choices = Array.from(new Set(["default", requestedEnv, ...(envs.data?.items ?? []), ...(connection?.environments.map((env) => env.environment) ?? [])]));
+  const environment = requestedEnv;
   const grants = connection?.environments.find((row) => row.environment === environment);
   const active = keys.filter((key) => key.status === "active" && (connection ?
     grants?.sources.some((s) => s.key_id === key.id) : environment === "default"));
@@ -54,7 +54,7 @@ export function ConnectionGuide({ workspace, keys, connection, refreshConnection
   const mode = grants?.profile ?? policy.data?.mode;
   const received = connection ? granted?.last_received_at : latest?.received_at;
   const services = grants?.services ?? [];
-  const seen = connection ? services.length : (latest?.services.length ?? 0);
+  const seen = connection ? services.filter((service) => service.source === source).length : (latest?.services.length ?? 0);
   const steps = onboardingSteps({ workspace, credential: Boolean(credential), profile: mode, received, services: seen });
   const next = steps.findIndex((step) => !step.done);
   return (
@@ -89,7 +89,7 @@ export function ConnectionGuide({ workspace, keys, connection, refreshConnection
       </ul>
       <p className="quiet-note">
         The server enforces this. Your administrator changes it in the server’s policy.
-        {policy.data && ` Services it may change: ${policy.data.services.join(", ") || "none"}. Executor ${policy.data.executor_connected ? "connected" : "not connected"}.`}
+        {policy.data && ` Services it may change: ${policy.data.services.join(", ") || "none"}. Executor ${policy.data.executor_connected ? "configured" : "not configured"}.`}
       </p>
       {grants ? (
         <div className="table-scroll">
@@ -110,7 +110,7 @@ export function ConnectionGuide({ workspace, keys, connection, refreshConnection
       ) : (
         <p className="quiet-note" role="status">{connection === undefined
           ? "Checking what the server grants…"
-          : `The server lists no single permissions for ${environment}.`}</p>
+          : `The server has not reported individual permissions for ${environment}.`}</p>
       )}
 
       <h3>Send data</h3>

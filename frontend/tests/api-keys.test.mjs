@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keyState, nameProblem } from "../src/lib/live/api-keys.ts";
+import { keyState, nameProblem, replacementScope } from "../src/lib/live/api-keys.ts";
 
 const now = Date.parse("2026-12-29T09:00:00Z");
 const key = (more) => ({ status: "active", expires_at: null, ...more });
@@ -21,4 +21,14 @@ test("system names follow the backend's rule", () => {
     assert.equal(nameProblem(good), undefined, good);
   for (const bad of ["", "Production", "1st", "my app", "a/b", "a".repeat(65)])
     assert.ok(nameProblem(bad), bad);
+});
+
+test("replacing a key keeps the environment and never widens its permissions", () => {
+  for (const permission of ["events", "service_snapshots"]) {
+    const scope = { environment: "staging", permissions: [permission] };
+    assert.deepEqual(replacementScope(key(scope)), scope);
+  }
+  assert.deepEqual(replacementScope(key({})), {
+    environment: "default", permissions: ["events", "service_snapshots"],
+  });
 });

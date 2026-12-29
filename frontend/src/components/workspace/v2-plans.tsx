@@ -761,7 +761,7 @@ export function V2PlansPanel({
               <code>{policy.policy_revision}</code>)
             </strong>
             <small>
-              Executor: {policy.executor_connected ? "connected" : "not connected"} ·
+              Executor: {policy.executor_connected ? "configured" : "not configured"} ·
               Separate approver: {policy.separate_approver ? "required" : "not required"} ·
               Window: {Math.round(policy.plan_valid_s / 60)} min · Services:{" "}
               {policy.services.length ? policy.services.join(", ") : "none"} · Changes:{" "}

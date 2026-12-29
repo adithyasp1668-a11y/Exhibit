@@ -8,6 +8,7 @@ import {
   keyState,
   LIFETIMES,
   nameProblem,
+  replacementScope,
   type ApiKey,
   type CreatedKey,
 } from "@/lib/live/api-keys";
@@ -22,11 +23,14 @@ const PATH = "/api/v2/keys";
 /** The key is only held here, so it is gone when this closes or the page reloads. */
 function NewKey({ made, close }: { made: CreatedKey; close: () => void }) {
   const [copied, setCopied] = useState("");
-  const copy = () =>
-    navigator.clipboard.writeText(made.key).then(
-      () => setCopied("Copied."),
-      () => setCopied("Couldn’t copy. Select the key and copy it yourself."),
-    );
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(made.key);
+      setCopied("Copied.");
+    } catch {
+      setCopied("Couldn’t copy. Select the key and copy it yourself.");
+    }
+  };
   return (
     <section className="key-new" aria-labelledby="key-new-title">
       <h3 id="key-new-title">Key for {made.source}</h3>
@@ -86,6 +90,7 @@ function Keys() {
       throw error;
     }
   });
+  const shownConnection = connection.data === undefined ? connection.last : connection.data;
   const [environment, setEnvironment] = useState("default");
   const [permissions, setPermissions] = useState<IntakePermission[]>(["events", "service_snapshots"]);
   const [made, setMade] = useState<CreatedKey>();
@@ -129,6 +134,9 @@ function Keys() {
     reload();
   };
   const replace = (key: ApiKey) => {
+    const scope = replacementScope(key);
+    setEnvironment(scope.environment);
+    setPermissions(scope.permissions);
     setSource(key.source);
     name.current?.focus();
   };
@@ -147,7 +155,7 @@ function Keys() {
             Loading…
           </p>
         )}
-        {data && process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ConnectionGuide key={data.workspace} workspace={data.workspace} keys={data.keys} connection={connection.data ?? connection.last} refreshConnection={connection.reload} requestedEnv={environment} setRequestedEnv={setEnvironment} />}
+        {data && process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ConnectionGuide key={data.workspace} workspace={data.workspace} keys={data.keys} connection={shownConnection} refreshConnection={connection.reload} requestedEnv={environment} setRequestedEnv={setEnvironment} />}
         {made && <NewKey key={made.id} made={made} close={() => setMade(undefined)} />}
         {data && operator && !made && (
           <form

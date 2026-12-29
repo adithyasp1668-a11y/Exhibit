@@ -7,9 +7,9 @@ export const MIN_DURATION_S = 30;
 const BLOCKING: Experiment["state"][] = ["running", "stopping", "unknown", "cleanup_failed"];
 
 export const EXPERIMENT_STATE: Record<Experiment["state"], [Tone, string, string]> = {
-  running: ["busy", "Running", "The fault is active until the end time."],
-  stopping: ["busy", "Cleaning up", "The original configuration is being restored."],
-  cleaned_up: ["good", "Cleaned up", "The original configuration is back. This does not prove that an incident was fixed."],
+  running: ["busy", "Running", "Waiting for the sandbox to finish. The test may end early."],
+  stopping: ["busy", "Cleaning up", "The sandbox is ending the experiment."],
+  cleaned_up: ["good", "Cleaned up", "The sandbox reported cleanup. Check the incident for recovery."],
   refused: ["quiet", "Refused", "It never began."],
   unknown: ["act", "Outcome unknown", "The sandbox gave no usable answer. No other experiment can start here until it does."],
   cleanup_failed: ["bad", "Cleanup failed", "Somebody has to check the sandbox. No other experiment can start here."],
@@ -32,6 +32,11 @@ export function sandboxBlock(
   if (!history) return "Waiting for the experiment history.";
   const active = history.find((entry) => entry.environment === env.environment && BLOCKING.includes(entry.state));
   return active ? `Another experiment is not finished: ${EXPERIMENT_STATE[active.state][1].toLowerCase()}.` : null;
+}
+
+export function validExperimentReason(reason: string) {
+  const length = Array.from(reason.trim()).length;
+  return length >= 5 && length <= 400;
 }
 
 export const validDuration = (seconds: number, max: number) =>
