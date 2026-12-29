@@ -129,3 +129,16 @@ def test_v1_needs_none_of_the_v2_settings():
     done = subprocess.run([sys.executable, str(ROOT / "run.py"), "check"], capture_output=True, text=True, timeout=60,
                           env={**env, "PYTHON_DOTENV_DISABLED": "1", "EXHIBIT_REVIEWERS": "alice:" + "a" * 20})
     assert "V2 is off" in done.stdout and "V2_" not in done.stdout
+
+
+def test_a_sandbox_is_named_and_needs_somebody_who_may_start_it(rehearsal, tmp_path):
+    file = tmp_path / "sandbox.yaml"
+    file.write_text("- {workspace: customworks, environment: staging, scenarios: [CONFIG_PORT_MISMATCH], "
+                    "adapter: {url: 'http://127.0.0.1:8780', token_env: EXHIBIT_V2_SANDBOX_TOKEN}}")
+    fine, found = rehearsal(EXHIBIT_V2_SANDBOX=str(file), EXHIBIT_V2_SANDBOX_TOKEN="s" * 40)
+    assert fine and any("CONFIG_PORT_MISMATCH" in text for text in found.notes)
+    assert any("nobody may start a test fault" in text for text in found.warnings)
+    fine, found = rehearsal(EXHIBIT_V2_SANDBOX=str(file), EXHIBIT_V2_SANDBOX_TOKEN="short")
+    assert not fine and any("EXHIBIT_V2_SANDBOX_TOKEN" in text for text in found.errors)
+    fine, found = rehearsal(EXHIBIT_V2_SANDBOX="", EXHIBIT_V2_MEMORY="nowhere_at_all")
+    assert not fine and any("EXHIBIT_V2_MEMORY" in text for text in found.errors)

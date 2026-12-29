@@ -9,14 +9,15 @@ from __future__ import annotations
 import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from typing import Iterable, List, Literal, Optional
+from typing import Iterable, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, insert, select, update
 
-from .access import NAME, Source
+from .access import KEY_PERMISSIONS, NAME, Source
 from .tables import ApiKeyRow
 
+Permission = Literal["events", "service_snapshots"]
 PREFIX = "exh_"
 MAX_ACTIVE = 20
 MAX_PER_SOURCE = 2  # the old key and its replacement, so a system can switch without losing data
@@ -31,6 +32,8 @@ class NewKey(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source: str = Field(pattern=f"^{NAME}$", description="The system that will use the key, for example production")
     expires_in_days: Optional[int] = Field(default=90, ge=1, le=365, description="null means it never expires")
+    environment: str = Field(default="default", pattern=f"^{NAME}$", description="Where the system runs")
+    permissions: Tuple[Permission, ...] = Field(default=KEY_PERMISSIONS, min_length=1, max_length=2, description="What the key may send")
 
 
 class ApiKey(BaseModel):
@@ -44,6 +47,8 @@ class ApiKey(BaseModel):
     last_used_at: Optional[str] = None
     revoked_by: Optional[str] = None
     revoked_at: Optional[str] = None
+    environment: str = "default"
+    permissions: List[Permission] = list(KEY_PERMISSIONS)
 
 
 class CreatedKey(ApiKey):
@@ -74,8 +79,8 @@ def _now() -> datetime:
 
 def _show(row, now: datetime) -> dict:
     expired = row.expires_at is not None and row.expires_at <= _text(now)
-    shown = {name: getattr(row, name) for name in ApiKey.model_fields if name != "status"}
-    return {**shown, "status": "revoked" if row.revoked_at else "expired" if expired else "active"}
+    shown = {name: getattr(row, name) for name in ApiKey.model_fields if name not in ("status", "permissions")}
+    return {**shown, "permissions": row.permissions.split(), "status": "revoked" if row.revoked_at else "expired" if expired else "active"}
 
 
 class ApiKeys:
@@ -92,15 +97,20 @@ class ApiKeys:
         now = _now()
         expires = _text(now + timedelta(days=wanted.expires_in_days)) if wanted.expires_in_days else None
         row = dict(id=secrets.token_hex(8), workspace=workspace, source=wanted.source, digest=_digest(key),
-                   hint=key[:len(PREFIX) + 4], created_by=actor, created_at=_text(now), expires_at=expires)
+                   hint=key[:len(PREFIX) + 4], created_by=actor, created_at=_text(now), expires_at=expires, environment=wanted.environment,
+                   permissions=" ".join(sorted(set(wanted.permissions))))
         with self._write() as db:
-            active = db.scalars(select(ApiKeyRow.source).where(ApiKeyRow.workspace == workspace, _live(now))).all()
+            keys = db.execute(select(ApiKeyRow.source, ApiKeyRow.environment).where(ApiKeyRow.workspace == workspace, _live(now))).all()
+            active = [source for source, _ in keys]
+            if any(source == wanted.source and environment != wanted.environment for source, environment in keys):
+                raise KeyLimit(f"{wanted.source} already has an active key for another environment. Use another name.")
             if active.count(wanted.source) >= MAX_PER_SOURCE:
                 raise KeyLimit(f"{wanted.source} already has {MAX_PER_SOURCE} active keys. Revoke one first.")
             if len(active) >= MAX_ACTIVE:
                 raise KeyLimit(f"This workspace already has {MAX_ACTIVE} active keys. Revoke one first.")
             db.execute(insert(ApiKeyRow).values(**row))
         shown = {name: value for name, value in row.items() if name in ApiKey.model_fields}
+        shown["permissions"] = row["permissions"].split()
         return CreatedKey(**shown, status="active", key=key)
 
     def list(self, workspace: str) -> List[ApiKey]:
@@ -133,4 +143,4 @@ class ApiKeys:
         if row.last_used_at is None or row.last_used_at <= _text(now - USED_EVERY):
             with self._write() as db:
                 db.execute(update(ApiKeyRow).where(ApiKeyRow.id == row.id).values(last_used_at=_text(now)))
-        return Source(row.workspace, row.source)
+        return Source(row.workspace, row.source, row.environment, tuple(row.permissions.split()))

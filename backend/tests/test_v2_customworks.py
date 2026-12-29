@@ -5,6 +5,7 @@ Its executor answers over HTTP on this machine. Only the Docker project and the 
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import secrets
 import socket
@@ -235,3 +236,56 @@ def test_no_port_is_compared_without_both_sources(lab, monkeypatch, wrong):
 def test_the_example_settings_are_those_of_the_rehearsal():
     example = dotenv_values(ROOT / "integration" / "hybrid" / "staging.env.example")
     assert example["EXHIBIT_V2_PORT_BINDING"] == cw_lab.PORT_BINDING and example["EXHIBIT_V2_INVESTIGATOR"] == cw_lab.INVESTIGATOR
+
+
+def test_member_3s_memory_repeats_a_verified_repair_without_a_model(monkeypatch, tmp_path):
+    """The real investigator and the whole path. Runs once Member 3's memory is merged."""
+    if not importlib.util.find_spec("v2_investigation.memory"):
+        pytest.skip("v2_investigation.memory is not merged yet")
+    asked = []
+
+    async def fails(*_):
+        asked.append(1)
+        raise RuntimeError("the provider is down")
+
+    monkeypatch.setattr(explain, "generate", fails)
+    monkeypatch.setattr(quota, "DB", tmp_path / "quota.sqlite3")
+    quota.configure(10, 100)
+    monkeypatch.setattr(incidents, "SETTLE", timedelta(0))
+    now, ahead = base.now, [timedelta()]
+    monkeypatch.setattr(base, "now", lambda: now() + ahead[0])
+    monkeypatch.setattr(cw_lab, "datetime", SimpleNamespace(now=lambda zone: base.now()))
+    monkeypatch.setenv("EXHIBIT_V2_MEMORY", "v2_investigation.memory")
+    project = Project()
+    with cw_lab.isolated(project, lambda: True) as (call, sources, reviewer, work, _):
+        os.environ.update(EXHIBIT_V2_GEMINI_SCOPE="customworks/staging", EXHIBIT_V2_GEMINI_MODEL="gemini-test", GOOGLE_API_KEY="fixture")
+
+        def failure():
+            for _ in range(2):
+                cw_lab.publish(call, sources, project("read"))
+            incident = next(item for item in call("/incidents")["items"] if item["status"] == "open")
+            assert work["v2-investigations"]() == 1
+            return call(f"/incidents/{incident['incident_id']}")
+
+        first = failure()
+        assert first["analysis"]["memory"] == "miss" and len(asked) == 1
+        path, reason = f"/incidents/{first['incident_id']}", "4000 is refused and 4001 serves the product"
+        call(f"{path}/review", {"decision": "accept", "reason": reason})
+        plan = call(f"{path}/plans", {"service": SERVICE, "base_revision": BASE, "change": FIX,
+                                      "evidence_ids": first["report"]["findings"][0]["supporting_ids"], "reason": reason})
+        route, digest = f"/plans/{plan['plan_id']}", {"plan_digest": plan["plan_digest"]}
+        call(f"{route}/review", {**digest, "decision": "approve", "reason": reason}, reviewer)
+        call(f"{route}/execute", digest)
+        for _ in range(2):
+            cw_lab.publish(call, sources, project("read"))
+        assert call(f"{route}/verify", {})["state"] == "verified"
+        call(f"{path}/close", {"reason": "The catalogue answers on 4000"})
+        known, = call("/resolutions")["items"]
+        assert known["prevention"][0]["expected"] == "4000"
+
+        project.repairs, ahead[0] = 0, timedelta(minutes=31)  # it breaks again, later than any evidence of the first time
+        second = failure()
+        assert len(asked) == 1  # not asked again
+        assert second["analysis"]["memory"] == "hit" and second["analysis"]["model_requests"] == 0
+        assert second["analysis"]["previous_incident_id"] == first["incident_id"]
+        assert second["report"]["proposed_change"]["to_value"] == "4000" and second["plans"] == [] and project.repairs == 0

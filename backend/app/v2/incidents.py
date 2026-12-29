@@ -26,11 +26,12 @@ from sqlalchemy import func, insert, select, tuple_, update
 
 from . import base
 from .access import ConfigError
-from .contract import Closing, Evidence, Job, Report, Review, describe
+from .contract import Analysis, Closing, Evidence, Job, Report, Review, describe
 from .ledger import Ledger, _of
+from .memory import Memory
 from .state import trouble
 from .tables import AffectedRow, EventRow, IncidentRow, ObservationRow, PlanRow, TransactionRow
-from ..tools.redact import redact_obj
+from ..tools.redact import redact_obj, redact_text
 
 log = logging.getLogger("exhibit")
 
@@ -96,8 +97,9 @@ def _title(workflow: str, step: str, service: str, problem: str, **_: Any) -> st
 
 
 class Incidents:
-    def __init__(self, ledger: Ledger, investigator: Optional[Investigator] = None) -> None:
+    def __init__(self, ledger: Ledger, investigator: Optional[Investigator] = None, memory: Any = None) -> None:
         self.ledger, self.investigator = ledger, investigator
+        self.memory = Memory(ledger._engine, memory)
         self._engine, self._write = ledger._engine, ledger._write
         ledger.on_change, ledger.on_failure = self._changed, self._failed
         with self._write() as db:  # one investigation per incident, so an interrupted one is not started again
@@ -224,6 +226,7 @@ class Incidents:
             # Without a transaction nobody knows which customers were hit, so nothing is settled either.
             "business_state": "open" if unresolved or row.service else "settled",
             "investigation": {"status": row.job, "detail": row.job_detail or (waiting if row.job == "waiting" else "")},
+            "analysis": json.loads(row.analysis) if row.analysis else None,
         }
 
     def _service_state(self, db: Any, row: Any) -> str:
@@ -295,6 +298,7 @@ class Incidents:
             at = base.now().isoformat()
             review = {**given.model_dump(mode="json"), "reviewed_by": actor, "reviewed_at": at}
             db.execute(update(IncidentRow).where(IncidentRow.id == row.id).values(review=base.canonical(review), updated_at=at))
+            self.memory.reviewed(db, row, given.decision, actor)
             base.note(db, workspace, row.environment, actor, "diagnosis",
                       {"accept": "accepted", "correct": "corrected", "reject": "rejected"}[given.decision], given.reason,
                       incident_id=row.id, cause=review["cause"])
@@ -360,7 +364,15 @@ class Incidents:
 
         def ask() -> None:
             try:
-                found = self.investigator(job)
+                hooks = {}
+                if self.memory.hooked:
+                    hooks = self.memory.hooks(job, answer)
+                elif self.memory.module:
+                    answer["known"], answer["fingerprint"], answer["memory"] = self.memory.recall(job)
+                    if answer["known"]:  # the investigator is not called, so no model can be asked
+                        answer["report"] = answer["known"]
+                        return
+                found = self.investigator(job, **hooks)
                 answer["report"] = asyncio.run(_await(found)) if inspect.isawaitable(found) else found
             except Exception as error:  # whatever it is, the incident has to say that nobody found a cause
                 log.exception("The V2 investigator failed")
@@ -376,8 +388,25 @@ class Incidents:
             problem = f"The investigator failed ({answer['error']})."
         else:
             report, problem = self._valid(job, answer["report"])
+            if report and answer.get("known") and report.proposed_change is None:
+                report = report.model_copy(update={"proposed_change": answer["known"].change})
         with self._write() as db:
-            self._finish(db, row, "failed" if problem else "done", problem, report)
+            self._finish(db, row, "failed" if problem else "done", problem, report,
+                         self._analysis(report, answer), answer.get("fingerprint"))
+
+    @staticmethod
+    def _analysis(report: Optional[Report], answer: Dict[str, Any]) -> Dict[str, Any]:
+        """Only what was reported. An investigator that says nothing about its requests leaves their number unknown."""
+        memory = answer.get("memory", {})
+        if report is None:
+            return {"decision_source": "none", **memory}
+        if memory.get("memory") == "hit":
+            return {"decision_source": "memory", "model_requests": 0, **memory}
+        used = report.usage
+        return {
+            "decision_source": "model" if report.model else "rules", "provider": used and used.provider,
+            "model": report.model or (used and used.model), "model_requests": used and used.requests,
+            "fallback_reason": redact_text(used.status) if used and not report.model else "", **memory}
 
     @staticmethod
     def _valid(job: Job, given: Any) -> Any:
@@ -393,14 +422,22 @@ class Incidents:
         return report, ""
 
     @staticmethod
-    def _finish(db: Any, row: Any, state: str, detail: str, report: Optional[Report] = None) -> None:
+    def _finish(db: Any, row: Any, state: str, detail: str, report: Optional[Report] = None,
+                analysis: Optional[Dict[str, Any]] = None, fingerprint: Optional[Dict[str, Any]] = None) -> None:
+        analysis = Analysis.model_validate(analysis or {"decision_source": "none"}).model_dump()
         at = base.now().isoformat()
         changed = db.execute(update(IncidentRow).where(IncidentRow.id == row.id, IncidentRow.job == "running").values(
             job=state, job_detail=detail, updated_at=at,
-            report=base.canonical(report.model_dump(mode="json", exclude_none=True)) if report else None))
+            report=base.canonical(report.model_dump(mode="json", exclude_none=True)) if report else None,
+            analysis=base.canonical(analysis), fingerprint=base.canonical(fingerprint) if fingerprint else None))
         if changed.rowcount:
+            if analysis["memory"] != "off":
+                base.note(db, row.workspace, row.environment, base.SYSTEM, "memory",
+                          {"hit": "matched", "miss": "not_matched"}.get(analysis["memory"], "unavailable"), analysis["memory_detail"],
+                          incident_id=row.id, resolution_id=analysis["resolution_id"], previous_incident_id=analysis["previous_incident_id"])
             base.note(db, row.workspace, row.environment, base.SYSTEM, "investigation", state, detail, incident_id=row.id,
-                      model=report.model if report else None, findings=len(report.findings) if report else 0)
+                      model=report.model if report else None, findings=len(report.findings) if report else 0,
+                      decision_source=analysis["decision_source"], model_requests=analysis["model_requests"])
 
 
 async def _await(value: Any) -> Any:
