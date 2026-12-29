@@ -124,13 +124,18 @@ function NewFix({ item }: { item: Case }) {
 }
 
 /** A fix in the source code, from the dry run to the check after the deployment. */
-export function CodeFixPanel({ item, deploymentReview = false }: { item: Case; deploymentReview?: boolean }) {
+export function CodeFixPanel({ item, deploymentReview = false, onReviewEvidence }: {
+  item: Case;
+  deploymentReview?: boolean;
+  onReviewEvidence?: () => void;
+}) {
   const { reload, link } = useLive();
   const sample = useSample();
   const { reviewer } = useSignIn();
   const { busy, error, run, setError } = useAction();
   const [again, setAgain] = useState("");
   const [note, setNote] = useState("");
+  const [showRequirements, setShowRequirements] = useState(false);
   const [reviewing, setReviewing] = useState("");
   const fix = item.code_fix;
   const operator = reviewer?.roles.includes("operator") ? reviewer.name : null;
@@ -142,12 +147,30 @@ export function CodeFixPanel({ item, deploymentReview = false }: { item: Case; d
   const confirming = !deploymentReview || reviewing === fix?.id;
   const deploy = deploymentReview && (!fix || fix.status === "checked") && (
     <div className="stack">
-      {blocked && <p id="deployment-block">{blocked}</p>}
-      <button type="button" className="control" disabled={Boolean(blocked) || Boolean(busy)}
+      {blocked && <p id="deployment-block">Deployment on hold. {blocked}</p>}
+      <button type="button" className="control" disabled={Boolean(busy)}
         aria-describedby={blocked ? "deployment-block" : undefined}
-        onClick={() => fix && setReviewing(fix.id)}>
+        aria-expanded={blocked ? showRequirements : undefined}
+        onClick={() => {
+          if (blocked) setShowRequirements((shown) => !shown);
+          else if (fix) setReviewing(fix.id);
+        }}>
         Deploy change
       </button>
+      {blocked && showRequirements && (
+        <div className="stack">
+          <strong>Before a pull request can open</strong>
+          <ol>
+            <li>The investigation must cite evidence supporting its diagnosis.</li>
+            <li>An engineer must confirm the cause.</li>
+            <li>An operator must dry-run the proposed code change.</li>
+            <li>A different operator from the author and incident reporter must approve the diff.</li>
+          </ol>
+          {diagnosis && onReviewEvidence && (
+            <button type="button" className="control" onClick={onReviewEvidence}>Review incident evidence</button>
+          )}
+        </div>
+      )}
     </div>
   );
   if (!hasCode(item) && !fix) return deploy || null;
@@ -198,7 +221,7 @@ export function CodeFixPanel({ item, deploymentReview = false }: { item: Case; d
   return (
     <section className="stack" aria-label="Fix in the code">
       <h3>Fix in the code</h3>
-      {item.status !== "confirmed" && (!fix || fix.status === "checked") && (
+      {!deploymentReview && item.status !== "confirmed" && (!fix || fix.status === "checked") && (
         <p>Accept the cause first. Then you can change the code here.</p>
       )}
       {fix && !drafting && (

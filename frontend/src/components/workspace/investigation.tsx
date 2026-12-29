@@ -481,7 +481,8 @@ export function Investigation({ id }: { id: string }) {
               ) : (
                 <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
               )}
-              <CodeFixPanel key={JSON.stringify([reviewer?.name, item.id])} item={item} deploymentReview={v2} />
+              <CodeFixPanel key={JSON.stringify([reviewer?.name, item.id])} item={item} deploymentReview={v2}
+                onReviewEvidence={() => show("")} />
             </div>
           </Panel>
           {!v2 && <RelatedIncidents key={item.id} item={item} onOpen={show} />}

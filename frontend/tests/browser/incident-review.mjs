@@ -17,6 +17,7 @@ test("incident Git drafts survive navigation and reload; deployment requires a s
     const cases = structuredClone(sample["/api/incidents"]);
     const incident = cases.find((item) => item.code_fix?.status === "working");
     const other = cases.find((item) => item.service === incident.service && item.status === "diagnosed");
+    other.inconclusive = true;
     // Replay the existing sample change at its independent approval step.
     incident.code_fix.status = "checked";
     const approval = `/api/incidents/${incident.id}/code-fix/${incident.code_fix.id}/approve`;
@@ -60,7 +61,13 @@ test("incident Git drafts survive navigation and reload; deployment requires a s
     await tab("Summary");
     await tab("Git");
     assert.equal(await repo.inputValue(), "");
-    assert.equal(await page.getByRole("button", { name: "Deploy change" }).isDisabled(), true);
+    await page.getByText("Deployment on hold. A cited diagnosis is required.", { exact: true }).waitFor();
+    await tab("Deploy change");
+    await page.getByText("Before a pull request can open", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Approve and open pull request" }).count(), 0);
+    await tab("Review incident evidence");
+    assert.equal(await page.getByRole("button", { name: "Evidence", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.deepEqual(writes, []);
     await visit(incident);
     await page.reload();
     await tab("Git");
