@@ -339,6 +339,9 @@ Copy `.env.example` to `.env` and configure the variables you need. Never commit
 | `EXHIBIT_REVIEWERS` | — | Comma-separated `name:token` pairs (min 16-char tokens). Empty disables review/approval endpoints |
 | `EXHIBIT_AUTOPILOT` | — | `1` sets up automatic fixes. Empty means a person approves every fix |
 | `EXHIBIT_SIMULATOR_URL` | `http://127.0.0.1:9900` | Optional local simulator target |
+| `EXHIBIT_SOURCE_REPOS` | empty | `service=owner/repository`, comma-separated. An investigation of that service reads its code at the newest commit and sends the closest passages to the AI provider |
+| `EXHIBIT_GITHUB_WRITE_TOKEN` | empty | Lets a code fix, approved by a second person, open a pull request. Exhibit never merges |
+| `EXHIBIT_SERVICE_HEALTH` | empty | `service=https://address`, read again after the merge to see which commit is running |
 | `MAX_TOOL_CALLS` | `12` | Maximum read-only tool calls per investigation |
 | `MAX_ATTEMPTS` | `3` | Maximum investigation attempts |
 | `CONFIDENCE_THRESHOLD` | `0.6` | Minimum threshold for surfacing a lead |
@@ -409,6 +412,8 @@ The backend command also runs the investigation tests in `backend/intelligence/t
   - [`docs/investigation/README.md`](docs/investigation/README.md) — Module overview and integration decision
   - [`docs/investigation/PHASE13.md`](docs/investigation/PHASE13.md) — Frozen evidence handoff interface
   - [`docs/investigation/PHASE12.md`](docs/investigation/PHASE12.md) — Telemetry prerequisites
+  - [`docs/INTEGRATION.md`](docs/INTEGRATION.md) — Connect an application, from telemetry to pull requests
+  - [`docs/REQUIRED_FEATURES.md`](docs/REQUIRED_FEATURES.md) — Required features, their proof and what is open
   - [`docs/investigation/BENCHMARK.md`](docs/investigation/BENCHMARK.md) — Recorded development benchmark
   - [`docs/investigation/DEMO.md`](docs/investigation/DEMO.md) — Demo script and judge Q&A
 

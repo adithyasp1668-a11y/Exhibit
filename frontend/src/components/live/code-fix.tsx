@@ -1,0 +1,244 @@
+"use client";
+
+import { useState } from "react";
+import { api } from "@/lib/live/client";
+import { evidenceIds, evidenceKind, when } from "@/lib/live/cases";
+import type { Case, CodeFix } from "@/lib/live/types";
+import { Problem, SignInFirst, Tag } from "./bits";
+import { useAction, useLive, useLoad, useSignIn } from "./provider";
+
+const STATE: Record<CodeFix["status"], { tone: "good" | "bad" | "act" | "quiet"; label: string }> = {
+  checked: { tone: "act", label: "Dry run passed. Waiting for approval" },
+  blocked: { tone: "bad", label: "Blocked" },
+  opening: { tone: "act", label: "Opening the pull request" },
+  failed: { tone: "bad", label: "The pull request was not opened" },
+  open: { tone: "act", label: "Pull request open" },
+  closed: { tone: "bad", label: "Pull request dropped" },
+  merged: { tone: "act", label: "Merged. Check the running service" },
+  working: { tone: "good", label: "Working again" },
+  not_working: { tone: "bad", label: "Still failing" },
+};
+const TESTS = {
+  none: "The repository ran no tests for it",
+  running: "Its tests are still running",
+  passed: "Its tests passed",
+  failed: "Its tests failed. Do not merge it",
+};
+const DONE = ["blocked", "failed", "closed", "working", "not_working"];
+
+export const hasCode = (item: Case) =>
+  evidenceIds(item).some((id) => evidenceKind(id) === "code");
+
+function Checks({ fix }: { fix: CodeFix }) {
+  const { check } = fix;
+  if (!check) return null;
+  if (fix.status === "open")
+    return <p>{TESTS[fix.tests ?? "none"]}. Checked {when(check.checked_at)} UTC.</p>;
+  const rows: [string, boolean | null, string, string][] = [
+    ["Fix on the main branch", check.code_changed, "Yes", "No"],
+    ["Service answers", check.answers, "Yes", "No"],
+    ["Fix is running", check.deployed, "Yes", "Not yet"],
+  ];
+  return (
+    <table>
+      <caption>Checked {when(check.checked_at)} UTC</caption>
+      <tbody>
+        {rows.map(([name, value, yes, no]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            <td>{value === null ? "Could not be told" : value ? yes : no}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function NewFix({ item }: { item: Case }) {
+  const { reload } = useLive();
+  const { busy, error, run, setError } = useAction();
+  const id = evidenceIds(item).find((ref) => evidenceKind(ref) === "code") ?? "";
+  const code = useLoad(id, () => api.evidence(id));
+  const paths =
+    code.data?.type === "code"
+      ? [...new Set(code.data.snippets.map((part) => part.path))]
+      : [];
+  // The file that the cause names comes first.
+  const claims = item.causes[0]?.claims.map((claim) => claim.text).join(" ") ?? "";
+  const named = (name: string) => Number(claims.includes(name.split("/").pop()!));
+  paths.sort((a, b) => named(b) - named(a));
+  const [path, setPath] = useState("");
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
+  const [reason, setReason] = useState("");
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (before.trim().length < 10) return setError("Copy at least one full line of the old code.");
+        if (reason.trim().length < 10) return setError("Say what the change does.");
+        void run("dry", async () => {
+          await api.codeDryRun(item.id, {
+            path: path || paths[0],
+            before,
+            after,
+            reason: reason.trim(),
+          });
+          await reload(item.id);
+        });
+      }}
+    >
+      <label className="field">
+        File
+        <select value={path || paths[0] || ""} onChange={(event) => setPath(event.target.value)}>
+          {paths.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        Old code
+        <textarea rows={4} maxLength={8000} spellCheck={false} value={before} onChange={(event) => setBefore(event.target.value)} />
+      </label>
+      <label className="field">
+        New code
+        <textarea rows={4} maxLength={8000} spellCheck={false} value={after} onChange={(event) => setAfter(event.target.value)} />
+      </label>
+      <label className="field">
+        What does it change?
+        <textarea rows={2} maxLength={1000} value={reason} onChange={(event) => setReason(event.target.value)} />
+      </label>
+      <Problem>{error || code.error}</Problem>
+      <button className="control strong" disabled={Boolean(busy) || !paths.length}>
+        {busy ? "Checking…" : "Dry run"}
+      </button>
+      <p className="quiet-note">
+        A dry run tries the change on the newest version of the file and shows
+        the difference. It changes nothing on GitHub and runs no tests.
+      </p>
+    </form>
+  );
+}
+
+/** A fix in the source code, from the dry run to the check after the deployment. */
+export function CodeFixPanel({ item }: { item: Case }) {
+  const { reload } = useLive();
+  const { reviewer } = useSignIn();
+  const { busy, error, run, setError } = useAction();
+  const [again, setAgain] = useState("");
+  const [note, setNote] = useState("");
+  const fix = item.code_fix;
+  if (!hasCode(item) && !fix) return null;
+
+  const act = (name: string, work: () => Promise<unknown>) =>
+    void run(name, async () => {
+      try {
+        await work();
+        setNote("");
+      } finally {
+        await reload(item.id).catch(() => undefined);
+      }
+    });
+  const own = reviewer && (reviewer.name === fix?.author || reviewer.name === item.submitted_by);
+  const drafting = !fix || (DONE.includes(fix.status) && again === fix.id);
+
+  return (
+    <section className="stack" aria-label="Fix in the code">
+      <h3>Fix in the code</h3>
+      {item.status !== "confirmed" && (!fix || fix.status === "checked") && (
+        <p>Accept the cause first. Then you can change the code here.</p>
+      )}
+      {fix && !drafting && (
+        <>
+          <Tag tone={STATE[fix.status].tone}>{STATE[fix.status].label}</Tag>
+          <p>
+            {fix.reason} Written by {fix.author}
+            {fix.decided_by && `, ${fix.status === "blocked" ? "blocked" : "approved"} by ${fix.decided_by}`}.
+          </p>
+          <pre className="command" tabIndex={0} aria-label="Code difference">{fix.diff}</pre>
+          {fix.pull_url?.startsWith("https://github.com/") && (
+            <a className="text-link" href={fix.pull_url} target="_blank" rel="noopener noreferrer">
+              Open pull request {fix.pull_number}
+            </a>
+          )}
+          <Checks fix={fix} />
+          {fix.note && <p>{fix.settled_by ? `${fix.settled_by}: ` : ""}{fix.note}</p>}
+        </>
+      )}
+      {!reviewer && <SignInFirst>Sign in as a reviewer to change the code.</SignInFirst>}
+      {reviewer && fix?.status === "checked" && (
+        <>
+          <label className="field">
+            Reason, if you block it
+            <textarea rows={2} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
+          </label>
+          <div className="button-row">
+            <button
+              className="control strong"
+              disabled={Boolean(busy) || Boolean(own) || item.status !== "confirmed"}
+              onClick={() => act("approve", () => api.codeApprove(item.id, fix.id))}
+            >
+              {busy === "approve" ? "Opening…" : "Approve and open pull request"}
+            </button>
+            <button
+              className="control"
+              disabled={Boolean(busy)}
+              onClick={() =>
+                note.trim()
+                  ? act("block", () => api.codeBlock(item.id, fix.id, note.trim()))
+                  : setError("Say why you are blocking it.")
+              }
+            >
+              Block
+            </button>
+          </div>
+          <p className="quiet-note">
+            {own
+              ? "Another person has to approve this. You wrote the fix or reported the incident."
+              : "Exhibit opens the pull request. A person merges it on GitHub."}
+          </p>
+        </>
+      )}
+      {reviewer && fix && (fix.status === "open" || fix.status === "merged") && (
+        <button className="control" disabled={Boolean(busy)} onClick={() => act("check", () => api.codeCheck(item.id, fix.id))}>
+          {busy === "check" ? "Checking…" : fix.status === "open" ? "Check pull request" : "Check the service again"}
+        </button>
+      )}
+      {reviewer && fix?.status === "merged" && (
+        <>
+          <label className="field">
+            Repeat what the customer did. What happened?
+            <textarea rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+          </label>
+          <div className="button-row">
+            {([true, false] as const).map((working) => (
+              <button
+                key={String(working)}
+                className="control"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  note.trim().length < 5
+                    ? setError("Say what you saw.")
+                    : act("settle", () => api.codeResult(item.id, fix.id, working, note.trim()))
+                }
+              >
+                {working ? "It works again" : "Still failing"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <Problem>{error}</Problem>
+      {reviewer && fix && !drafting && item.status === "confirmed" && DONE.includes(fix.status) && fix.status !== "working" && (
+        <button className="control" onClick={() => setAgain(fix.id)}>Try another change</button>
+      )}
+      {reviewer && fix?.status === "checked" && item.status === "confirmed" && again !== fix.id && (
+        <button className="text-link" onClick={() => setAgain(fix.id)}>Edit the change</button>
+      )}
+      {reviewer && item.status === "confirmed" && (drafting || (fix?.status === "checked" && again === fix.id)) && (
+        <NewFix key={fix?.id ?? "first"} item={item} />
+      )}
+    </section>
+  );
+}

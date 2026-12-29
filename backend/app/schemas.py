@@ -31,7 +31,7 @@ class AlertIn(BaseModel):
 
 
 # Fault types Exhibit can name (README: Fault scenarios) plus the two it must tell them apart from.
-CauseType = Literal["latency", "pod_crash", "oom", "bad_config", "cpu_saturation", "downstream_cascade"]
+CauseType = Literal["latency", "pod_crash", "oom", "bad_config", "cpu_saturation", "downstream_cascade", "code_defect"]
 
 
 class Claim(BaseModel):
@@ -327,6 +327,56 @@ class Automation(BaseModel):
 IncidentStatus = Literal["new", "investigating", "diagnosed", "confirmed", "rejected", "failed"]
 
 
+class CodeCheck(BaseModel):
+    """What GitHub and the running service showed. None: that could not be told."""
+
+    checked_at: str
+    code_changed: Optional[bool] = None  # the fix is on the default branch
+    answers: Optional[bool] = None  # the health address answered with 200
+    running_revision: Optional[str] = None
+    deployed: Optional[bool] = None  # the running revision contains the merge
+
+
+class CodeFix(BaseModel):
+    """A change of one file, from its dry run to the check after the deployment (see code_fix.py)."""
+
+    id: str
+    status: Literal["checked", "blocked", "opening", "failed", "open", "closed", "merged", "working", "not_working"] = "checked"
+    repository: str
+    path: str
+    before: str
+    after: str
+    diff: str
+    reason: str
+    author: str
+    created_at: str
+    base_revision: str
+    file_version: str
+    decided_by: Optional[str] = None
+    branch: Optional[str] = None
+    base_branch: Optional[str] = None
+    commit: Optional[str] = None
+    pull_number: Optional[int] = None
+    pull_url: Optional[str] = None
+    tests: Optional[Literal["none", "running", "passed", "failed"]] = None
+    merged_revision: Optional[str] = None
+    check: Optional[CodeCheck] = None
+    settled_by: Optional[str] = None
+    note: Optional[str] = None
+
+
+class CodeFixIn(BaseModel):
+    path: str = Field(min_length=1, max_length=300)
+    before: str = Field(min_length=10, max_length=8000)
+    after: str = Field(max_length=8000)
+    reason: str = Field(min_length=10, max_length=1000)
+
+
+class CodeFixResultIn(BaseModel):
+    working: bool
+    note: str = Field(min_length=5, max_length=1000)
+
+
 class Incident(BaseModel):
     id: str
     alert_name: str
@@ -345,6 +395,7 @@ class Incident(BaseModel):
     timeline: List[TimelineEntry] = Field(default_factory=list)
     proposed_action: Optional[ProposedAction] = None
     fix_comparison: Optional[FixComparison] = None  # the newest one
+    code_fix: Optional[CodeFix] = None  # the newest one
     automation: Optional[Automation] = None
     action_log: List[ActionLogEntry] = Field(default_factory=list)
     reviews: List[ReviewEntry] = Field(default_factory=list)

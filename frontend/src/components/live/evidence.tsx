@@ -105,6 +105,35 @@ function RecordBody({ record }: { record: EvidenceRecord }) {
           ))}
         </ul>
       );
+    case "code":
+      return (
+        <>
+          <p className="record-note">
+            {record.repository} at commit {record.revision.slice(0, 7)}, the
+            newest on its default branch. The deployed version may differ.
+          </p>
+          <ul className="record-lines">
+            {record.snippets.map((part) => (
+              <li key={part.url}>
+                <small>
+                  {part.path} · lines {part.start} to {part.end}
+                </small>
+                <pre className="command" tabIndex={0} aria-label={`Code from ${part.path}`}>
+                  {part.code
+                    .split("\n")
+                    .map((line, index) => `${part.start + index}  ${line}`)
+                    .join("\n")}
+                </pre>
+                {/^https:\/\/github\.com\//.test(part.url) && (
+                  <a className="text-link" href={part.url} target="_blank" rel="noopener noreferrer">
+                    Open these lines on GitHub
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
   }
 }
 

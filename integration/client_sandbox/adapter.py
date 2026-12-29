@@ -30,7 +30,7 @@ class Order(BaseModel):
     ends_at: AwareDatetime
 
 
-def create(token, path, baseline, perform):
+def create(token, path, baseline, perform, place=("customworks", "staging"), catalog=CATALOG):
     if len(token) < 32 or not token.isascii() or not token.isprintable():
         raise ValueError("Dedicated sandbox token required")
     lock = threading.RLock()
@@ -80,7 +80,7 @@ def create(token, path, baseline, perform):
     @app.get(root+"/scenarios")
     def scenarios():
         items = []
-        for name, (title, desc) in CATALOG.items():
+        for name, (title, desc) in catalog.items():
             ok, msg = baseline(name)
             items.append(dict(scenario_id=name, title=title, description=desc,
                               baseline_healthy=ok, baseline_detail=msg))
@@ -88,7 +88,7 @@ def create(token, path, baseline, perform):
 
     @app.post(runs)
     def start(order: Order):
-        if (order.workspace, order.environment) != ("customworks", "staging"):
+        if (order.workspace, order.environment) != place:
             raise HTTPException(403)
         key = order.experiment_id
         with lock, closing(sqlite3.connect(path)) as db:
@@ -100,7 +100,7 @@ def create(token, path, baseline, perform):
                 return state(key)
             if db.execute("SELECT 1 FROM runs WHERE state!='cleaned_up'").fetchone():
                 raise HTTPException(409)
-            if order.scenario_id not in CATALOG or not baseline(order.scenario_id)[0]:
+            if order.scenario_id not in catalog or not baseline(order.scenario_id)[0]:
                 raise HTTPException(409)
             left = (order.ends_at - datetime.now(timezone.utc)).total_seconds()
             if not 0 < left <= order.duration_s:

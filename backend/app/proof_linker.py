@@ -21,7 +21,7 @@ def _verified(cited: List[str], known: Set[str]) -> List[str]:
 def evidence_gap(text: str, ids: List[str], steps: List[ToolLogEntry]) -> Optional[str]:
     """Reject checkable mismatches. Passing these checks does not prove causality."""
     records = {ex: t.summary for t in steps if t.kind == "tool" and t.status == "ok" for ex in t.exhibits}
-    refs = re.findall(r"\b(?:MET|TRACE|LOG|CHG|EVT)-\d+\b", text, re.I)
+    refs = re.findall(r"\b(?:MET|TRACE|LOG|CHG|EVT|CODE)-\d+\b", text, re.I)
     if not ids or any(i not in records for i in ids) or any(i not in ids for i in refs):
         return "Missing or mismatched citation"
     if re.search(r"\b(never|not|no|without|unrelated|ruled out)\b|n['’]t\b", text, re.I):

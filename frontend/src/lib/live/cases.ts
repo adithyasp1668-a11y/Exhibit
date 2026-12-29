@@ -242,6 +242,7 @@ const CAUSES: Record<string, string> = {
   bad_config: "Wrong setting",
   cpu_saturation: "Processor overloaded",
   downstream_cascade: "Broken by another service",
+  code_defect: "Bug in the code",
 };
 export const causeTypes = Object.entries(CAUSES);
 export const causeLabel = (type: string) =>
@@ -250,7 +251,7 @@ export const causeLabel = (type: string) =>
 /** Backend sentences name causes by code. Say them in words instead. */
 export const plainCauses = (text: string) =>
   text.replace(
-    /\b(pod_crash|bad_config|cpu_saturation|downstream_cascade|oom)\b/g,
+    /\b(pod_crash|bad_config|cpu_saturation|downstream_cascade|code_defect|oom)\b/g,
     (code) => causeLabel(code).toLowerCase(),
   );
 /** Ends a sentence that was written without a full stop. */
@@ -264,6 +265,7 @@ const TOOLS: Record<string, string> = {
   get_logs: "Read the logs",
   get_k8s_events: "Checked cluster events",
   get_recent_changes: "Looked for recent changes",
+  get_source_code: "Read the source code",
 };
 export function stepLabel(step: Step): string {
   if (step.kind === "attempt") return "Went back for more evidence";
@@ -305,13 +307,14 @@ export function evidenceIds(item: Case): string[] {
   ];
   return [...new Set(ids)];
 }
-export type EvidenceKind = "metric" | "trace" | "log" | "event" | "change";
+export type EvidenceKind = "metric" | "trace" | "log" | "event" | "change" | "code";
 const KINDS: Record<string, EvidenceKind> = {
   MET: "metric",
   TRACE: "trace",
   LOG: "log",
   EVT: "event",
   CHG: "change",
+  CODE: "code",
 };
 export const evidenceKind = (id: string): EvidenceKind | undefined =>
   KINDS[id.split("-")[0]];

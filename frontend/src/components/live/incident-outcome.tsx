@@ -8,6 +8,7 @@ import { api } from "@/lib/live/client";
 import { customerOutcome, deploymentBlock, metricStatus } from "@/lib/live/incident-outcome";
 import type { Case } from "@/lib/live/types";
 import { Problem } from "./bits";
+import { hasCode } from "./code-fix";
 import { useLoad, useSignIn } from "./provider";
 
 export function IncidentOutcome({ item }: { item: Case }) {
@@ -110,12 +111,18 @@ export function DeploymentPreview({ item, onOpenGit }: {
           )}
         </>
       )}
-      <p className="quiet-note">No source-code diff is available for this incident.</p>
+      {!hasCode(item) && (
+        <p className="quiet-note">No source code was read for this incident.</p>
+      )}
       <button className="control" onClick={onOpenGit}>Review Git changes</button>
-      <p id="deployment-block">{deploymentBlock(item)}</p>
-      <button className="control" disabled aria-describedby="deployment-block">
-        Deploy change
-      </button>
+      {!hasCode(item) && (
+        <>
+          <p id="deployment-block">{deploymentBlock(item)}</p>
+          <button className="control" disabled aria-describedby="deployment-block">
+            Deploy change
+          </button>
+        </>
+      )}
     </div>
   );
 }

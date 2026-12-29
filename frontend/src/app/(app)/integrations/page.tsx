@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import {
   Activity,
   BellRing,
-  Binary,
   Boxes,
   FileClock,
   GitBranch,
@@ -15,7 +14,6 @@ import {
 import { ApiKeysPanel } from "@/components/live/api-keys";
 import { LinkBadge, Problem, Tag } from "@/components/live/bits";
 import { useAction, useLive, useLoad, useSignIn } from "@/components/live/provider";
-import { useLedger } from "@/components/live/purchases";
 import { formatUtcTimestamp } from "@/lib/format";
 import { v2Api } from "@/lib/v2/client";
 import {
@@ -161,31 +159,9 @@ const ABOUT: Record<SourceName, { icon: LucideIcon; description: string }> = {
   },
 };
 
-/** The ledger only opens for a signed-in reviewer, so say when we can't tell. */
-function ordersState({ data, error, reviewer }: ReturnType<typeof useLedger>): {
-  tone: Tone;
-  state: string;
-  seen: string;
-} {
-  if (!reviewer) return { tone: "quiet", state: "Sign in to check", seen: "" };
-  if (error) return { tone: "bad", state: "No answer", seen: "" };
-  if (!data) return { tone: "quiet", state: "Checking", seen: "" };
-  const times = data.items.flatMap((order) =>
-    order.steps.map((step) => Date.parse(step.observed_at)),
-  );
-  return times.length
-    ? {
-        tone: "good",
-        state: "Receiving orders",
-        seen: `Newest order event ${when(new Date(Math.max(...times)).toISOString())} UTC`,
-      }
-    : { tone: "quiet", state: "Connected, no orders yet", seen: "" };
-}
-
 export default function IntegrationsPage() {
   const { cases, config, link, refresh } = useLive();
   const { busy, run } = useAction();
-  const ledger = useLedger();
   const cards: {
     name: string;
     type: string;
@@ -247,13 +223,6 @@ export default function IntegrationsPage() {
         : "Not known",
       seen: "",
     },
-    {
-      name: "Order records",
-      type: "Orders and payments",
-      icon: Binary,
-      description: "Each order’s payment and shipping steps, matched together.",
-      ...ordersState(ledger),
-    },
   );
   if (process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1") {
     cards.push({
@@ -275,10 +244,7 @@ export default function IntegrationsPage() {
         <button
           className="control"
           disabled={Boolean(busy)}
-          onClick={() => {
-            ledger.reload();
-            void run("check", refresh);
-          }}
+          onClick={() => void run("check", refresh)}
         >
           {busy ? "Checking…" : "Check again"}
         </button>

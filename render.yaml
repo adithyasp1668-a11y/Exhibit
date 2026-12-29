@@ -9,13 +9,28 @@ services:
     autoDeploy: false
     envVars:
       - key: EXHIBIT_AI_PROVIDER
-        value: openai
+        value: gemini
       # When one provider runs out, the other one answers. Both keys must be set.
       - key: EXHIBIT_AI_FAILOVER
         value: "on"
       # Which model looks at which type of issue: errors, latency, crash, memory.
       - key: EXHIBIT_AI_ROUTES
-        value: "errors=openai,latency=gemini,crash=gemini,memory=gemini/gemini-3.5-flash"
+        value: "errors=gemini,latency=openai,crash=gemini,memory=gemini/gemini-3.5-flash"
+      # The repository behind a service, so that an investigation can read its code: service=owner/repository
+      - key: EXHIBIT_SOURCE_REPOS
+        value: "customworks-checkout=arnavpaniya/CustomWorks"
+      # Read-only. Needed for a private repository, and for the dry run of a code fix unless the write token is set.
+      - key: EXHIBIT_V2_GITHUB_TOKEN
+        sync: false
+      # May open branches and pull requests in the repository above, never merge. Without it a code fix stops after its dry run.
+      - key: EXHIBIT_GITHUB_WRITE_TOKEN
+        sync: false
+      # Read again after a deployment: service=https://address. It should report the running commit as {"commit": "..."}.
+      - key: EXHIBIT_SERVICE_HEALTH
+        sync: false
+      # Checkout experiments on the Sandbox page. Whoever starts one needs lab_operator in EXHIBIT_ROLES.
+      - key: EXHIBIT_HOSTED_SANDBOX
+        value: "1"
       - key: EXHIBIT_AI_MODE
         value: compact
       - key: OPENAI_API_KEY

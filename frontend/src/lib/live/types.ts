@@ -170,6 +170,7 @@ export interface Case {
   timeline: { time: string; text: string; exhibits: string[] }[];
   proposed_action: Fix | null;
   fix_comparison?: FixComparison | null;
+  code_fix?: CodeFix | null;
   action_log: {
     event: "dry_run" | "approved" | "blocked" | "failed";
     actor: string;
@@ -317,9 +318,39 @@ export interface ChangeRecord extends Record_<"change"> {
   actor: string;
   diff: { key: string; before: string | null; after: string | null }[];
 }
+/** A change of one file, from its dry run to the check after the deployment. */
+export interface CodeFix {
+  id: string;
+  status:
+    | "checked" | "blocked" | "opening" | "failed" | "open"
+    | "closed" | "merged" | "working" | "not_working";
+  path: string;
+  diff: string;
+  reason: string;
+  author: string;
+  decided_by: string | null;
+  pull_number: number | null;
+  pull_url: string | null;
+  tests: "none" | "running" | "passed" | "failed" | null;
+  check: {
+    checked_at: string;
+    code_changed: boolean | null;
+    answers: boolean | null;
+    deployed: boolean | null;
+  } | null;
+  settled_by: string | null;
+  note: string | null;
+}
+export interface CodeRecord extends Record_<"code"> {
+  repository: string;
+  revision: string;
+  files_read: number;
+  snippets: { path: string; start: number; end: number; code: string; url: string }[];
+}
 export type EvidenceRecord =
   | MetricRecord
   | TraceRecord
   | LogRecord
   | EventRecord
-  | ChangeRecord;
+  | ChangeRecord
+  | CodeRecord;

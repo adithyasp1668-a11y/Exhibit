@@ -14,6 +14,20 @@ export JAEGER_URL="${JAEGER_URL:-$EXHIBIT_SIMULATOR_URL}"
 export KUBECONFIG="${KUBECONFIG:-/app/simulator/kubeconfig.yaml}"
 export PYTHONPATH="/app/backend:/app"
 
+# Checkout experiments for the Sandbox page. They run in this container and need V2.
+SANDBOX_PID=""
+if [ "${EXHIBIT_HOSTED_SANDBOX:-}" = "1" ] && [ "${EXHIBIT_V2:-}" = "1" ]; then
+  SANDBOX_DIR="$(mktemp -d)"
+  # Exhibit also starts when the sandbox cannot.
+  if SANDBOX_ENV="$(python -m integration.client_sandbox.hosted prepare "$SANDBOX_DIR")"; then
+    eval "$SANDBOX_ENV"
+    PORT="$PORT" python -m integration.client_sandbox.hosted serve "$SANDBOX_DIR" &
+    SANDBOX_PID=$!
+  else
+    echo "The sandbox could not be prepared. Exhibit starts without it."
+  fi
+fi
+
 SIM_PID=""
 if [ -n "$EXHIBIT_SIMULATOR_URL" ]; then
   echo "Starting Exhibit simulator on 127.0.0.1:9900 ..."
@@ -23,7 +37,7 @@ fi
 
 cleanup() {
   trap - EXIT INT TERM
-  kill -TERM ${API_PID:-} $SIM_PID 2>/dev/null || true
+  kill -TERM ${API_PID:-} $SIM_PID $SANDBOX_PID 2>/dev/null || true
   wait 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM

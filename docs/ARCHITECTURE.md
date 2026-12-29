@@ -1,6 +1,6 @@
 # Exhibit architecture
 
-**Built and planned · 28 December 2026**
+**Built and planned · 29 December 2026**
 
 Exhibit investigates failures in cloud services, shows the evidence, and repairs the ones it can prove. This document separates what runs today from what is only planned.
 
@@ -15,42 +15,44 @@ In the diagrams, solid green boxes are built, solid amber boxes are practice onl
 ## 1. The whole picture
 
 ```mermaid
-flowchart TB
-    subgraph CUST["Customer's systems"]
-        BIZ["Orders and other<br/>business steps"]
-        TEL["Metrics, logs, traces,<br/>recorded changes"]
-        CONN["Connector inside<br/>the customer's network"]
+flowchart LR
+    subgraph APP["Your application"]
+        TEL["Metrics, logs,<br/>traces, changes"]
+        GIT["GitHub<br/>repository"]
+        RUN["Running<br/>service"]
     end
     subgraph EX["Exhibit"]
-        TRACK["Track unfinished<br/>transactions"]
-        INV["Investigate<br/>AI with read-only tools"]
-        LIM["Check the proof<br/>and the limits<br/>plain rules"]
-        FIX["Try the fix, run it,<br/>watch the recovery"]
-        PR["Lasting fix as<br/>a pull request"]
-        REC["Recover transactions<br/>through adapters"]
+        COL["1. Collect<br/>evidence and code"]
+        MEM{"2. Solved<br/>before?"}
+        AI["3. Ask Gemini<br/>once"]
+        CHECK["4. Check every<br/>citation"]
+        FIX["6. Dry run"]
+        VER["8. Read the service<br/>and the code again"]
     end
-    PERSON["Reviewer"]
+    P1["5. Reviewer accepts<br/>the cause"]
+    P2["7. Second person<br/>approves"]
 
-    TEL --> INV --> LIM
-    TEL -.-> CONN -.-> INV
-    LIM -->|"every limit met"| FIX
-    LIM -->|"any doubt"| PERSON
-    FIX <-->|"approves, or takes over"| PERSON
-    BIZ --> TRACK -.-> REC
-    PERSON -.-> REC
-    PERSON -.-> PR
+    TEL --> COL
+    GIT -->|"exact commit"| COL
+    COL --> MEM
+    MEM -->|"no"| AI --> CHECK
+    MEM -->|"yes, 0 AI requests"| CHECK
+    CHECK --> P1 --> FIX --> P2
+    P2 -->|"code: pull request"| GIT
+    P2 -->|"command"| RUN
+    GIT -->|"your own pipeline deploys"| RUN
+    RUN --> VER
+    VER -.->|"proven rollback is remembered"| MEM
 
     classDef built fill:#d7f0e2,stroke:#1f7a4d,color:#10261b
-    classDef practice fill:#fde9c4,stroke:#a86a00,color:#2b1d00
-    classDef planned fill:#eeeeee,stroke:#777777,color:#222222,stroke-dasharray:6 4
     classDef outside fill:#ffffff,stroke:#444444,color:#111111
     classDef area fill:#f7f7f5,stroke:#b5b5b0,color:#222222
-    class INV,LIM,TRACK built
-    class FIX practice
-    class CONN,REC,PR planned
-    class TEL,BIZ,PERSON outside
-    class CUST,EX area
+    class COL,MEM,AI,CHECK,FIX,VER built
+    class TEL,GIT,RUN,P1,P2 outside
+    class APP,EX area
 ```
+
+There are two kinds of fix. A **command** (rollback, restart, scale, memory limit) repairs a running service. A **code fix** changes one file through a pull request, which Exhibit never merges. Memory covers rollbacks only.
 
 One rule holds the design together: **the AI suggests, plain rules and people decide.** The AI model can only ask for read-only data. It has no way to run a command.
 
@@ -104,6 +106,8 @@ flowchart TB
 |---|---|
 | Investigation, `orchestrator.py` | Lets the model request metrics, logs, traces and changes, within a limit on calls and text |
 | Evidence checks, `proof_linker.py` | Drops citations that don't exist, and marks claims without evidence as unproven |
+| Source code, `tools/source.py` | Reads the repository set for the service, at one exact commit, and saves the lines closest to the report as evidence |
+| Code fix, `code_fix.py` | Dry run, approval by a second person, pull request, tests, and a check of the running version after the merge |
 | Case rules, `cases.py` | Decide which step may follow which, whoever asks for it: a person or automation |
 | Command gate, `remediation.py`, `action_gate.py` | Rebuilds each command from checked fields. Only rollback, restart, scale and memory limit exist |
 | Automatic fixes, `autopilot.py`, `autopilot_policy.py` | Take a clear incident from alert to recovery. See section 3 |
@@ -159,6 +163,7 @@ The full list of limits is in the [README](../README.md#automatic-fixes).
 | Try a fix on a copy first | Yes | **No.** A real cluster can't be copied this way |
 | Measure recovery and close the incident | Yes | **No.** A person records the result |
 | Deploy a fix automatically | Yes | **No.** Exhibit investigates and hands the fix to a person |
+| Read the code and open a pull request | Yes, for a service with a repository | Built and tested against real CustomWorks code. Opening a pull request was tested with GitHub's write answers simulated |
 | Retry a refused shipment | No | Lab shop only, with a person's approval |
 
 The demo uses simple local rules in place of an AI model. We make no accuracy claim for the AI yet, because repeated measurements are still open in the [roadmap](MASTER_ROADMAP.md).
@@ -213,8 +218,8 @@ flowchart TB
 | Today | Planned | Why |
 |---|---|---|
 | Exhibit reads monitoring tools directly | Connector in the customer's network, outbound only | No open ports, and customers choose what leaves |
-| Exhibit knows services, not their code | Service map that ties each service to its repository and deployed version | A cause can point to the exact change and lines |
-| Fixes change a running service | Tested fixes arrive as a pull request, and the customer's pipeline deploys them | A lasting fix, under the customer's own controls |
+| An operator sets the repository of each service | Service map that does this by itself, with the deployed version | Less setup, and the code always matches what runs |
+| A person writes the code fix. The repository's own tests run on the pull request | Exhibit suggests the change and tests it in an isolated copy first | Less work before the approval |
 | Recovery means healthy numbers | Also check that the customer's workflow finishes | A healthy service can still leave orders unfinished |
 | Gemini or OpenAI | Claude as well | Customers choose their provider |
 | SQLite file, work inside one process | PostgreSQL and durable background jobs, under evaluation | Several customers and servers, and no lost work on a restart |
@@ -231,7 +236,7 @@ The two kinds of fix answer different needs:
 |---|---|---|
 | What | Roll back, restart, scale or raise a memory limit | Change code or settings through a pull request |
 | Purpose | Stop the failure now | Stop it from coming back |
-| Today | Automatic on the simulator, approved by a person elsewhere | Planned |
+| Today | Automatic on the simulator, approved by a person elsewhere | Built. A person writes it and a second person approves |
 | Planned default | A person approves | A person approves |
 
 The V2 plan starts with approval for both. Automatic deployment is then agreed with each customer as a policy. The steps below are **our proposal** for getting quick repairs there. They are not part of the V2 plan yet.
@@ -268,7 +273,9 @@ Stages 1 to 3 are the [release gates of the V2 plan](EXHIBIT_V2.md#pilot-and-rel
 
 **Limits today**
 - One backend process and one database file. If it stops, investigations in progress must be started again.
-- Exhibit repairs running services. It does not write, test or ship code. Pull requests are planned.
+- A person writes each code fix. Exhibit opens the pull request but does not run its tests, merge it or deploy it.
+- Exhibit can tell that the fix is running only if the service reports its commit. Otherwise it says so.
+- The code it reads is the newest on the default branch, which may differ from what is deployed.
 - Exhibit does not undo a fix that didn't help. It calls a person.
 - Automatic fixes need an alert on error rate or response time with a clear limit.
 

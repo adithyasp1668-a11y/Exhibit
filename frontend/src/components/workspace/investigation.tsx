@@ -15,6 +15,7 @@ import { AskBox } from "@/components/live/ask-box";
 import { Problem, SignInFirst, StateTag, Tag, Waiting } from "@/components/live/bits";
 import { CaseMap, type Mark } from "@/components/live/case-map";
 import { CaseSummary } from "@/components/live/case-summary";
+import { CodeFixPanel } from "@/components/live/code-fix";
 import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
 import { FixPanel } from "@/components/live/fix-panel";
 import { useAction, useCase, useLive, useSignIn } from "@/components/live/provider";
@@ -51,6 +52,7 @@ const KINDS: [EvidenceKind | "all", string][] = [
   ["log", "Logs"],
   ["event", "Events"],
   ["change", "Changes"],
+  ["code", "Code"],
 ];
 
 function StartButton({ item }: { item: Case }) {
@@ -395,7 +397,16 @@ export function Investigation({ id }: { id: string }) {
           )}
           {view === "Map" && <ServiceView item={item} />}
           {v2 && view === "Git" && (
-            <GitReview key={`${reviewer?.name}:${item.id}`} service={item.service} />
+            <>
+              {evidenceIds(item)
+                .filter((id) => evidenceKind(id) === "code")
+                .map((id) => (
+                  <div className="case-body" key={id}>
+                    <EvidenceCard id={id} />
+                  </div>
+                ))}
+              <GitReview key={`${reviewer?.name}:${item.id}`} service={item.service} />
+            </>
           )}
           {view === "Timeline" && (
             <div className="case-body">
@@ -438,6 +449,7 @@ export function Investigation({ id }: { id: string }) {
               ) : (
                 <FixPanel key={item.proposed_action?.id ?? "none"} item={item} />
               )}
+              <CodeFixPanel key={item.id} item={item} />
             </div>
           </Panel>
           {!v2 && <RelatedIncidents key={item.id} item={item} onOpen={show} />}

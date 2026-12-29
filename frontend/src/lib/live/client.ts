@@ -4,6 +4,7 @@ import { getReviewer, setReviewer, type Reviewer } from "./reviewer";
 import type {
   Autopilot,
   Case,
+  CodeFix,
   Config,
   CorrectedCause,
   Evaluation,
@@ -157,6 +158,8 @@ const post = <T>(path: string, body?: unknown, timeout?: number) =>
 const STEP = 45_000;
 const fix = (caseId: string, fixId: string, step: string) =>
   `/api/incidents/${id(caseId)}/actions/${id(fixId)}/${step}`;
+const codeFix = (caseId: string, step: string) =>
+  `/api/incidents/${id(caseId)}/code-fix/${step}`;
 
 export interface NewAlert {
   alert_name: string;
@@ -204,6 +207,20 @@ export const api = {
     ),
   chooseFix: (caseId: string, command: string) =>
     post<Fix>(`/api/incidents/${id(caseId)}/fixes/choose`, { command }),
+  /** Tries a code change on the newest version of the file. Nothing is written. */
+  codeDryRun: (
+    caseId: string,
+    change: { path: string; before: string; after: string; reason: string },
+  ) => post<CodeFix>(codeFix(caseId, "dry-run"), change, STEP),
+  /** Opens a pull request. It is never merged from here. */
+  codeApprove: (caseId: string, fixId: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/approve`), undefined, STEP),
+  codeBlock: (caseId: string, fixId: string, reason: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/block`), { reason }),
+  codeCheck: (caseId: string, fixId: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/check`), undefined, STEP),
+  codeResult: (caseId: string, fixId: string, working: boolean, note: string) =>
+    post<CodeFix>(codeFix(caseId, `${id(fixId)}/result`), { working, note }),
   dryRun: (caseId: string, fixId: string) =>
     post<Fix>(fix(caseId, fixId, "dry-run"), undefined, STEP),
   /** Approves the fix AND runs its command. The backend has no separate run step. */

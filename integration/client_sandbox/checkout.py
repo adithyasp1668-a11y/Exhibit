@@ -96,6 +96,10 @@ def publish(client, token, result):
     """Use only the existing V2 intake. Do not send scenario labels or inferred causes."""
     require(str(client.base_url).rstrip("/") in ("http://127.0.0.1:8000", "http://127.0.0.1:18200", "http://127.0.0.1:18300"),
             "Only local lab backends allowed")
+    send(client, token, result)
+
+
+def send(client, token, result):
     for event in result["events"]:
         reply = client.post("/api/v2/events", json=event, follow_redirects=False,
                             headers={"Authorization": "Bearer " + token})

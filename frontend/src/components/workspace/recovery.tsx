@@ -9,6 +9,7 @@ import {
   Tag,
   Waiting,
 } from "@/components/live/bits";
+import { CodeFixPanel, hasCode } from "@/components/live/code-fix";
 import { FixPanel, SettleForm } from "@/components/live/fix-panel";
 import { Lab } from "@/components/live/lab";
 import { Purchases } from "@/components/live/purchases";
@@ -37,7 +38,7 @@ type Tab = (typeof TABS)[number];
 function Fixes() {
   const { cases } = useLive();
   const [chosen, setChosen] = useState("");
-  const withFix = cases?.filter((item) => item.proposed_action) ?? [];
+  const withFix = cases?.filter((item) => item.proposed_action || item.code_fix || hasCode(item)) ?? [];
   // Whatever still needs someone comes first.
   const sorted = [
     ...withFix.filter((item) => caseState(item).open),
@@ -77,6 +78,7 @@ function Fixes() {
           </Link>
         </h3>
         <FixPanel key={`${item.id}${item.proposed_action?.id}`} item={item} />
+        <CodeFixPanel key={`code${item.id}`} item={item} />
       </div>
     </>
   );

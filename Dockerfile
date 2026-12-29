@@ -7,6 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# git reads the source code behind a service (see backend/app/tools/source.py)
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 # Install the backend runtime dependencies (excluding heavy unused extras)
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install -r backend/requirements.txt
@@ -15,6 +18,7 @@ RUN pip install -r backend/requirements.txt
 COPY backend ./backend
 COPY simulator ./simulator
 COPY faults ./faults
+COPY integration ./integration
 COPY docker-start.sh ./docker-start.sh
 RUN chmod +x ./docker-start.sh
 
