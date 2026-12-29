@@ -225,13 +225,17 @@ def test_repeated_call_is_not_run_twice(lab):
     assert inc.metrics.tool_calls == 2
 
 
-def test_unavailable_source_caps_confidence_and_is_listed(lab):
+@pytest.mark.parametrize("command,expected", [(None, "Roll back"), ("kubectl delete namespace default", None)])
+def test_unavailable_source_caps_confidence_and_is_listed(lab, command, expected):
     lab.sim.cluster.down_sources = ["jaeger"]
-    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"]))
+    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"], command=command))
     assert inc.inconclusive and inc.proposed_action is None
+    assert inc.initial_suggestion == expected
+    assert lab.store.get_incident(inc.id).initial_suggestion == expected
     assert inc.causes[0].confidence == 0.65
     assert any("jaeger" in u for u in inc.unknowns)
     assert inc.tool_log[0].status == "unavailable"
+    assert lab.cases.start_investigation(inc.id).initial_suggestion is None
 
 
 def blames(service: str, cause_type: str, exhibits: List[str]) -> Any:

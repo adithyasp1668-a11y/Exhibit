@@ -373,6 +373,7 @@ class InvestigationOrchestrator:
         incident.tool_log, incident.causes, incident.unknowns = [], [], []
         incident.proposed_action = None
         incident.source_review = None
+        incident.initial_suggestion = None
         incident.source_ref = None
         incident.corrected_cause = None
         incident.inconclusive = False
@@ -467,6 +468,8 @@ class InvestigationOrchestrator:
                 incident.timeline = [t for t in incident.timeline if t.source == "system"] + found
                 # Commands outside the action gate's allowlist are dropped here, never stored as runnable.
                 review = incident.source_review
+                if review:
+                    review.suggestion = None  # Each attempt replaces the previous model response.
                 if review and diagnosis.proposed_action and mapped_source.weakens_guard(review.signal, diagnosis.proposed_action.description):
                     diagnosis.proposed_action = None
                     incident.unknowns.append("Withheld a risky proposal. Preserve checkout duplicate protection and review the caller.")
@@ -502,6 +505,10 @@ class InvestigationOrchestrator:
             incident.status = "diagnosed"
             incident.inconclusive = bool(gap or incident.adversarial_check.status == "warning")
             if incident.inconclusive:
+                proposal = incident.proposed_action
+                if (proposal and not proposal.rejected_reason and incident.decision_source == "model"
+                        and any(claim.status == "supported" and claim.exhibits for claim in top.claims)):
+                    incident.initial_suggestion = redact_text(proposal.description.strip())[:900] or None
                 incident.proposed_action = None
                 reason = gap or incident.adversarial_check.note
                 incident.unknowns.insert(0, "Inconclusive. " + reason)
@@ -659,7 +666,9 @@ class InvestigationOrchestrator:
             "- timeline: the 2 to 5 key moments of the incident in order, each with an ISO 8601 UTC time and the exhibits that show it.\n"
             "- proposed_action: the smallest change that fixes the rank 1 cause. command must be exactly one of these forms, or null:\n"
             f"{ALLOWED_ACTIONS.format(ns=self.namespace)}\n"
-            "  Use null when none of them would fix the cause (for example added network delay), and say in description what a person should do instead."
+            "  Set command to null when none of them would fix the cause. If a cited finding is still uncertain, "
+            "give a conditional initial suggestion in description: what to verify first, and what to change only if confirmed. "
+            "Keep shell commands out of the description. If there is no evidence for a correction, explain the missing proof in unknowns."
         )
         config = types.GenerateContentConfig(
             response_mime_type="application/json", response_schema=GeminiDiagnosisOut, temperature=0.1

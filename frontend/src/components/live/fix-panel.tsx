@@ -141,11 +141,15 @@ export function FixPanel({ item }: { item: Case }) {
   if (!fix)
     return (
       <div className="stack">
-        <p className="quiet-note">
+        {item.initial_suggestion ? <>
+          <strong>Initial suggestion for review</strong>
+          <p>{item.initial_suggestion}</p>
+          <small>Verify the cause before acting on this suggestion.</small>
+        </> : <p className="quiet-note">
           {item.status === "new" || item.status === "investigating"
             ? "A fix may be suggested once the cause is known."
             : "No safe fix was suggested. This one needs a person."}
-        </p>
+        </p>}
         <FixOptions item={item} />
       </div>
     );

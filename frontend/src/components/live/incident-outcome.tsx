@@ -100,6 +100,7 @@ export function DeploymentPreview({ item, onOpenGit, source }: {
 }) {
   const proposal = item.proposed_action;
   const match = item.source_review;
+  const suggestion = item.initial_suggestion || match?.suggestion;
   return (
     <div className="stack">
       {item.service === "customworks-header-lab" && <p className="quiet-note">
@@ -114,14 +115,23 @@ export function DeploymentPreview({ item, onOpenGit, source }: {
           <p className="quiet-note">{match.runtime.length
             ? "Also observed in " + match.runtime.join(", ") + ". Verify the running revision before changing code."
             : "No independent service log or trace confirms this response. Check the running revision and the failed request."}</p>
-          {match.suggestion && !proposal && <>
-            <strong>Suggested fix for review</strong>
-            <p>{match.suggestion}</p>
-          </>}
+
         </div>
+      )}
+      {!proposal && suggestion && (
+        <div className="stack">
+          <strong>Initial suggestion for review</strong>
+          <p>{suggestion}</p>
+          {item.inconclusive && <small>Verify the cause before acting on this suggestion.</small>}
+        </div>
+      )}
+      {!proposal && !suggestion && match?.signal === "IDEMPOTENCY_KEY_REQUIRED" && (
+        <p><strong>Next check</strong> Inspect the failed checkout request for the required Idempotency-Key header.
+          If it was missing, check that the caller sends one key per checkout and reuses it on retries.</p>
       )}
       {proposal && (
         <>
+          <strong>Suggested fix for review</strong>
           <p>{proposal.description}</p>
           {proposal.command && (
             <>

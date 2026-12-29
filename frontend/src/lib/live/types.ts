@@ -144,6 +144,7 @@ export interface Autopilot {
   limits: string[];
 }
 export interface Case {
+  initial_suggestion?: string | null;
   source_ref?: { exhibit_id: string; repository: string; revision: string } | null;
   source_review?: {
     exhibit_id: string;

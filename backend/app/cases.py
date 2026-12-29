@@ -259,6 +259,8 @@ class CaseService:
             inc.error = None
             inc.tool_log, inc.causes, inc.unknowns = [], [], []
             inc.proposed_action = None
+            inc.initial_suggestion = None
+            inc.source_review = None
             inc.fix_comparison = None
             inc.corrected_cause = None
             inc.adversarial_check = None

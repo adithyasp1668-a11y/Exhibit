@@ -18,6 +18,8 @@ test("incident Git drafts survive navigation and reload; deployment requires a s
     const incident = cases.find((item) => item.code_fix?.status === "working");
     const other = cases.find((item) => item.service === incident.service && item.status === "diagnosed");
     other.inconclusive = true;
+    other.initial_suggestion = other.proposed_action.description;
+    other.proposed_action = null;
     // Replay the existing sample change at its independent approval step.
     incident.code_fix.status = "checked";
     const approval = `/api/incidents/${incident.id}/code-fix/${incident.code_fix.id}/approve`;
@@ -54,6 +56,8 @@ test("incident Git drafts survive navigation and reload; deployment requires a s
     assert.equal(await repo.inputValue(), "team/explicit");
     assert.equal(await sha.inputValue(), "a".repeat(40));
     await visit(other);
+    await page.getByText("Initial suggestion for review", { exact: true }).waitFor();
+    await page.getByText(other.initial_suggestion, { exact: true }).first().waitFor();
     await tab("Git");
     assert.equal(await repo.inputValue(), sample["/api/config"].repositories[other.service]);
     assert.equal(await sha.inputValue(), "");

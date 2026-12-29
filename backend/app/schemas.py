@@ -412,6 +412,7 @@ class Incident(BaseModel):
     causes: List[Cause] = Field(default_factory=list)
     unknowns: List[str] = Field(default_factory=list)
     timeline: List[TimelineEntry] = Field(default_factory=list)
+    initial_suggestion: Optional[str] = None  # Review text only; never consumed by an action route.
     proposed_action: Optional[ProposedAction] = None
     fix_comparison: Optional[FixComparison] = None  # the newest one
     code_fix: Optional[CodeFix] = None  # the newest one
