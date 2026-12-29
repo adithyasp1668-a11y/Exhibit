@@ -57,6 +57,10 @@ class ResponseFailure(Exception):
 
 def category(exc):
     """Do not serialize SDK exception messages, URLs, headers or response bodies."""
+    if isinstance(exc, httpx.ConnectTimeout):
+        return "connect_timeout"
+    if isinstance(exc, httpx.ReadTimeout):
+        return "read_timeout"
     if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
         return "timeout"
     if isinstance(exc, (httpx.TransportError, ConnectionError)):

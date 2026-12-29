@@ -61,7 +61,7 @@ def run(monkeypatch, tmp_path):
 
     monkeypatch.setattr(explain, "generate", forbid)
 
-    def call(*rows):
+    def call(*rows, **options):
         job = Job(
             incident_id="incident",
             workspace="demo",
@@ -73,7 +73,7 @@ def run(monkeypatch, tmp_path):
             deadline_at=(NOW + timedelta(seconds=90)).isoformat(),
             evidence=rows,
         )
-        report, error = Incidents._valid(job, asyncio.run(plugin(job)))
+        report, error = Incidents._valid(job, asyncio.run(plugin(job, **options)))
         assert (
             not error
             and report.proposed_change is None
@@ -291,3 +291,136 @@ def test_monitoring_binding(monkeypatch, tmp_path):
     assert "4001 differs from intended port 4000" in report.findings[0].summary
     assert "repeat the failed request" in report.findings[0].uncertainty
     assert report.findings[0].confidence == "medium"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "first",
+        "hit",
+        "workspace",
+        "environment",
+        "drift",
+        "cause",
+        "stale",
+        "conflict",
+        "failed",
+        "unverified",
+        "expired",
+        "multiple",
+        "denied",
+        "offline",
+        "action",
+        "revision",
+        "self",
+        "missing_port",
+    ],
+)
+def test_memory(run, monkeypatch, case):
+    from dataclasses import replace
+
+    from v2_investigation.memory import Resolution
+
+    monkeypatch.setenv(
+        "EXHIBIT_V2_PORT_BINDING",
+        "demo/lab/customworks/catalog/lab/LISTENER_PORT/target/EXPECTED_PORT",
+    )
+    current = entry(config={"LISTENER_PORT": "4001", "PORT": "4001"})
+    intended = entry(name="target", source="target", config={"EXPECTED_PORT": "4000"})
+    calls = []
+
+    async def timeout(*args):
+        calls.append(1)
+        raise TimeoutError
+
+    monkeypatch.setattr(explain, "generate", timeout)
+    reviews = []
+
+    def lookup(sig):
+        if case == "first":
+            return []
+        if case == "offline":
+            raise RuntimeError("SECRET")
+        changes = {
+            "workspace": {"workspace": "another"},
+            "environment": {"environment": "another"},
+            "revision": {"revision": "b" * 40},
+            "drift": {"intended": 5000},
+        }
+        rec = Resolution(
+            replace(sig, **changes.get(case, {})),
+            "incident" if case == "self" else "prior-1",
+            NOW - timedelta(days=31 if case == "expired" else 1),
+            case != "unverified",
+            case != "failed",
+            ("PORT", 4001, 5000 if case == "action" else 4000),
+        )
+        return [rec, rec] if case == "multiple" else [rec]
+
+    rows = [FAILED, current, intended]
+    if case == "stale":
+        rows[1] = current | {"stale": True}
+    if case == "missing_port":
+        rows[1] = current | {"config": {"LISTENER_PORT": "4001"}}
+    if case == "conflict":
+        rows.append(entry("call_ok"))
+    if case == "cause":
+        rows.append(DOWN)
+    report = run(
+        *rows,
+        memory_lookup=lookup,
+        policy_allows=lambda *_: case != "denied",
+        audit=reviews.append,
+    )
+    assert ("prior-1" in report.model_dump_json()) == (case == "hit")
+    if case == "hit":
+        assert calls == [] and not quota.DB.exists()
+        assert reviews[0].prevention["must_equal"] == 4000
+        assert "new approval" in str(report.gaps)
+    elif case in ("stale", "conflict", "cause"):
+        assert not reviews and not calls
+    else:
+        assert calls == [1] and "timeout" in str(report.gaps) and report.findings
+
+
+def test_two_captures(run, monkeypatch):
+    from v2_investigation.memory import Resolution
+
+    monkeypatch.setenv(
+        "EXHIBIT_V2_PORT_BINDING",
+        "demo/lab/customworks/catalog/lab/LISTENER_PORT/target/EXPECTED_PORT",
+    )
+    monkeypatch.delenv("EXHIBIT_V2_GEMINI_MODEL")
+    current = entry(config={"LISTENER_PORT": "4001", "PORT": "4001"})
+    intended = entry(name="target", source="target", config={"EXPECTED_PORT": "4000"})
+    reviews = []
+    run(FAILED, current, intended, audit=reviews.append)
+    sig = reviews[0].signature
+    prior = Resolution(
+        sig, "prior", NOW - timedelta(minutes=1), True, True, ("PORT", 4001, 4000)
+    )
+    monkeypatch.setenv("EXHIBIT_V2_GEMINI_MODEL", "gemini-test")
+    for target in ("4000", "4002"):
+        if target == "4002":
+            monkeypatch.delenv("EXHIBIT_V2_GEMINI_MODEL")
+        run(
+            FAILED
+            | {
+                "probe": FAILED["probe"] | {"trace_id": "d" * 32},
+                "evidence_id": "observation:lab/new",
+                "summary": "changed",
+            },
+            current,
+            intended | {"config": {"EXPECTED_PORT": target}},
+            audit=reviews.append,
+            memory_lookup=lambda key: [prior] if key == sig else [],
+            policy_allows=lambda *_: True,
+        )
+    assert [r.reason for r in reviews] == ["disconnected", "verified_match", "miss"]
+
+
+def test_timeout_labels():
+    import httpx
+
+    assert explain.category(httpx.ReadTimeout("SECRET")) == "read_timeout"
+    assert explain.category(httpx.ConnectTimeout("SECRET")) == "connect_timeout"
