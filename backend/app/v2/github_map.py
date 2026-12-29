@@ -10,6 +10,8 @@ from time import monotonic
 import httpx
 import yaml
 
+from ..tools import source
+
 REPO = r"[A-Za-z0-9_-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*"
 CONFIG = {"package.json", "vercel.json", "render.yaml", "render.yml"}
 SOURCE = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".py"}
@@ -172,6 +174,32 @@ def discover(snapshots):
     if len(services) > 200:
         raise ValueError("GitHub scan found more than 200 services")
     return list(services.values())
+
+
+def joined(services):
+    """The one API address that the frontends of a repository call is taken to be its one backend."""
+    for repo in {row["repository"] for row in services if row.get("repository")}:
+        mine = [row for row in services if row.get("repository") == repo]
+        backends = [row for row in mine if row["kind"] == "Backend"]
+        called = {target for row in mine if row["kind"] == "Frontend" for target in row["calls"]}
+        endpoints = [row for row in services if row["kind"] == "API endpoint" and row["id"] in called]
+        if len(backends) != 1 or len(endpoints) != 1:
+            continue
+        backend, endpoint = backends[0], endpoints[0]
+        backend["provider"] = endpoint["provider"]
+        services = [row for row in services if row is not endpoint]
+        for row in services:
+            row["calls"] = list(dict.fromkeys(backend["id"] if target == endpoint["id"] else target for target in row["calls"]))
+    return services
+
+
+def scan_with_git(repos):
+    """Without a GitHub App: the repositories that investigations read anyway."""
+    snapshots = []
+    for repo in repos:
+        sha, files = source.snapshot(repo)
+        snapshots.append((repo, sha, {PurePosixPath(path): text for path, text in files.items()}))
+    return {"environment": "GitHub default branches", "services": joined(discover(snapshots)), "partial": False}
 
 
 def scan(repos, *, token=None):

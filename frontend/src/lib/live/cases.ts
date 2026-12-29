@@ -98,6 +98,15 @@ export function caseState(item: Case): CaseState {
       open: true,
     };
   }
+  const code = item.status === "confirmed" ? item.code_fix?.status : undefined;
+  if (code === "working")
+    return { key: "fixed", label: "Fixed", tone: "good", open: false };
+  if (code === "not_working")
+    return { key: "check", label: "Still failing", tone: "bad", open: true };
+  if (code === "checked" || code === "opening")
+    return { key: "fix", label: "Fix waiting", tone: "act", open: true };
+  if (code === "open" || code === "merged")
+    return { key: "check", label: "Check the fix", tone: "act", open: true };
   if (item.status === "diagnosed")
     return {
       key: "review",
@@ -425,6 +434,11 @@ export function failedRequests(item: Case): number | null {
 
 /** Minutes from the alert until a check showed that the fix worked. */
 export function minutesToFix(item: Case): number | null {
+  const code = item.code_fix;
+  if (code?.status === "working" && code.settled_at) {
+    const took = (Date.parse(code.settled_at) - Date.parse(item.firing_time)) / 60_000;
+    return Number.isFinite(took) && took >= 0 ? took : null;
+  }
   const fix = item.proposed_action;
   if (!fix || !recovered(fix)) return null;
   const end = Math.max(

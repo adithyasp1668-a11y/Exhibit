@@ -113,3 +113,20 @@ def test_a_commit_is_read_once_and_one_stall_is_survived(monkeypatch):
     monkeypatch.setattr(source, "_git", git)
     assert source.get_source_code("shop", REPORT, "CODE-1")["exhibit_id"] and calls.count("clone") == 1
     assert source.get_source_code("shop", REPORT, "CODE-2")["exhibit_id"] and calls.count("clone") == 1
+
+
+def test_a_repository_is_read_only_up_to_a_limit(monkeypatch):
+    monkeypatch.setattr(source, "MAX_TOTAL", 10)
+    assert source.get_source_code("shop", REPORT, "CODE-1")["summary"].startswith("Read 0 files")
+
+
+def test_the_service_map_comes_from_the_same_repository(repository, monkeypatch):
+    from app.v2 import github_map
+    files = {"backend/package.json": '{"dependencies": {"express": "1", "pg": "1"}}', "client/package.json": '{"dependencies": {"next": "1"}}',
+             "client/api.js": "const url = process.env.NEXT_PUBLIC_API_URL || 'https://shop-1.onrender.com/api';"}
+    monkeypatch.setattr(source, "snapshot", lambda repo: (repository.sha, files))
+    found = github_map.scan_with_git(["acme/shop"])["services"]
+    by = {row["label"]: row for row in found}
+    assert set(by) == {"backend", "client", "PostgreSQL"}
+    assert by["client"]["calls"] == [by["backend"]["id"]] and by["backend"]["calls"] == [by["PostgreSQL"]["id"]]
+    assert source.repositories() == {"shop": "acme/shop"}

@@ -8,7 +8,8 @@ import { Problem } from "./bits";
 import { useLive, useLoad, useSignIn } from "./provider";
 
 export function ServiceMapImport() {
-  const { manifest, setManifest, compareTraces, setCompareTraces } = useLive();
+  const { config, manifest, setManifest, compareTraces, setCompareTraces } = useLive();
+  const configured = [...new Set(Object.values(config?.repositories ?? {}))];
   const { reviewer } = useSignIn();
   const params = useSearchParams();
   const installation = params.get("installation_id");
@@ -141,8 +142,11 @@ export function ServiceMapImport() {
         )}
       </div>
       {loading && <p role="status">Working…</p>}
-      {reviewer.roles.includes("operator") && connection.data && !connection.data.install_url && (
+      {reviewer.roles.includes("operator") && connection.data && !connection.data.install_url && !configured.length && (
         <Problem>Ask your Exhibit admin to configure the GitHub App on the backend to connect a repository.</Problem>
+      )}
+      {!!configured.length && (
+        <p className="quiet-note">GitHub connected: {configured.join(", ")}</p>
       )}
       {!!connection.data?.repositories.length && (
         <p className="quiet-note">Connected repositories: {connection.data.repositories.join(", ")}</p>

@@ -18,6 +18,7 @@ import { CaseSummary } from "@/components/live/case-summary";
 import { CodeFixPanel } from "@/components/live/code-fix";
 import { EvidenceCard, EvidenceChips } from "@/components/live/evidence";
 import { FixPanel } from "@/components/live/fix-panel";
+import { boxOf, useRepositoryMap } from "@/components/live/repository-map";
 import { useAction, useCase, useLive, useSignIn } from "@/components/live/provider";
 import { Freshness } from "@/components/live/freshness";
 import { DeploymentPreview, IncidentOutcome } from "@/components/live/incident-outcome";
@@ -40,6 +41,7 @@ import {
   type EvidenceKind,
 } from "@/lib/live/cases";
 import { api } from "@/lib/live/client";
+import { dependents } from "@/lib/live/services";
 import { connectedEdges, mapEdges } from "@/lib/live/service-map";
 import type { Case, Step } from "@/lib/live/types";
 
@@ -201,24 +203,30 @@ function Evidence({
 }
 
 function ServiceView({ item }: { item: Case }) {
-  const { manifest, compareTraces } = useLive();
-  const declared = compareTraces ? manifest : undefined;
+  const { manifest, compareTraces, config } = useLive();
+  useRepositoryMap();
+  const box = boxOf(item.service, manifest, config?.repositories);
+  const declared = compareTraces || box ? manifest : undefined;
   const cause = item.corrected_cause?.service ?? item.causes[0]?.service;
   const edges = useMemo(
     () => {
       const observed = serviceEdges([item]);
-      const roots = [item.service, cause ?? ""];
+      const roots = box ? [box] : [item.service, cause ?? ""];
       return process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1"
-        ? connectedEdges(mapEdges(observed, declared), roots)
+        ? connectedEdges(mapEdges(box ? [] : observed, declared), roots)
         : edgesNear(observed, roots);
     },
-    [item, cause, declared],
+    [item, cause, declared, box],
   );
   const marks = useMemo(() => {
+    if (box) {
+      const reach = Object.fromEntries(dependents(edges, box).map((name) => [name, "alert" as Mark]));
+      return { ...reach, [box]: "cause" as Mark };
+    }
     const found: Record<string, Mark> = { [item.service]: "alert" };
     if (cause && item.status !== "rejected") found[cause] = "cause";
     return found;
-  }, [item.service, item.status, cause]);
+  }, [item.service, item.status, cause, box, edges]);
   if (!edges.length)
     return (
       <Blank icon={Network} title="No map yet">
@@ -228,13 +236,17 @@ function ServiceView({ item }: { item: Case }) {
   return (
     <div className="case-body">
       <p className="map-key">
-        <span className="map-alert">Raised the alert</span>
+        <span className="map-alert">{box ? "Can be affected" : "Raised the alert"}</span>
         <span className="map-cause">
           {item.status === "confirmed" ? "Cause" : "Likely cause"}
         </span>
         An arrow means “calls”.
       </p>
-      {declared && <p className="quiet-note">
+      {box && declared && <p className="quiet-note">
+        {item.service} is part of “{declared.services.find((entry) => entry.id === box)?.label}” in {config?.repositories?.[item.service]}.
+        Its connections were found in the repository files.
+      </p>}
+      {declared && !box && <p className="quiet-note">
         {declared.environment} · Dashed connections come from the imported map.
       </p>}
       <CaseMap edges={edges} marks={marks} describe={declared ? (id) => {

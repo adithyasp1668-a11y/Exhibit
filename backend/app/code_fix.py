@@ -13,6 +13,7 @@ import base64
 import difflib
 import os
 import re
+import unicodedata
 from pathlib import PurePosixPath
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
@@ -26,9 +27,15 @@ from .store import Unit
 from .tools.redact import mask_keys, redact_text
 from .tools.source import MAX_BYTES, SHA, repository
 
-# Everything that can make code look different from what it does: control characters, odd line breaks and text direction.
-HIDDEN = re.compile(r"\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+# Letters that draw nothing although Unicode does not call them control or format characters.
+BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]")
 ACTIVE = ("opening", "open", "merged")
+
+
+def _hides(code: str) -> bool:
+    """Whether the code holds something that a reader cannot see, such as a control character or a change of text direction."""
+    rest = code.replace("\r\n", "\n").replace("\n", "").replace("\t", "")
+    return bool(BLANK.search(rest)) or any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn") for c in rest)
 
 
 class GitHub:
@@ -132,7 +139,7 @@ class CodeFixes:
             raise CaseError("Only a file that this investigation read can be changed here")
         if inc.code_fix and inc.code_fix.status in ACTIVE:
             raise Conflict("An approved code fix is still under way")
-        if HIDDEN.search(body.after):
+        if _hides(body.after):
             raise CaseError("The new code contains invisible characters or line breaks that a reader could not see")
         if body.before == body.after:
             raise CaseError("The new code is the same as the old code")
@@ -284,5 +291,5 @@ class CodeFixes:
             fix = self._fix(inc, fix_id, "merged")
             if working and not (fix.check and fix.check.code_changed and fix.check.answers is not False and fix.check.deployed is not False):
                 raise Conflict("The newest check does not show the fix running. Check again after the deployment")
-            fix = fix.model_copy(update={"status": "working" if working else "not_working", "settled_by": actor, "note": note})
+            fix = fix.model_copy(update={"status": "working" if working else "not_working", "settled_by": actor, "settled_at": self.cases.now(), "note": note})
             return self._save(unit, inc, fix, "code_fix_settled", actor, working=working, note=note)

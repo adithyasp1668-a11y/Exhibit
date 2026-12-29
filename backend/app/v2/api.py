@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
@@ -21,6 +22,7 @@ from sqlalchemy import func, select
 from .. import autopilot_policy, sessions
 from ..auth import require_reviewer
 from ..store import CaseStore
+from ..tools import source as source_code
 from . import base, connection, github_map, policy, sandbox
 from .access import ConfigError, Source, identify_source, load_members, load_sources, may_review
 from .contract import (
@@ -434,6 +436,9 @@ def github_service_map(request: Request, workspace: str = Depends(workspace_of))
                 raise HTTPException(409, "GitHub connection changed during the scan.")
             return result
         repos = github_map.repositories(workspace)
+        own = os.getenv("EXHIBIT_WORKSPACE", "").strip() or "default"
+        if not repos and workspace == own and source_code.repositories():
+            return github_map.scan_with_git(list(dict.fromkeys(source_code.repositories().values()))[:4])
         if not repos:
             raise HTTPException(503, "Connect GitHub or configure repositories for this workspace.")
         return github_map.scan(repos)
@@ -441,6 +446,8 @@ def github_service_map(request: Request, workspace: str = Depends(workspace_of))
         status = error.response.status_code
         detail = "GitHub could not read the configured repositories."
         raise HTTPException(502, f"{detail} GitHub returned HTTP {status}.") from None
+    except subprocess.SubprocessError:
+        raise HTTPException(502, "GitHub could not be read. Try again.") from None
     except OSError:
         raise HTTPException(503, "GitHub App signing key is unavailable.") from None
     except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError, yaml.YAMLError, RecursionError):

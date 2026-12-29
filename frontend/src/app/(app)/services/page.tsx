@@ -1,9 +1,11 @@
 "use client";
+import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Expand, Minimize } from "lucide-react";
 import { Problem, Waiting } from "@/components/live/bits";
-import { CaseMap } from "@/components/live/case-map";
+import { CaseMap, type Mark } from "@/components/live/case-map";
 import { useLive } from "@/components/live/provider";
+import { boxOf, useRepositoryMap } from "@/components/live/repository-map";
 import { ServiceMapImport } from "@/components/live/service-map-import";
 import { Heading } from "@/components/workspace/common";
 import {
@@ -12,6 +14,7 @@ import {
   dependents,
 } from "@/lib/live/services";
 import { mapEdges, type MapEdge, type ServiceManifest } from "@/lib/live/service-map";
+import { alertTitle, caseState } from "@/lib/live/cases";
 import { commitLink } from "@/lib/live/git-review";
 import type { Edge } from "@/lib/live/types";
 
@@ -105,7 +108,8 @@ function Directory({
 }
 
 export default function ServicesPage() {
-  const { manifest: currentMap } = useLive();
+  const { manifest: currentMap, cases, config } = useLive();
+  useRepositoryMap();
   const manifest = currentMap?.github ? currentMap : undefined;
   const v2 = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1";
   const map = useRef<HTMLElement>(null);
@@ -127,6 +131,16 @@ export default function ServicesPage() {
     },
     [manifest],
   );
+  const open = (cases ?? []).filter((item) => caseState(item).open);
+  const marks: Record<string, Mark> = {};
+  const failing: Record<string, typeof open> = {};
+  for (const item of open) {
+    const box = boxOf(item.service, manifest, config?.repositories);
+    if (!box) continue;
+    for (const caller of dependents(edges, box)) marks[caller] ??= "alert";
+    marks[box] = "cause";
+    (failing[box] ??= []).push(item);
+  }
   const choose = (name: string) => {
     setPicked(name);
     // The details open below the map, out of sight on most screens.
@@ -189,10 +203,31 @@ export default function ServicesPage() {
               </p>
             </div>
             <Problem>{error}</Problem>
+            {Object.keys(failing).length > 0 && (
+              <>
+                <p className="map-key">
+                  <span className="map-cause">Has an open incident</span>
+                  <span className="map-alert">Can be affected</span>
+                </p>
+                <ul className="plain-list">
+                  {Object.entries(failing).flatMap(([box, items]) =>
+                    items.map((item) => (
+                      <li key={item.id}>
+                        <Link className="text-link" href={`/incidents/${item.id}`}>{alertTitle(item.alert_name)}</Link>
+                        <span>
+                          {role(box, manifest).title} ({item.service}), can affect {titles(dependents(edges, box), manifest) || "no other service"}
+                        </span>
+                      </li>
+                    )),
+                  )}
+                </ul>
+              </>
+            )}
             <p className="quiet-note">Dashed lines show dependencies inferred from repository files.</p>
             <CaseMap
               edges={edges}
               extra={names}
+              marks={marks}
               describe={describe}
               picked={names.includes(picked) ? picked : ""}
               onSelect={choose}

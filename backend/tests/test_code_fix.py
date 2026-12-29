@@ -318,7 +318,7 @@ def test_a_key_that_the_diff_cuts_through_stays_hidden(world):
     assert "MIIsecret" not in fix.diff and f"+{NEW}" in fix.diff
 
 
-@pytest.mark.parametrize("hidden", ["\r", "\u2028", "\u202e", "\u200b", "\x00"])
+@pytest.mark.parametrize("hidden", ["\r", "\u2028", "\u202e", "\u200b", "\x00", "\u3164", "\ufe0f", "\U000e0101"])
 def test_characters_that_nobody_can_see_are_refused(world, hidden):
     _, fixes, inc, _ = world
     with pytest.raises(CaseError, match="invisible"):

@@ -362,6 +362,7 @@ class CodeFix(BaseModel):
     merged_revision: Optional[str] = None
     check: Optional[CodeCheck] = None
     settled_by: Optional[str] = None
+    settled_at: Optional[str] = None
     note: Optional[str] = None
 
     @field_serializer("before", "after")
@@ -463,6 +464,7 @@ class ConfigOut(BaseModel):
     ai_provider: Optional[Literal["gemini", "openai"]] = None
     ai_providers: Dict[str, List[str]] = Field(default_factory=dict)
     reviewers_configured: bool
+    repositories: Dict[str, str] = Field(default_factory=dict)  # the source code behind a service
 
 
 class ReadyOut(BaseModel):

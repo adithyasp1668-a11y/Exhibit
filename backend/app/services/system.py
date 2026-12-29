@@ -12,6 +12,7 @@ from ..cases import Invalid
 from ..gemini_client import available_providers, provider_models, selected_provider
 from ..schemas import is_valid_service_name
 from ..tools import prometheus
+from ..tools.source import repositories
 
 WINDOW = timedelta(minutes=5)
 STALE_AFTER = timedelta(seconds=90)
@@ -25,6 +26,7 @@ def get_config() -> Dict[str, Any]:
         "ai_provider": selected_provider(),
         "ai_providers": available_providers(),
         "reviewers_configured": bool(load_reviewers()),
+        "repositories": repositories(),
     }
 
 

@@ -24,6 +24,8 @@ SHA = re.compile(r"[0-9a-f]{40}")
 SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".py", ".go", ".java"}
 SKIP = {"node_modules", "vendor", "dist", "build", "test", "tests", "__tests__", "fixtures", "data", "scripts", "docs"}
 MAX_FILES, MAX_BYTES, WINDOW, SNIPPETS, BUDGET_S = 24, 150_000, 24, 3, 10
+DEPLOYMENT = {"package.json", "vercel.json", "render.yaml", "render.yml"}  # for the service map, never shown as code
+MAX_TOTAL = 20_000_000  # of all source files of a repository
 _LATEST: Dict[str, Tuple[str, Dict[str, str]]] = {}
 _LOCK = threading.Lock()
 PROTOCOLS = "https"
@@ -53,15 +55,24 @@ def _flat(text: str) -> str:
     return re.sub(r"[^a-z0-9\n]", "", text.lower())
 
 
+def repositories() -> Dict[str, str]:
+    """The repository behind each service, as the operator set it."""
+    names = [item.strip().partition("=")[0] for item in os.getenv("EXHIBIT_SOURCE_REPOS", "").split(",") if item.strip()]
+    return {name: repo for name in names for repo in [repository(name)] if repo}
+
+
+def _is_source(path: PurePosixPath) -> bool:
+    return ((path.suffix in SUFFIXES or path.name in DEPLOYMENT) and not any(part in SKIP or part.startswith(".") for part in path.parts)
+            and ".test." not in path.name and ".spec." not in path.name)
+
+
 def _candidates(tree: List[str], text: str) -> List[str]:
     """Source files, those whose path is close to the words of the report first."""
     words = {w for w in re.findall(r"[a-z]{4,}", text.lower())}
     stems = words | {w.rstrip("s") for w in words}
     ranked = []
     for path in map(PurePosixPath, tree):
-        if path.suffix not in SUFFIXES:
-            continue
-        if any(part in SKIP or part.startswith(".") for part in path.parts) or ".test." in path.name or ".spec." in path.name:
+        if path.name in DEPLOYMENT:
             continue
         parts = [p.rstrip("s") for p in re.findall(r"[a-z]{4,}", re.sub(r"([a-z])([A-Z])", r"\1 \2", str(path)).lower())]
         ranked.append((-len(stems.intersection(parts)), len(path.parts), str(path)))
@@ -141,26 +152,44 @@ def _read(repo: str) -> Tuple[str, Dict[str, str]]:
         if known and known[0] == newest:
             return known
         _git(folder, "clone", "--quiet", "--bare", "--depth", "1", "--single-branch", "--no-tags",
-             f"--filter=blob:limit={MAX_BYTES}", _address(repo), ".")
+             "--filter=blob:none", _address(repo), ".")  # the names of the files, without their contents
         sha = _git(folder, "rev-parse", "HEAD").decode().strip()
         if not SHA.fullmatch(sha):
             raise ValueError("Invalid commit")
         tree = {}
         for row in _git(folder, "ls-tree", "-r", "-z", "HEAD").decode("utf-8", "replace").split("\0"):
             kind, _, path = row.partition("\t")
-            if path and kind.split()[0].startswith("100") and PurePosixPath(path).suffix in SUFFIXES:  # no link, no submodule
+            if path and kind.split()[0].startswith("100") and _is_source(PurePosixPath(path)):  # no link, no submodule
                 tree[path] = kind.split()[2]
+        if tree:  # now the source files only, because a repository can be full of pictures
+            _git(folder, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--depth", "1",
+                 f"--filter=blob:limit={MAX_BYTES}", "--stdin", "origin", given="".join(f"{blob}\n" for blob in tree.values()).encode())
+        sizes = _git(folder, "cat-file", "--batch-check", given="".join(f"{blob}\n" for blob in tree.values()).encode()).decode().split("\n")
+        total = 0
+        for path, row in zip(list(tree), sizes):
+            size = int(row.split()[2]) if row.count(" ") == 2 else 0  # a file that is too large is missing here
+            if not 0 < size <= MAX_BYTES or total + size > MAX_TOTAL:
+                del tree[path]
+            else:
+                total += size
         raw, files = _git(folder, "cat-file", "--batch", given="".join(f"{blob}\n" for blob in tree.values()).encode()), {}
         at = 0
         for path in tree:
             end = raw.index(b"\n", at)
             header, at = raw[at:end], end + 1
-            if header.endswith(b"missing"):  # too large, so it was not fetched
-                continue
             size = int(header.split()[2])
             files[path], at = raw[at:at + size].decode("utf-8", "replace"), at + size + 1
     _LATEST[repo] = sha, files
     return sha, files
+
+
+def snapshot(repo: str) -> Tuple[str, Dict[str, str]]:
+    """The newest commit and all its source and deployment files."""
+    with _LOCK:
+        try:
+            return _read(repo)
+        except (subprocess.SubprocessError, OSError, ValueError, IndexError):  # GitHub stalls now and then
+            return _read(repo)
 
 
 def _checkout(repo: str, text: str) -> Tuple[str, Dict[str, str]]:
@@ -168,11 +197,7 @@ def _checkout(repo: str, text: str) -> Tuple[str, Dict[str, str]]:
 
     git fetches one commit without its large files. GitHub's API would allow 60 requests an hour, shared by a whole host.
     """
-    with _LOCK:
-        try:
-            sha, files = _read(repo)
-        except (subprocess.SubprocessError, OSError, ValueError, IndexError):  # GitHub stalls now and then
-            sha, files = _read(repo)
+    sha, files = snapshot(repo)
     return sha, {path: files[path] for path in _candidates(list(files), text)}
 
 

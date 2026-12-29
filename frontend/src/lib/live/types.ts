@@ -219,6 +219,8 @@ export interface Config {
   data_source: "cluster" | "simulated";
   models: string[];
   reviewers_configured: boolean;
+  /** The GitHub repository behind a service. Missing on an older backend. */
+  repositories?: Record<string, string>;
 }
 export interface Health {
   service: string;
@@ -339,6 +341,7 @@ export interface CodeFix {
     deployed: boolean | null;
   } | null;
   settled_by: string | null;
+  settled_at?: string | null;
   note: string | null;
 }
 export interface CodeRecord extends Record_<"code"> {
