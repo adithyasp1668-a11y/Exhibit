@@ -9,6 +9,27 @@ from integration.hybrid.check_api import isolated_api
 from integration.hybrid import staging
 
 
+@pytest.mark.parametrize("scenario", checkout.SCENARIOS)
+def test_reconcile_after_evidence_with_no_second_capture(scenario):
+    observed = []
+
+    def allow(before):
+        observed.append((before["payments"], before["orders"], before["events"][-1]["status"]))
+        return True
+
+    result = checkout.run(scenario, approved=True, reconcile=allow)
+    expected = {checkout.FAIL: (1, 0, "rejected"), checkout.SLOW: (1, 0, "timed_out"),
+                checkout.DOUBLE: (1, 1, "succeeded")}
+    assert observed == [expected[scenario]]
+    assert "Verified 1 payment, 1 order, no new charge" in result["recovery"]
+    assert result["attempts"] == (2 if scenario == checkout.DOUBLE else 1)
+
+
+def test_cancelled_checkout_keeps_failure():
+    result = checkout.run(checkout.FAIL, approved=True, reconcile=lambda _: False)
+    assert result["recovery"].startswith("Cancelled") and result["orders"] == 0
+
+
 @pytest.mark.parametrize("scenario,attempts,orders,status,incidents", [
     (checkout.FAIL, 1, 0, "rejected", 1),
     (checkout.DOUBLE, 2, 1, "succeeded", 0),

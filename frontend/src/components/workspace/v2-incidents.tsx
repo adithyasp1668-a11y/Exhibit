@@ -36,6 +36,7 @@ import { STATE as TX_STATE } from "@/lib/workflows";
 import { DecisionRecord } from "../live/decision-record";
 import { Blank, Heading, Metrics, Panel } from "./common";
 import { V2PlansPanel } from "./v2-plans";
+import { IncidentReplay } from "./incident-replay";
 
 function EvidenceList({
   evidence,
@@ -892,7 +893,10 @@ function IncidentDetailView({
         {auditLoad.error ? (
           <Problem>{auditLoad.error}</Problem>
         ) : auditLoad.data ? (
-          <AuditTrail items={auditLoad.data.items} />
+          <>
+            <IncidentReplay key={incidentId} page={auditLoad.data} />
+            <AuditTrail items={auditLoad.data.items} />
+          </>
         ) : (
           <p className="quiet-note">Loading audit trail…</p>
         )}

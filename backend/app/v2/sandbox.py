@@ -74,6 +74,7 @@ class Scenarios(BaseModel):
 
 
 class ExperimentOrder(BaseModel):
+    reconcile_checkout: StrictBool = False
     model_config = ConfigDict(extra="forbid")
     experiment_id: str
     workspace: str
@@ -93,6 +94,7 @@ class ExperimentState(BaseModel):
 # --- what a person sends and sees ---
 
 class ExperimentIn(BaseModel):
+    reconcile_checkout: StrictBool = False
     model_config = ConfigDict(extra="forbid")
     environment: Slug
     scenario_id: ScenarioId
@@ -216,6 +218,10 @@ class Experiments:
         entry = next((item for item in registered(workspace) if item.environment == given.environment), None)
         base.need(entry, f"{given.environment} is not registered as a sandbox.")
         base.need(given.scenario_id in entry.scenarios, "This scenario is not registered for this sandbox.")
+        if given.reconcile_checkout:
+            base.need((workspace, given.environment) == ("customworks", "staging") and
+                      given.scenario_id in {"ORDER_CONFIRMATION_FAILURE", "DUPLICATE_CHECKOUT", "DEPENDENCY_TIMEOUT"},
+                      "Only the disposable checkout ledger supports this action.")
         base.need(given.duration_s <= entry.max_duration_s, f"An experiment here may last {entry.max_duration_s} seconds at most.")
         scenario = next((item for item in scenarios(entry) if item.scenario_id == given.scenario_id), None)
         base.need(scenario, "The sandbox does not offer this scenario.")
@@ -223,17 +229,19 @@ class Experiments:
         experiment, at = str(uuid4()), base.now()
         ends = (at + timedelta(seconds=given.duration_s)).isoformat()
         order = ExperimentOrder(experiment_id=experiment, workspace=workspace, environment=given.environment,
-                                scenario_id=given.scenario_id, duration_s=given.duration_s, ends_at=ends)
+                                scenario_id=given.scenario_id, duration_s=given.duration_s, ends_at=ends,
+                                reconcile_checkout=given.reconcile_checkout)
         try:
             with self._write() as db:  # saved before it is sent, so a crash never hides a running fault
                 db.execute(insert(ExperimentRow).values(
                     id=experiment, workspace=workspace, environment=given.environment, scenario_id=given.scenario_id, state="unknown",
                     detail="It is being started.", reason=given.reason, authorized_by=actor, started_at=at.isoformat(), ends_at=ends))
-                self._note(db, workspace, given.environment, actor, "authorized", given.reason, experiment, scenario_id=given.scenario_id)
+                self._note(db, workspace, given.environment, actor, "authorized", given.reason, experiment,
+                           scenario_id=given.scenario_id, reconcile_checkout=given.reconcile_checkout)
         except IntegrityError:
             raise HTTPException(409, f"Another experiment in {given.environment} is not finished yet.") from None
         try:
-            answer = _call(entry, "POST", "experiments", order.model_dump())
+            answer = _call(entry, "POST", "experiments", order.model_dump(exclude_defaults=True))
             if answer.status_code in REFUSED:
                 self._settle(experiment, "refused", f"The sandbox refused it (HTTP {answer.status_code}).")
             else:

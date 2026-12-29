@@ -24,6 +24,17 @@ proposer. Select a scenario, enter a reason and duration, check the
 authorization box, and start it once. Wait for cleanup before the next.
 Use the three synthetic transactions first. The duplicate is prevented,
 so no second successful payment event or incident should be fabricated.
+For an optional local reconciliation, select the additional receipt check
+before authorizing the experiment. The default remains observation only.
+This option is restricted to the three checkout scenarios in customworks/staging.
+The adapter sends the original events to the V2 intake, waits for acknowledgement,
+checks cancellation and expiry, then uses only the current in-memory ledger.
+It completes a missing confirmation after a verified capture or checks that
+duplicate submission created only one order. It cannot retry a payment.
+Read the before and after counts in experiment history after cleanup.
+The V2 workflow retains the original failure for review. The experiment
+does not settle a customer transaction or grant permission for a later action.
+
 Use the port experiment last. Watch http://127.0.0.1:8781 and allow enough
 time for two polls, then stop the experiment or let it expire.
 Stopping destroys the lab copy. It does not prove recovery. Restart the

@@ -35,7 +35,7 @@ export const v2Api = {
   resolution: (resolutionId: string) => request<Resolution>(`/api/v2/resolutions/${id(resolutionId)}`),
   sandbox: () => request<SandboxCatalog>("/api/v2/sandbox"),
   experiments: () => request<{ items: Experiment[] }>("/api/v2/sandbox/experiments"),
-  startExperiment: (body: { environment: string; scenario_id: string; reason: string; duration_s: number; authorize: true }) =>
+  startExperiment: (body: { environment: string; scenario_id: string; reason: string; duration_s: number; authorize: true; reconcile_checkout?: boolean }) =>
     post<Experiment>("/api/v2/sandbox/experiments", body),
   stopExperiment: (experimentId: string) => post<Experiment>(`/api/v2/sandbox/experiments/${id(experimentId)}/stop`),
   serviceSnapshots: () =>

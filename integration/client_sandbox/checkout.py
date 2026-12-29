@@ -27,7 +27,7 @@ def events(transaction, trace, outcomes):
                    evidence_ref="trace://" + trace)
 
 
-def run(scenario, *, approved=False):
+def run(scenario, *, approved=False, reconcile=None):
     """Call only after the host authorizes a single staging experiment."""
     require(approved is True and scenario in SCENARIOS, "Unapproved or unknown experiment")
     transaction, trace = str(uuid4()), uuid4().hex
@@ -88,8 +88,31 @@ def run(scenario, *, approved=False):
         require(captured.is_set() and payments == 1, "Inconclusive payment result")
         if scenario == DOUBLE:
             require(len(replies) == 2 and len(set(replies)) == 1 and orders == 1, "Duplicate protection failed")
-        return dict(experiment_id=transaction, attempts=attempts, payments=payments, orders=orders,
-                    events=list(events(transaction, trace, outcomes)))
+        result = dict(experiment_id=transaction, attempts=attempts, payments=payments, orders=orders,
+                      events=list(events(transaction, trace, outcomes)))
+        if reconcile is not None:
+            # Persist the original observations before touching the synthetic order.
+            if not reconcile(result):
+                result["recovery"] = "Cancelled or expired before reconciliation."
+                return result
+            receipt = db.execute("SELECT receipt FROM payments WHERE id=?", (transaction,)).fetchone()
+            require(receipt and receipt[0] and (not replies or receipt[0] == replies[0]), "Receipt mismatch")
+            if scenario == FAIL:
+                require(outcomes[-1][1] == "rejected" and orders == 0, "Confirmation fault not observed")
+                db.execute("DROP TRIGGER unavailable")
+            if scenario == SLOW:
+                require(outcomes[-1][1] == "timed_out" and orders == 0, "Timeout not observed")
+            if not orders:
+                with db:
+                    db.execute("INSERT INTO orders VALUES (?)", (transaction,))
+            rows = db.execute("SELECT p.id, p.receipt FROM payments p JOIN orders o ON o.id=p.id").fetchall()
+            require(rows == [(transaction, receipt[0])], "Order and payment did not reconcile")
+            result["recovery"] = {
+                FAIL: "Confirmation restored and order completed.",
+                SLOW: "Capture confirmed after timeout and order completed.",
+                DOUBLE: "Duplicate prevented. No correction needed.",
+            }[scenario] + " Verified 1 payment, 1 order, no new charge."
+        return result
 
 
 def publish(client, token, result):

@@ -10,6 +10,7 @@ import { CAPABILITY, onboardingSteps, PROFILES, serviceTone } from "@/lib/v2/onb
 import { Problem, Tag } from "./bits";
 import "./connection-guide.css";
 import { useLoad } from "./provider";
+import { TrustCenter } from "./trust-center";
 
 export function ConnectionGuide({ workspace, keys, connection, refreshConnection, requestedEnv, setRequestedEnv }: {
   requestedEnv: string; setRequestedEnv: (environment: string) => void;
@@ -75,6 +76,7 @@ export function ConnectionGuide({ workspace, keys, connection, refreshConnection
         </select>
       </label>
       <Problem>{envs.error ?? policy.error}</Problem>
+      {grants && <TrustCenter scope={grants} key={JSON.stringify([workspace, environment])} />}
 
       <h3>What Exhibit may do in {environment}</h3>
       <ul className="connect-profiles">

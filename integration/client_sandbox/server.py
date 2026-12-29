@@ -76,7 +76,15 @@ class Lab:
 
     def perform(self, order, until, stop):
         if order.scenario_id != PORT:
-            result = checkout.run(order.scenario_id, approved=True)
+            def reconcile(result):
+                checkout.publish(self.client, self.sources[0], result)
+                return not stop.is_set() and time.monotonic() < until and datetime.now(timezone.utc) < order.ends_at
+
+            result = checkout.run(order.scenario_id, approved=True,
+                                  reconcile=reconcile if order.reconcile_checkout else None)
+            if order.reconcile_checkout:
+                return (f"Test {result['experiment_id']}. Initially {result['events'][-1]['status']}, "
+                        f"{result['orders']} order(s). {result['recovery']} Temporary ledger removed.")
             checkout.publish(self.client, self.sources[0], result)
             return (f"Test {result['experiment_id']}: {result['attempts']} attempt(s), "
                     f"{result['payments']} payment(s), {result['orders']} order(s). "

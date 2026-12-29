@@ -1257,6 +1257,11 @@
       "title": "Reason",
       "type": "string"
      },
+     "reconcile_checkout": {
+      "default": false,
+      "title": "Reconcile Checkout",
+      "type": "boolean"
+     },
      "scenario_id": {
       "pattern": "^[A-Z][A-Z0-9_]{2,63}$",
       "title": "Scenario Id",
@@ -1293,6 +1298,11 @@
      "experiment_id": {
       "title": "Experiment Id",
       "type": "string"
+     },
+     "reconcile_checkout": {
+      "default": false,
+      "title": "Reconcile Checkout",
+      "type": "boolean"
      },
      "scenario_id": {
       "pattern": "^[A-Z][A-Z0-9_]{2,63}$",

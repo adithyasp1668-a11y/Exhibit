@@ -7,7 +7,7 @@ import threading
 import time
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, AwareDatetime
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, AwareDatetime
 
 from integration.client_sandbox import checkout
 
@@ -21,6 +21,7 @@ CATALOG = {
 
 
 class Order(BaseModel):
+    reconcile_checkout: StrictBool = False
     model_config = ConfigDict(extra="forbid")
     experiment_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     workspace: str
@@ -92,7 +93,9 @@ def create(token, path, baseline, perform, place=("customworks", "staging"), cat
             raise HTTPException(403)
         key = order.experiment_id
         with lock, closing(sqlite3.connect(path)) as db:
-            raw = order.model_dump_json()
+            if order.reconcile_checkout and order.scenario_id not in checkout.SCENARIOS:
+                raise HTTPException(409)
+            raw = order.model_dump_json(exclude_defaults=True)
             previous = db.execute("SELECT request FROM runs WHERE id=?", (key,)).fetchone()
             if previous:
                 if previous[0] != raw:

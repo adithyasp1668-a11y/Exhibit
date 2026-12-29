@@ -72,6 +72,8 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
   const [duration, setDuration] = useState(Math.min(120, env.max_duration_s));
   const [reason, setReason] = useState("");
   const [authorizedScenario, setAuthorizedScenario] = useState<string>();
+  const [reconcile, setReconcile] = useState(false);
+  const checkout = env.environment === "staging" && ["ORDER_CONFIRMATION_FAILURE", "DUPLICATE_CHECKOUT", "DEPENDENCY_TIMEOUT"].includes(scenario?.scenario_id ?? "");
   const authorized = !!scenario && authorizedScenario === scenario.scenario_id;
   const { busy, error, run } = useAction();
   const eligible = env.available && mayStart && scenario?.baseline_healthy && authorized &&
@@ -81,14 +83,16 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
     if (!eligible || busy) return;
     setAuthorizedScenario(undefined);
     await run("start", () => v2Api.startExperiment({ environment: env.environment, scenario_id: scenario.scenario_id,
-      duration_s: duration, reason: reason.trim(), authorize: true }));
+      duration_s: duration, reason: reason.trim(), authorize: true,
+      ...(checkout && reconcile ? { reconcile_checkout: true } : {}) }));
+    setReconcile(false);
     refresh();
   }}>
     <h2>{env.environment}</h2>
     {env.detail && <p>{env.detail}</p>}
     {scenario ? <>
       <label className="field"><span>Scenario</span>
-        <select value={scenario.scenario_id} onChange={(e) => { setChosen(e.target.value); setAuthorizedScenario(undefined); }}>
+        <select value={scenario.scenario_id} onChange={(e) => { setChosen(e.target.value); setReconcile(false); setAuthorizedScenario(undefined); }}>
           {env.scenarios.map((s) => <option key={s.scenario_id} value={s.scenario_id}>{s.title}</option>)}
         </select></label>
       <p>{scenario.description}</p>
@@ -101,6 +105,10 @@ function ExperimentForm({ env, mayStart, blocked, refresh }: {
           onChange={(e) => { setDuration(Number(e.target.value)); setAuthorizedScenario(undefined); }} /></label>
       <label className="field"><span>Reason for the experiment (5 to 400 characters)</span>
         <input value={reason} onChange={(e) => { setReason(e.target.value); setAuthorizedScenario(undefined); }} required /></label>
+      {checkout && <label><input type="checkbox" checked={reconcile} onChange={(e) => {
+        setReconcile(e.target.checked); setAuthorizedScenario(undefined);
+      }} />{" "}I also authorize checking the temporary payment receipt and completing one missing test order.
+        No payment retry. The original incident remains available for review.</label>}
       <label><input type="checkbox" checked={authorized} onChange={(e) => setAuthorizedScenario(e.target.checked ? scenario.scenario_id : undefined)} />{" "}
         I authorize this experiment in the {env.environment} sandbox.</label>
       {(blocked || !scenario.baseline_healthy) && <p className="quiet-note" role="status">
