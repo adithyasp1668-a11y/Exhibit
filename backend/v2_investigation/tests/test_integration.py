@@ -109,7 +109,8 @@ def test_conflict(run):
 def test_gemini_once(run, monkeypatch):
     calls = []
 
-    async def generate(model, packet):
+    async def generate(model, packet, usage):
+        usage.requests += 1
         calls.append(packet)
         c = packet["candidates"][0]
         return explain.Choice(
@@ -134,7 +135,8 @@ def test_gemini_once(run, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["timeout", "invalid", "foreign", "quota"])
 def test_fallback(run, monkeypatch, failure):
-    async def generate(model, packet):
+    async def generate(model, packet, usage):
+        usage.requests += 1
         if failure == "timeout":
             raise TimeoutError
         c = packet["candidates"][0]

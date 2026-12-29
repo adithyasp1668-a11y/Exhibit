@@ -3,9 +3,10 @@
 import os
 import re
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from app.v2 import base
-from app.v2.contract import Finding, Job, Report
+from app.v2.contract import Finding, Job, Report, Usage
 from app.v2.investigator import member3
 
 from .explain import select
@@ -95,9 +96,12 @@ async def investigate(
     job: Job, *, memory_lookup=None, policy_allows=None, audit=None
 ) -> Report:
     now = base.now()
+    usage = SimpleNamespace(requests=0, status="insufficient_evidence")
 
     def empty(reason):
-        return Report(incident_id=job.incident_id, gaps=[reason])
+        return Report(
+            usage=Usage(**vars(usage)), incident_id=job.incident_id, gaps=[reason]
+        )
 
     if len({r.evidence_id for r in job.evidence}) != len(job.evidence):
         return empty("Duplicate evidence identifiers. Refresh the evidence.")
@@ -190,6 +194,7 @@ async def investigate(
     )
     if not findings:
         return Report(
+            usage=Usage(**vars(usage)),
             incident_id=job.incident_id,
             risk="medium",
             gaps=[
@@ -251,7 +256,9 @@ async def investigate(
             job,
             packet,
             (datetime.fromisoformat(job.deadline_at) - base.now()).total_seconds(),
+            usage,
         )
+    usage.status = "explained" if choice else status
     output = []
     for cause, f in findings[:3]:
         checks = CHECKS[cause]
@@ -287,6 +294,7 @@ async def investigate(
     if not choice:
         gaps.insert(0, f"Local rules only. Gemini status: {status}.")
     return Report(
+        usage=Usage(**vars(usage)),
         incident_id=job.incident_id,
         findings=output,
         model=status if choice else None,
