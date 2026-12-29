@@ -1,9 +1,11 @@
 """Member 3 in-process interface for a frozen, case-scoped evidence snapshot."""
 
+import os
 from typing import Literal
 
 from pydantic import model_validator
 
+from . import failover
 from .dna import validate, verdict
 from .ranking import ranked_fields
 from .models import (
@@ -132,8 +134,27 @@ async def investigate(job, rows, progress, *, alerts=(), limits=None):
     try:
         from . import engine
 
-        raw = await engine.investigate(j, items, emit, alerts=alerts, limits=limits)
-        result = translate(j, items, raw, limits)
+        selected = os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
+        known = selected in failover.DEFAULTS and j.model_id == failover.model(selected)
+        providers = failover.order(selected) if known else [selected]
+        spent = elapsed = 0
+        for left, provider in reversed(list(enumerate(reversed(providers)))):
+            attempt = j if provider == selected else j.model_copy(update={"model_id": failover.model(provider)})
+            raw = await engine.investigate(
+                attempt, items, emit, alerts=alerts, limits=limits, provider=provider, backup=left > 0
+            )
+            result = translate(attempt, items, raw, limits)
+            # No calls means the local budget or deadline stopped it, which holds for every provider.
+            if result.model_status not in ("quota_exhausted", "timeout", "unavailable") or not raw.usage.calls:
+                break
+            if left:
+                spent += raw.usage.calls
+                elapsed += raw.usage.elapsed_ms
+        if spent:
+            usage = result.usage
+            result = result.model_copy(update={"usage": usage.model_copy(update={
+                "calls": usage.calls + spent, "retries": usage.retries + spent,
+                "elapsed_ms": usage.elapsed_ms + elapsed})})
     except Exception:
         await report("failed")
         raise

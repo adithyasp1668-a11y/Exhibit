@@ -10,6 +10,9 @@ services:
     envVars:
       - key: EXHIBIT_AI_PROVIDER
         value: openai
+      # When one provider runs out, the other one answers. Both keys must be set.
+      - key: EXHIBIT_AI_FAILOVER
+        value: "on"
       - key: EXHIBIT_AI_MODE
         value: compact
       - key: OPENAI_API_KEY

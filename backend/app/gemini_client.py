@@ -1,7 +1,8 @@
-"""Wrapper around google-genai: timeouts, bounded retries, model fallback, token accounting."""
+"""The AI model client: timeouts, bounded retries, model fallback, provider failover, token accounting."""
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import random
@@ -9,6 +10,8 @@ import re
 import time
 from datetime import date
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from intelligence import failover
 
 from .tools.redact import redact_text
 
@@ -128,6 +131,28 @@ def _short(exc: Exception) -> str:
     return redact_text(f"HTTP {code.group(1)}: {text}" if code and m else text)
 
 
+def _plain_history(contents: Any) -> Any:
+    """Tool turns as text. Call IDs and thought signatures only mean something to the provider that made them."""
+    if not isinstance(contents, list):
+        return contents
+    from google.genai import types
+
+    out, calls = [], []
+    for turn in contents:
+        texts = []
+        for part in turn.parts or []:
+            if part.function_call:
+                calls.append(part.function_call)
+            elif part.function_response:
+                args = dict(calls.pop(0).args or {}) if calls else {}
+                texts.append(f"Result of {part.function_response.name} {json.dumps(args)}:\n{json.dumps(part.function_response.response)}")
+            elif part.text and not part.thought:
+                texts.append(part.text)
+        if texts:
+            out.append(types.Content(role=turn.role, parts=[types.Part(text=text) for text in texts]))
+    return out
+
+
 class GeminiClient:
     def __init__(
         self,
@@ -137,10 +162,14 @@ class GeminiClient:
         provider: Optional[str] = None,
     ) -> None:
         self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        provider = provider or selected_provider()
-        self.openai = provider == "openai" and models is None and client is None
-        self.models = models or provider_models()["openai" if self.openai else "gemini"]
-        self.model = self._first_healthy()
+        if models is not None or client is not None:
+            self.providers = ["gemini"]
+        elif provider:
+            self.providers = [provider]  # an explicit choice is never sent anywhere else
+        else:
+            self.providers = failover.order(selected_provider(), available_providers().__contains__)
+        self._use(self.providers[0], models)
+        self._switched = False
         self.prompt_tokens = 0
         self.output_tokens = 0  # includes thinking tokens, which are billed as output
         self.cost_usd = 0.0
@@ -153,6 +182,15 @@ class GeminiClient:
         self.single_request = os.getenv("EXHIBIT_AI_MODE", "compact") == "compact" and client is None
         self._client = client
         self._sleep = sleep
+
+    def _use(self, provider: str, models: Optional[List[str]] = None) -> None:
+        self.provider = provider
+        self.models = models or provider_models()[provider]
+        self.model = self._first_healthy()
+
+    @property
+    def openai(self) -> bool:
+        return self.provider == "openai"
 
     def _first_healthy(self) -> str:
         now = time.monotonic()
@@ -196,7 +234,29 @@ class GeminiClient:
             self.served.append(version)
 
     def generate(self, contents: Any, config: Any = None) -> Any:
-        """One generate_content call with up to MAX_RETRIES retries, moving to a fallback model if one is set."""
+        """One answer. A provider that runs out or stops answering is replaced by the other configured one."""
+        untried = [name for name in self.providers if name != self.provider]
+        while True:
+            try:
+                sent = _plain_history(contents) if self._switched else contents
+                return self._generate(sent, config, bool(untried))
+            except GeminiUnavailable as exc:
+                pause = failover.cooldown(exc.__cause__) if exc.__cause__ else None
+                if pause is None:
+                    raise
+                failover.rest(self.provider, pause)
+                if not untried:
+                    raise
+                log.warning("AI provider %s failed (%s). Switching to %s.", self.provider, exc, untried[0])
+                self._use(untried.pop(0))
+                self._switched = True
+                if self.on_switch:
+                    # Case activity reaches the website, so it does not name the provider.
+                    self.on_switch("The AI model", "the backup AI model",
+                                   "its quota is used up" if pause == failover.EXHAUSTED_S else "it is unavailable")
+
+    def _generate(self, contents: Any, config: Any, backup: bool) -> Any:
+        """One provider, with up to MAX_RETRIES retries, moving to a fallback model if one is set."""
         if self.openai:
             from .openai_client import generate
             if not os.getenv("OPENAI_API_KEY"):
@@ -243,7 +303,7 @@ class GeminiClient:
                     if self.on_switch:
                         self.on_switch(previous, fallback, reason)
                     continue
-                if retries_left == 0:
+                if retries_left == 0 or (backup and (hung or retries_here >= RETRIES_BEFORE_FALLBACK)):
                     raise GeminiUnavailable(f"API unavailable after {self.retries} retries ({reason})") from exc
 
                 delay = (2**retries_here) + random.uniform(0.1, 0.6)

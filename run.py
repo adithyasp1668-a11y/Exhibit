@@ -124,7 +124,13 @@ def check_basics(found: Found) -> None:
         found.errors.append("EXHIBIT_DB_PATH is in a folder that does not exist.")
     try:
         if selected_provider() not in available_providers():
-            found.warnings.append(f"No key for {selected_provider()}, so V1 investigations have no AI diagnosis.")
+            from intelligence import failover
+
+            other = next(iter(available_providers()), None)
+            if other and failover.order(selected_provider(), available_providers().__contains__) == [other]:
+                found.warnings.append(f"No key for {selected_provider()}, so {other} answers instead.")
+            else:
+                found.warnings.append(f"No key for {selected_provider()}, so V1 investigations have no AI diagnosis.")
     except ValueError as error:
         found.errors.append(str(error))
 

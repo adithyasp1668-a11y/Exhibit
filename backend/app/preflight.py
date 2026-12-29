@@ -44,7 +44,7 @@ def main() -> int:
     if os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower() == "openai":
         from .gemini_client import GeminiClient, GeminiUnavailable
 
-        client = GeminiClient()
+        client = GeminiClient(provider="openai")  # check this provider, not its backup
         try:
             client.generate("Reply with OK.")
         except GeminiUnavailable as exc:

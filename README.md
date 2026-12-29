@@ -321,6 +321,7 @@ Copy `.env.example` to `.env` and configure the variables you need. Never commit
 | Variable | Default / Example | Purpose |
 | --- | --- | --- |
 | `EXHIBIT_AI_PROVIDER` | `gemini` | Default provider for investigations, Copilot and order analysis. Set to `openai` to use OpenAI. |
+| `EXHIBIT_AI_FAILOVER` | `on` | Switch to the other provider when the first runs out of quota, refuses its key or stops answering. Needs both keys. Set to `off` so only the selected provider receives incident data. |
 | `EXHIBIT_AI_MODE` | `compact` | One diagnosis request with review before dry run. Use `agent` for iterative tool calls. |
 | `OPENAI_API_KEY` | — | Server-only OpenAI API key |
 | `OPENAI_MODEL` | `gpt-6-luna` | OpenAI Chat Completions model |

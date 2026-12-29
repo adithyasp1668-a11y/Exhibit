@@ -13,7 +13,7 @@ from google.adk.models.google_llm import Gemini
 from google.adk.runners import InMemoryRunner, RunConfig
 from google.genai import types
 
-from . import quota
+from . import failover, quota
 from .dna import RULES, analyze, sensitivity, validate
 from .models import (
     Evidence,
@@ -203,13 +203,18 @@ async def investigate(
     alerts=(),
     limits=None,
     fetch=None,
+    provider=None,
+    backup=False,
 ):
-    return await run(job, rows, progress, alerts=alerts, limits=limits, fetch=fetch)
+    return await run(
+        job, rows, progress, alerts=alerts, limits=limits, fetch=fetch, provider=provider, backup=backup
+    )
 
 
 async def run(
-    job, rows, progress, *, alerts=(), limits=None, fetch=None, baseline=False
+    job, rows, progress, *, alerts=(), limits=None, fetch=None, baseline=False, provider=None, backup=False
 ):
+    """backup means another provider is ready, so leave it time and do not wait or retry here."""
     limits = limits or {}
     rows = list(rows)
     validate(job, rows)
@@ -220,6 +225,8 @@ async def run(
         raise ValueError("scope")
     started = time.monotonic()
     budget = min(45, (dt(job.deadline_at) - datetime.now(UTC)).total_seconds())
+    if backup:
+        budget /= 2
     usage = dict(calls=0, retries=0, input_tokens=None, output_tokens=None)
 
     async def emit(step, status, ids=()):
@@ -254,7 +261,7 @@ async def run(
         return finish("timeout")
     if not job.max_calls:
         return finish("quota_exhausted")
-    provider = os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
+    provider = provider or os.getenv("EXHIBIT_AI_PROVIDER", "gemini").strip().lower()
     if provider == "openai":
         configured = os.getenv("OPENAI_API_KEY") and job.model_id == (os.getenv("OPENAI_MODEL") or "gpt-6-luna")
         propose = openai
@@ -297,6 +304,9 @@ async def run(
                         status = "timeout"
                     if detail.endswith("HTTP 429"):
                         status = "quota_exhausted"
+                    if backup:
+                        failover.rest(provider, failover.cooldown(exc))
+                        return finish(status, msg=detail + ". No diagnosis. Retain the original evidence.")
                     delay = retry_delay(exc)
                     if status == "quota_exhausted" or (
                         code in (500, 502, 503, 504) and delay > 1
@@ -434,4 +444,6 @@ async def run(
             )
             return finish("ok", hs, lead, matrix, critical, checks, tests, msg)
     except TimeoutError:
+        if backup:
+            failover.rest(provider, failover.OUTAGE_S)
         return finish("timeout")
