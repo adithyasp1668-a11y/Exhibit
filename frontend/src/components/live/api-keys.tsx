@@ -1,5 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
+import { v2Api } from "@/lib/v2/client";
+import type { IntakePermission } from "@/lib/v2/types";
+import { ConnectionGuide } from "./connection-guide";
 import { Panel } from "@/components/workspace/common";
 import {
   keyState,
@@ -42,7 +45,7 @@ function NewKey({ made, close }: { made: CreatedKey; close: () => void }) {
         <span role="status">{copied}</span>
       </div>
       <p className="quiet-note">
-        For the Exhibit CLI, paste this key into guided setup or set{" "}
+        Set{" "}
         <code>EXHIBIT_API_KEY</code> in your telemetry worker. The Prometheus
         connector uses <code>EXHIBIT_V2_TOKEN</code>.
       </p>
@@ -75,6 +78,16 @@ function Keys() {
       }
     },
   );
+  const v2 = process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1";
+  const connection = useLoad(data && v2 ? data.workspace : null, async () => {
+    try { return await v2Api.connection(); }
+    catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  });
+  const [environment, setEnvironment] = useState("default");
+  const [permissions, setPermissions] = useState<IntakePermission[]>(["events", "service_snapshots"]);
   const [made, setMade] = useState<CreatedKey>();
   const [source, setSource] = useState("");
   const [days, setDays] = useState("90");
@@ -89,18 +102,21 @@ function Keys() {
       name.current?.focus();
       return;
     }
+    if ((v2 && connection.data === undefined) || (connection.data && !permissions.length)) return;
     const done = await run("create", async () =>
       setMade(
         await request<CreatedKey>(PATH, {
           method: "POST",
           body: JSON.stringify({
             source,
+            ...(connection.data ? { environment, permissions } : {}),
             expires_in_days: days ? Number(days) : null,
           }),
         }),
       ),
     );
     if (done) setSource("");
+    connection.reload();
     reload(); // after a lost answer too, because the key may exist
   };
   const revoke = async (key: ApiKey) => {
@@ -108,6 +124,7 @@ function Keys() {
       request(`${PATH}/${key.id}/revoke`, { method: "POST" }),
     );
     setAsking(undefined);
+    connection.reload();
     if (made?.id === key.id) setMade(undefined);
     reload();
   };
@@ -124,12 +141,13 @@ function Keys() {
           incidents or run a fix.
         </p>
         {!reviewer && <SignInFirst>Sign in to manage API keys.</SignInFirst>}
-        <Problem>{failed ?? error}</Problem>
+        <Problem>{failed ?? error ?? connection.error}</Problem>
         {reviewer && !data && !failed && (
           <p className="quiet-note" role="status">
             Loading…
           </p>
         )}
+        {data && process.env.NEXT_PUBLIC_EXHIBIT_V2 === "1" && <ConnectionGuide key={data.workspace} workspace={data.workspace} keys={data.keys} connection={connection.data ?? undefined} refreshConnection={connection.reload} requestedEnv={environment} setRequestedEnv={setEnvironment} />}
         {made && <NewKey key={made.id} made={made} close={() => setMade(undefined)} />}
         {data && operator && !made && (
           <form
@@ -163,7 +181,16 @@ function Keys() {
                 ))}
               </select>
             </label>
-            <button className="control strong" disabled={Boolean(busy)}>
+            {connection.data && <fieldset className="stack">
+              <legend>Credential permissions</legend>
+              <p>Environment: {environment}</p>
+              {(["events", "service_snapshots"] as const).map((permission) => <label key={permission}>
+                <input type="checkbox" checked={permissions.includes(permission)} onChange={(event) =>
+                  setPermissions(event.target.checked ? [...permissions, permission] : permissions.filter((p) => p !== permission))} />
+                {permission === "events" ? "Business events" : "Service metrics"}
+              </label>)}
+            </fieldset>}
+            <button className="control strong" disabled={Boolean(busy) || (v2 && connection.data === undefined) || Boolean(connection.data && !permissions.length)}>
               {busy === "create" ? "Creating…" : "Create key"}
             </button>
           </form>

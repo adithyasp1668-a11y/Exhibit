@@ -262,6 +262,7 @@ test("Gemini is named as the source only when the report names it", () => {
     assert.equal(found.source, "rules");
     assert.equal(found.sourceLabel, "Rule-based fallback");
     assert.match(found.sourceNote, words);
+    assert.doesNotMatch(found.sourceNote, /no AI model was used|zero (model )?calls/i);
     assert.deepEqual(found.missing, []); // the source is not a missing reading
   }
 });

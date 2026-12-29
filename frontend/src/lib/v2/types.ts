@@ -76,6 +76,7 @@ export type V2Finding = {
 export type V2Risk = "low" | "medium" | "high" | "unknown";
 
 export type V2Report = {
+  prevention?: Prevention[];
   incident_id: string;
   model: string | null;
   findings: V2Finding[];
@@ -286,6 +287,7 @@ export type V2ClosingIn = {
 };
 
 export type V2IncidentDetail = V2Incident & {
+  analysis?: IncidentAnalysis | null;
   transactions: V2Transaction[];
   evidence: V2Evidence[];
   report: V2Report | null;
@@ -309,6 +311,8 @@ export type V2Policy = {
 };
 
 export type V2AuditKind =
+  | "memory"
+  | "sandbox"
   | "incident"
   | "investigation"
   | "diagnosis"
@@ -367,4 +371,38 @@ export type V2ServiceSnapshotsResponse = {
 export type V2EnvironmentList = {
   workspace: string;
   items: string[];
+};
+
+export type IntakePermission = "events" | "service_snapshots";
+export type WorkspaceConnection = {
+  workspace: string;
+  environments: {
+    environment: string;
+    profile: V2PolicyMode;
+    capabilities: { name: string; granted: boolean; detail: string; last_received_at: string | null }[];
+    sources: { source: string; credential: "api_key" | "server"; key_id: string | null;
+      may_send: string[]; last_received_at: string | null; status: "receiving" | "quiet" | "never" }[];
+    services: { service: string; source: string; last_observed_at: string; stale: boolean; healthy: boolean | null }[];
+  }[];
+};
+export type IncidentAnalysis = {
+  decision_source: "memory" | "model" | "rules" | "none";
+  provider: string | null; model: string | null; model_requests: number | null;
+  fallback_reason: string; memory: "hit" | "miss" | "unavailable" | "off";
+  memory_detail: string; resolution_id: string | null; previous_incident_id: string | null;
+};
+export type Prevention = { check: string; service: string; summary: string };
+export type Resolution = { resolution_id: string; incident_id: string; plan_id: string; environment: string;
+  cause: string; verified_at: string; withdrawn_at: string | null; withdrawn_reason: string;
+  times_matched: number; verification_ids: string[]; prevention: Prevention[] };
+export type SandboxCatalog = {
+  enabled: boolean; may_start: boolean;
+  environments: { environment: string; available: boolean; detail: string; max_duration_s: number;
+    scenarios: { scenario_id: string; title: string; description: string; baseline_healthy: boolean; baseline_detail: string }[] }[];
+};
+export type Experiment = {
+  experiment_id: string; environment: string; scenario_id: string;
+  state: "running" | "stopping" | "cleaned_up" | "refused" | "unknown" | "cleanup_failed";
+  detail: string; reason: string; authorized_by: string; started_at: string; ends_at: string;
+  finished_at: string | null; incident_ids: string[];
 };
