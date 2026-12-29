@@ -24,7 +24,7 @@ def test_checkout_to_actual_v2(scenario, attempts, orders, status, incidents):
     with isolated_api() as (client, source, reader, _):
         from app.v2.contract import load_workflows
         client.app.state.v2.import_workflows(load_workflows(Path(__file__).parent / "workflows"))
-        client.base_url = httpx.URL("http://127.0.0.1:18200")
+        client.base_url = "http://127.0.0.1:18200"
         for _ in range(2):
             checkout.publish(client, source, result)
         headers = {"Authorization": "Bearer " + reader}
