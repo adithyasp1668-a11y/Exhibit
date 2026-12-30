@@ -128,6 +128,10 @@ def diagnosed(svc: CaseService, submitted_by=None, command="kubectl rollout undo
     return inc
 
 
+def accept(svc: CaseService, inc) -> None:
+    svc.record_review(inc.id, ReviewIn(decision="accept", reason="Matches the change"), "alice")
+
+
 def test_review_requires_diagnosis_and_reason(svc):
     inc = svc.create_incident(AlertIn(alert_name="A", service="frontend"))
     with pytest.raises(Conflict):
@@ -147,7 +151,8 @@ def test_review_requires_diagnosis_and_reason(svc):
 
 def test_action_needs_dry_run_before_approval(svc):
     inc = diagnosed(svc)
-    with pytest.raises(Conflict):
+    accept(svc, inc)
+    with pytest.raises(Conflict, match="dry run"):
         svc.approve(inc.id, "ACT-1", "alice")
     assert svc.executor.calls == []
 
@@ -210,6 +215,9 @@ def test_submitter_cannot_approve_their_own_alert(svc):
     svc.dry_run(inc.id, "ACT-1", "alice")
     with pytest.raises(Forbidden):
         svc.approve(inc.id, "ACT-1", "alice")
+    accept(svc, inc)
+    with pytest.raises(Forbidden):
+        svc.approve(inc.id, "ACT-1", "alice")
     assert svc.approve(inc.id, "ACT-1", "bob").status == "approved"
 
 
@@ -217,6 +225,7 @@ def test_tampered_stored_command_is_refused(svc):
     inc = diagnosed(svc)
     inc.proposed_action = ProposedAction(id="ACT-1", description="x", command="kubectl get secrets -A", status="dry_run_ready")
     svc.store.update_incident(inc)
+    accept(svc, inc)
     with pytest.raises(Forbidden):
         svc.approve(inc.id, "ACT-1", "bob")
     assert svc.executor.calls == []
@@ -280,6 +289,8 @@ def test_api_requires_reviewer_for_decisions_and_actions(client):
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob).status_code == 409
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/dry-run", headers=alice).json()["status"] == "dry_run_ready"
     assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=alice).status_code == 403
+    assert http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob).status_code == 409  # not reviewed yet
+    assert http.post(f"/api/incidents/{inc.id}/review", json={"decision": "accept", "reason": "ok"}, headers=bob).status_code == 200
     res = http.post(f"/api/incidents/{inc.id}/actions/ACT-1/approve", headers=bob)
     assert res.status_code == 200 and res.json()["approved_by"] == "bob"
 
@@ -296,7 +307,7 @@ def test_alert_submitter_is_recorded(client):
     http, _ = client
     res = http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}, headers={"Authorization": f"Bearer {ALICE}"})
     assert res.json()["submitted_by"] == "alice"
-    assert http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).json()["submitted_by"] is None
+    assert http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).status_code == 401
 
 
 # -- service names -------------------------------------------------------------
@@ -305,7 +316,7 @@ def test_alert_submitter_is_recorded(client):
 @pytest.mark.parametrize("bad", ['frontend"} or {app=~".+', "Frontend", "a b", "x" * 64, "-lead", "trail-", ""])
 def test_alert_rejects_bad_service_names(client, bad):
     http, _ = client
-    assert http.post("/api/alerts", json={"alert_name": "A", "service": bad}).status_code == 422
+    assert http.post("/api/alerts", json={"alert_name": "A", "service": bad}, headers={"Authorization": f"Bearer {ALICE}"}).status_code == 422
 
 
 def test_tools_refuse_bad_service_names_without_querying():
@@ -319,3 +330,10 @@ def test_whoami(client):
     http, _ = client
     assert http.get("/api/me").status_code == 401
     assert http.get("/api/me", headers={"Authorization": f"Bearer {BOB}"}).json() == {"reviewer": "bob"}
+
+
+def test_a_pasted_command_or_a_shared_token_signs_nobody_in():
+    pasted = "$(openssl rand -hex 16)"
+    assert load_reviewers(f"alice:{pasted},bob:{pasted}") == {}
+    assert load_reviewers(f"alice:{ALICE},bob:{ALICE}") == {}
+    assert load_reviewers(f"alice:{ALICE},bob:{pasted}") == {ALICE: "alice"}

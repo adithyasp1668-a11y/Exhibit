@@ -1,10 +1,10 @@
 # Local demo and verification
 
-The homepage contains labeled static examples. Open /incidents for the workspace. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. In local simulator mode, sign in as a reviewer and open Fault Lab in the inbox. Select Blind or a named exercise, approve the start, open the returned case and run its investigation. Return to the inbox and reveal the result before clearing. Clearing resets the dedicated simulator including history. Use one simulator per operator. Never present these records as a production cluster.
+The homepage contains labeled static examples. Open /incidents for the workspace. A fresh database starts empty. The simulator is a separate local service that produces synthetic telemetry. In local simulator mode, sign in with the lab_operator role, open Recovery and select Practice. Pick a fault, select Break it, open its incident and run the investigation. Return to Practice and show the real cause before repairing the shop. Clearing resets the dedicated simulator including history. Use one simulator per operator. Never present these records as a production cluster.
 
 ## Local rehearsal on Windows
 
-Use Python 3.11 or newer, Node.js 22 LTS or newer and npm. For a source ZIP, extract into a new folder and open PowerShell inside Exhibit, beside README.md. Git is optional for this route. For Git checkouts, use the same revision on both machines. Compare `git rev-parse --short HEAD` and `git status --short`. Local edits require a separate source handoff until published. Keep all three servers on the same laptop. Both laptops can use the same port numbers on loopback.
+Use Python 3.12 or newer, Node.js 22 LTS or newer and npm. For a source ZIP, extract into a new folder and open PowerShell inside Exhibit, beside README.md. Git is optional for this route. For Git checkouts, use the same revision on both machines. Compare `git rev-parse --short HEAD` and `git status --short`. Local edits require a separate source handoff until published. Keep all three servers on the same laptop. Both laptops can use the same port numbers on loopback.
 
 Create your own virtual environment, tokens and database. Never copy another installation’s .env, .venv, node_modules, .next, SQLite files or private kubeconfigs. If upgrading a checkout with a previously tracked backend/.venv, create the new root environment below before relying on it. The simulator uses the bundled simulator/kubeconfig.yaml. Run each block from the repository root in PowerShell. In the first terminal install the dependencies once.
 
@@ -14,14 +14,17 @@ python -m venv .venv
 npm.cmd ci --prefix frontend --ignore-scripts
 ```
 
+The backend refuses alerts without a token. Put ALERTMANAGER_TOKEN, a random value of at least 32 characters, in the ignored root .env. The backend reads it there and the simulator needs it in its own terminal.
+
 For local rehearsal keep the simulator on loopback. This first server generates telemetry without calling Gemini.
 
 ```powershell
+$env:ALERTMANAGER_TOKEN=(Select-String -Path .env -Pattern '^ALERTMANAGER_TOKEN=(.+)$').Matches[0].Groups[1].Value.Trim()
 $env:ALERT_WEBHOOK_URL="http://127.0.0.1:8000/api/alerts/alertmanager"
 .venv/Scripts/python.exe -m uvicorn simulator.app:app --host 127.0.0.1 --port 9900
 ```
 
-In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. For AI and review, put GEMINI_API_KEY and EXHIBIT_REVIEWERS in the ignored root .env before starting the API. Use reviewer names with independent random tokens of at least 16 characters, as described in [auth.py](../backend/app/auth.py). A reviewer who submitted the alert needs a second reviewer to approve the action. Never put these in frontend variables. Leave tokens unset for read-only review and action controls.
+In a second terminal use a fresh local database for the rehearsal. Configure a private Gemini API key and reviewer tokens only in the backend environment when needed. For AI and review, put GEMINI_API_KEY and EXHIBIT_REVIEWERS in the ignored root .env before starting the API. Use reviewer names with independent random tokens of at least 16 characters, as described in [auth.py](../backend/app/auth.py). A reviewer who submitted the alert needs a second reviewer to approve the action. Never put these in frontend variables. Without EXHIBIT_REVIEWERS nobody can sign in, and the workspace stays empty. Practice needs EXHIBIT_ROLES with lab_operator beside your other roles, for example `alice:reviewer,alice:operator,alice:lab_operator`.
 
 ```powershell
 $env:EXHIBIT_SIMULATOR_URL="http://127.0.0.1:9900"
@@ -30,6 +33,7 @@ $env:LOKI_URL=$env:EXHIBIT_SIMULATOR_URL
 $env:JAEGER_URL=$env:EXHIBIT_SIMULATOR_URL
 $env:KUBECONFIG=(Resolve-Path simulator/kubeconfig.yaml).Path
 $env:EXHIBIT_DB_PATH="$PWD/rehearsal.db"
+$env:FRONTEND_ORIGIN="http://127.0.0.1:3000"
 $env:GEMINI_MODEL="gemini-3.5-flash-lite"
 .venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
@@ -48,7 +52,8 @@ Open http://127.0.0.1:3000/incidents and verify simulated mode before injecting 
 ```powershell
 $api="http://127.0.0.1:8000/api"
 $sim="http://127.0.0.1:9900/sim"
-if ((Invoke-RestMethod "$api/config").data_source -ne "simulated") { throw "Expected simulator" }
+$signIn=@{Authorization="Bearer "+(Read-Host "Your reviewer token")}
+if ((Invoke-RestMethod "$api/config" -Headers $signIn).data_source -ne "simulated") { throw "Expected simulator" }
 if ((Invoke-RestMethod "$sim/state").injected.active) { throw "Existing active fault" }
 $result=Invoke-RestMethod "$sim/inject" -Method Post -ContentType "application/json" -Body '{"scenario_id":"S01","notify":true}'
 $result.incidents
@@ -90,7 +95,7 @@ The exercise uses a fresh in-memory simulator with a fixed clock per case. It in
 
 Use a dedicated loopback simulator and the same simulator for all telemetry URLs and kubeconfig. The backend and simulator are single-process local services. The simulator control port is trusted and should remain private. An exercise resets simulator history and clears its synthetic source outage on cleanup. Saved Exhibit cases remain in SQLite. The lab does not operate on an external application.
 
-Blind selection draws uniformly from the 17 entries. Only the symptom, time window and telemetry enter the investigation. Prior incident memory is disabled for lab cases. The answer key stays outside exported cases. Reveal after a completed investigation, before resetting. If an injection is interrupted, refresh the lab to inspect or clear the active exercise.
+Blind selection draws uniformly from the 17 entries. Only the symptom, time window and telemetry enter the investigation. Prior incident memory is disabled for blind cases. An exercise picked by name may use it, see [the final demo](FINAL_DEMO.md). The answer key stays outside exported cases. Reveal after a completed investigation, before resetting. If an injection is interrupted, refresh the lab to inspect or clear the active exercise.
 
 | Exercise | Expected observation |
 |---|---|
@@ -106,11 +111,3 @@ Run backend tests with the backend Python environment from the repository root u
 ## Real application boundary
 
 CustomWorks was inspected read-only via its repository listing and backend dependency names. Express and PostgreSQL are present. The repository URL alone supplies no running staging measurements. To connect without app edits, use existing team-owned test telemetry with service labels matching the alert and the metric names in backend/app/tools/prometheus.py. Check the configured trace, log and metric endpoints against a known staging request before collecting results. Keep simulator mode off for that run. External verification remains open.
-
-## Offline rehearsal with fictional data on macOS
-
-From the Exhibit root, run `bash demo.sh` in one terminal using the installed backend virtual environment and frontend dependencies. Open http://127.0.0.1:3101/incidents. Each API start creates a separate ignored SQLite database. The lab uses loopback ports 19900 and 18001. Press Ctrl+C in the launcher terminal to stop all three services.
-
-Select Simulated cluster and enter the public dummy reviewer token `demo-reviewer-0001` for Asha Demo. Keep this rehearsal on loopback. Inspect the saved catalogue slowdown or open the new checkout case and select Start investigation. Check the rollout and refused port before reviewing. Use Fault Lab to reveal or clear the active case. Only one exercise is active, so review the saved case without rerunning it against the checkout exercise.
-
-Local rules cover the seeded slowdown and checkout configuration examples. Other scenarios can be inconclusive. Confidence values are illustrative. Questions use keyword lookup. Neither scores nor timings are Gemini measurements. No CustomWorks services are required.

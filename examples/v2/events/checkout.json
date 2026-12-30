@@ -1,0 +1,24 @@
+[
+  {
+    "event_id": "evt-chk-001",
+    "transaction_id": "order-201",
+    "workflow": "checkout",
+    "workflow_version": 1,
+    "sequence": 1,
+    "operation": "payment",
+    "status": "succeeded",
+    "occurred_at": "2026-12-29T09:14:00Z",
+    "evidence_ref": "fixture://payment/evt-chk-001"
+  },
+  {
+    "event_id": "evt-chk-002",
+    "transaction_id": "order-201",
+    "workflow": "checkout",
+    "workflow_version": 1,
+    "sequence": 2,
+    "operation": "shipping",
+    "status": "rejected",
+    "occurred_at": "2026-12-29T09:15:00Z",
+    "evidence_ref": "fixture://shipping/evt-chk-002"
+  }
+]

@@ -1,0 +1,62 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+  external_labels: {environment_id: exibit-lab}
+rule_files: [/etc/lab/rules.yml]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+scrape_configs:
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['alertmanager:9093']
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ['lab-state:8080']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: kube_(pod_(status_ready|container_status_restarts_total|container_status_ready|status_phase|labels)|deployment_(spec_replicas|status_replicas_available))
+        action: keep
+  - job_name: cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      ca_file: /etc/node-cert/kubelet.crt
+      server_name: exibit-lab-control-plane
+    static_configs:
+      - targets: ['NODE_IP:10250']
+    metric_relabel_configs:
+      - source_labels: [namespace, __name__]
+        regex: 'boutique;container_(cpu_usage_seconds_total|memory_working_set_bytes)'
+        action: keep
+      - source_labels: [container]
+        regex: 'POD|'
+        action: drop
+  - job_name: otel-span-metrics
+    static_configs:
+      - targets: ['otel-collector:8889']
+        labels: {namespace: boutique}
+    metric_relabel_configs:
+      - source_labels: [__name__, service_name]
+        regex: 'exibit_.*;(.+)'
+        target_label: service
+      - source_labels: [__name__, span_name]
+        regex: 'exibit_.*;(.+)'
+        target_label: operation
+      - source_labels: [__name__, status_code]
+        regex: 'exibit_.*;STATUS_CODE_(.+)'
+        target_label: outcome
+      - source_labels: [__name__]
+        regex: exibit_calls_total
+        target_label: __name__
+        replacement: exibit_requests_total
+      - source_labels: [__name__]
+        regex: exibit_duration_seconds_(bucket|sum|count)
+        target_label: __name__
+        replacement: exibit_request_duration_seconds_${1}

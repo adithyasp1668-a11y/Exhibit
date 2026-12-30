@@ -1,0 +1,80 @@
+{
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
+  "workspace": "acme",
+  "environment": "staging",
+  "workflow": "checkout",
+  "step": "shipping",
+  "service": null,
+  "problem": "rejected",
+  "opened_at": "2026-12-28T20:45:10.541588+00:00",
+  "deadline_at": "2026-12-28T20:47:00.659334+00:00",
+  "evidence": [
+    {
+      "evidence_id": "event:billing/order-201-2",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T20:45:10.529789Z",
+      "received_at": "2026-12-28T20:45:10.538407+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": null,
+      "config": {},
+      "probe": null,
+      "summary": "checkout order-201: shipping rejected",
+      "evidence_ref": "receipt://order-201/2"
+    },
+    {
+      "evidence_id": "event:billing/order-201-1",
+      "kind": "event",
+      "source": "billing",
+      "service": null,
+      "observed_at": "2026-12-28T20:45:10.416792Z",
+      "received_at": "2026-12-28T20:45:10.511882+00:00",
+      "stale": false,
+      "healthy": true,
+      "deployed_sha": null,
+      "config": {},
+      "probe": null,
+      "summary": "checkout order-201: payment succeeded",
+      "evidence_ref": "receipt://order-201/1"
+    },
+    {
+      "evidence_id": "observation:monitor/r-2",
+      "kind": "metric",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T20:45:10.606089+00:00",
+      "received_at": "2026-12-28T20:45:10.612327+00:00",
+      "stale": false,
+      "healthy": null,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {},
+      "probe": {
+        "dependency": "database",
+        "check": "endpoints_ready",
+        "trace_id": null,
+        "value": 1
+      },
+      "summary": "The database answered its readiness check",
+      "evidence_ref": null
+    },
+    {
+      "evidence_id": "observation:monitor/r-1",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T20:45:10.586037+00:00",
+      "received_at": "2026-12-28T20:45:10.592944+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "probe": null,
+      "summary": "GET /products answered 503 after 3 attempts",
+      "evidence_ref": null
+    }
+  ]
+}

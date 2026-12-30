@@ -8,7 +8,7 @@
 - `backend/` — FastAPI + SQLite (`exhibit.db`, Port 8000), `google-genai` tool-calling orchestrator, proof linker, action gate, read-only telemetry tools (`prometheus`, `jaeger`, `logs`, `k8s`, `changes`).
 
 ## Dev Run Commands
-- Both: `./a.sh`
+- Both: `./run.sh`
 - Frontend: `cd frontend && npm run dev`
 - Frontend (lint/build): `npm --prefix frontend run lint && npm --prefix frontend run build`
 - Backend: `cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000`

@@ -1,0 +1,73 @@
+{
+  "transaction_id": "order-201",
+  "environment": "staging",
+  "workflow": "checkout",
+  "workflow_version": 1,
+  "updated_at": "2026-12-28T20:45:10.538855+00:00",
+  "state": "incomplete",
+  "reason": "shipping was explicitly rejected. Already succeeded: payment.",
+  "failed_step": "shipping",
+  "missing_sequences": [],
+  "steps": [
+    {
+      "name": "payment",
+      "status": "succeeded"
+    },
+    {
+      "name": "shipping",
+      "status": "rejected"
+    }
+  ],
+  "recovery_available": false,
+  "outcome": null,
+  "settled": false,
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
+  "timeline": [
+    {
+      "event_id": "order-201-1",
+      "sequence": 1,
+      "operation": "payment",
+      "status": "succeeded",
+      "occurred_at": "2026-12-28T20:45:10.416792Z",
+      "evidence_ref": "receipt://order-201/1",
+      "source": "billing",
+      "received_at": "2026-12-28T20:45:10.511882+00:00"
+    },
+    {
+      "event_id": "order-201-2",
+      "sequence": 2,
+      "operation": "shipping",
+      "status": "rejected",
+      "occurred_at": "2026-12-28T20:45:10.529789Z",
+      "evidence_ref": "receipt://order-201/2",
+      "source": "billing",
+      "received_at": "2026-12-28T20:45:10.538407+00:00"
+    }
+  ],
+  "conflicts": [],
+  "retry": {
+    "allowed": false,
+    "checks": [
+      {
+        "check": "explicit_rejection",
+        "ok": true,
+        "detail": "shipping was explicitly rejected."
+      },
+      {
+        "check": "known_outcome",
+        "ok": true,
+        "detail": "No step has an unknown outcome."
+      },
+      {
+        "check": "complete_evidence",
+        "ok": true,
+        "detail": "No event is missing."
+      },
+      {
+        "check": "fresh_outcome",
+        "ok": false,
+        "detail": "Exhibit has no connection that can ask this workflow's own system what happened, so it never retries a step."
+      }
+    ]
+  }
+}

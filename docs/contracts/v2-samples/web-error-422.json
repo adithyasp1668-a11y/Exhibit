@@ -1,0 +1,7 @@
+{
+  "code": "invalid_request",
+  "message": "change: type must be one of 'set_config', 'deploy_revision'",
+  "detail": "change: type must be one of 'set_config', 'deploy_revision'",
+  "request_id": "eae1a2ac-b11c-4387-a5d8-cd932aaafca8",
+  "retryable": false
+}

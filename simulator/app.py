@@ -24,11 +24,13 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from . import telemetry
+from . import telemetry, trial
 from .model import SERVICES, Cluster, iso
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIO_DIR = Path(os.getenv("SCENARIO_DIR", ROOT / "faults" / "scenarios"))
+# The token goes only to the backend on this machine.
+LOCAL_BACKENDS = ("http://127.0.0.1:8000/api/alerts/alertmanager",)
 WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "http://127.0.0.1:8000/api/alerts/alertmanager")
 # A new fault is backdated so there is something to investigate right away.
 FAULT_AGE_S = 240
@@ -145,6 +147,14 @@ class Kubectl(BaseModel):
     argv: List[str] = Field(..., min_length=2, max_length=20)
 
 
+class Trial(BaseModel):
+    commands: List[List[str]] = Field(..., min_length=1, max_length=10)  # one argv each, as for /sim/kubectl
+    queries: List[str] = Field(..., min_length=1, max_length=10)  # PromQL, as for /api/v1/query_range
+    seconds: int = Field(300, ge=60, le=3600)
+    step: int = Field(10, ge=5, le=60)
+    alert: Optional[str] = None  # fingerprint of the incident's alert; refused while another alert's fault runs
+
+
 def observed(service: str, metric: str, at: float) -> str:
     if "restart" in metric:
         return f"{len(cluster.deaths(service, at))} restarts"
@@ -182,6 +192,12 @@ def state() -> Dict[str, Any]:
     }
 
 
+@app.get("/sim/current")
+def is_current(alert: str) -> Dict[str, bool]:
+    """Whether the cluster still runs the exercise that raised this alert. A fix does not end it; clearing it does."""
+    return {"current": alert == cluster.alert_id}
+
+
 @app.post("/sim/inject")
 def inject(body: Inject) -> Dict[str, Any]:
     with lab_lock:
@@ -197,10 +213,15 @@ def _inject(body: Inject) -> Dict[str, Any]:
     fault = cluster.inject(scenario["simulate"], FAULT_AGE_S)
     cluster.scenario = scenario
     alert = alert_for(scenario, fault.start)
+    cluster.alert_id = alert["fingerprint"]
     created: List[str] = []
     if body.notify:
         try:
-            resp = httpx.post(WEBHOOK_URL, json={"version": "4", "alerts": [alert]}, timeout=10.0)
+            headers = {}
+            token = os.getenv("ALERTMANAGER_TOKEN")
+            if token and WEBHOOK_URL in LOCAL_BACKENDS:
+                headers["Authorization"] = "Bearer " + token
+            resp = httpx.post(WEBHOOK_URL, headers=headers, json={"version": "4", "alerts": [alert]}, timeout=10.0)
             resp.raise_for_status()
             created = resp.json().get("created", [])
         except httpx.HTTPError as exc:
@@ -226,8 +247,18 @@ def outage(body: Outage) -> Dict[str, Any]:
 
 @app.post("/sim/kubectl")
 def kubectl(body: Kubectl) -> Dict[str, Any]:
-    code, output = cluster.kubectl(body.argv)
+    with lab_lock:
+        code, output = cluster.kubectl(body.argv)
     return {"exit_code": code, "output": output}
+
+
+@app.post("/sim/trial")
+def try_kubectl(body: Trial) -> Dict[str, Any]:
+    """Run each command on its own copy of the cluster and read the metrics that would follow."""
+    with lab_lock:  # nothing may change the cluster between the copies
+        if body.alert and body.alert != cluster.alert_id and any(f.end is None for f in cluster.faults):
+            raise HTTPException(409, "The fault of another alert is running")
+        return trial.run(cluster, body.commands, body.queries, body.seconds, body.step)
 
 
 @app.get("/health")
@@ -260,7 +291,7 @@ def lab_start(choice: str):
             cluster.down_sources = ["jaeger"]
         alert = alert_for(case, fault.start)
         lab_run = secrets.token_hex(16)
-        alert["fingerprint"] = lab_run
+        alert["fingerprint"] = cluster.alert_id = lab_run
         # Only the starting backend receives the key. No answer lookup via public state.
         return {"run": lab_run, "alert": alert, "truth": {"name": case["name"], **case["ground_truth"]}}
 

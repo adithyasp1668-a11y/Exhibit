@@ -1,0 +1,26 @@
+{
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
+  "model": "fixture, no model was called",
+  "findings": [
+    {
+      "service": "catalog",
+      "summary": "The catalogue connects to a port where no database listens.",
+      "supporting_ids": [
+        "observation:monitor/r-1"
+      ],
+      "conflicting_ids": [],
+      "uncertainty": "The database itself was not checked.",
+      "confidence": "medium"
+    }
+  ],
+  "gaps": [
+    "No log of the database connection"
+  ],
+  "risk": "low",
+  "proposed_change": {
+    "type": "set_config",
+    "key": "DB_PORT",
+    "from_value": "5433",
+    "to_value": "5432"
+  }
+}

@@ -102,7 +102,11 @@ def get_traces(
             "self_ms": own_ms,
             "status": "error" if _is_error(sp) else ("slow" if dominant else "ok"),
         }
-        if error:
+        refusal = _tag(sp, "practice.rejection") if service == "customworks-header-lab" and os.getenv("EXHIBIT_SIMULATOR_URL") else None
+        if refusal:
+            out["note"] = redact_text(str(refusal))[:180]
+            out["status"] = "error"
+        elif error:
             out["note"] = error
         elif dominant:
             out["note"] = f"{own_ms}ms spent in this service itself"

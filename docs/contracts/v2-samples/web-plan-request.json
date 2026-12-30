@@ -1,0 +1,14 @@
+{
+  "service": "catalog",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "change": {
+    "type": "set_config",
+    "key": "DB_PORT",
+    "from_value": "5433",
+    "to_value": "5432"
+  },
+  "evidence_ids": [
+    "observation:monitor/r-1"
+  ],
+  "reason": "Use the port that is open"
+}

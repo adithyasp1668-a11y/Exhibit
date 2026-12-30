@@ -1,0 +1,21 @@
+{
+  "approval_assertion": "FpUDzkcGW0WgADaS+3g7nTKd102Me5mnCWiStsv0uXCE47BPPbkb/BrolyBngEpu+ZCEymSs2rkUISksPulkBw==",
+  "approved_at": "2026-12-28T20:45:30.833361+00:00",
+  "approved_by": "55fec08a-7189-533f-b2ba-0dff78dac9ad",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "change": {
+    "from_value": "5433",
+    "key": "DB_PORT",
+    "to_value": "5432",
+    "type": "set_config"
+  },
+  "environment": "staging",
+  "expires_at": "2026-12-28T21:00:30.781615+00:00",
+  "kind": "v2_change",
+  "plan_digest": "fd62f687b8b7e2659ac2c21f9825ab2889e66785b0459b7eb2e25b3526d52322",
+  "plan_id": "f4b6b781-2f08-4131-8061-a666c3dad229",
+  "policy_revision": "7222b8761e0324a9",
+  "preview_ref": "run-1",
+  "service": "catalog",
+  "workspace": "acme"
+}

@@ -1,0 +1,5 @@
+- workspace: customworks
+  environment: staging
+  scenarios: [ORDER_CONFIRMATION_FAILURE, DUPLICATE_CHECKOUT, DEPENDENCY_TIMEOUT, CONFIG_PORT_MISMATCH]
+  max_duration_s: 300
+  adapter: {url: "http://127.0.0.1:8780", token_env: EXHIBIT_V2_SANDBOX_TOKEN}

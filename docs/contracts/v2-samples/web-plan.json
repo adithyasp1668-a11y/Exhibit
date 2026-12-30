@@ -1,0 +1,85 @@
+{
+  "plan_id": "f4b6b781-2f08-4131-8061-a666c3dad229",
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
+  "environment": "staging",
+  "service": "catalog",
+  "check_service": "catalog",
+  "state": "approved",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "change": {
+    "type": "set_config",
+    "key": "DB_PORT",
+    "from_value": "5433",
+    "to_value": "5432"
+  },
+  "evidence_ids": [
+    "observation:monitor/r-1"
+  ],
+  "reason": "Use the port that is open",
+  "tests": [
+    {
+      "name": "catalogue",
+      "ok": true,
+      "detail": "Answered 200 in the isolated copy"
+    }
+  ],
+  "rollback": "Set it back.",
+  "policy_revision": "7222b8761e0324a9",
+  "plan_digest": "fd62f687b8b7e2659ac2c21f9825ab2889e66785b0459b7eb2e25b3526d52322",
+  "expires_at": "2026-12-28T21:00:30.781615+00:00",
+  "proposed_by": "alice",
+  "proposed_at": "2026-12-28T20:45:30.781615+00:00",
+  "approved_by": "carol",
+  "approved_at": "2026-12-28T20:45:30.833361+00:00",
+  "dispatched_by": null,
+  "dispatched_at": null,
+  "applied_at": null,
+  "detail": "",
+  "checks": [
+    {
+      "check": "not_expired",
+      "ok": true,
+      "detail": "The test result is still valid."
+    },
+    {
+      "check": "policy",
+      "ok": true,
+      "detail": "The policy allows this change."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "detail": "Every test in isolation passed."
+    },
+    {
+      "check": "diagnosis",
+      "ok": true,
+      "detail": "A person confirmed catalog as the cause."
+    },
+    {
+      "check": "one_change",
+      "ok": true,
+      "detail": "No other change of catalog is under way."
+    },
+    {
+      "check": "base_revision",
+      "ok": true,
+      "detail": "catalog runs the revision that this change was made for."
+    },
+    {
+      "check": "running_setting",
+      "ok": true,
+      "detail": "DB_PORT still has the value that this change replaces."
+    },
+    {
+      "check": "still_failing",
+      "ok": true,
+      "detail": "The request check of catalog still fails."
+    }
+  ],
+  "allowed_actions": [
+    "reject",
+    "execute"
+  ],
+  "verification": null
+}

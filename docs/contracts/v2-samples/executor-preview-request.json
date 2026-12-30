@@ -1,0 +1,13 @@
+{
+  "plan_id": "f4b6b781-2f08-4131-8061-a666c3dad229",
+  "workspace": "acme",
+  "environment": "staging",
+  "service": "catalog",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "change": {
+    "type": "set_config",
+    "key": "DB_PORT",
+    "from_value": "5433",
+    "to_value": "5432"
+  }
+}

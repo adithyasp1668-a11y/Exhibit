@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
+from . import recorded
 from .model import CRASH_PERIOD_S, EDGES, HISTORY_S, NAMESPACE, OOM_PERIOD_S, SERVICES, Cluster, Edge, calls_from, iso, noise
 
 # ---------------------------------------------------------------------------
@@ -17,6 +18,8 @@ def prometheus_range(c: Cluster, query: str, start: float, end: float, step: flo
     """Answers the queries Exhibit's get_metrics sends. Anything else has no series, as in Prometheus."""
     m = re.search(r'service_name="([^"]+)"', query) or re.search(r'pod=~"([a-z0-9-]+)-\.\*"', query)
     service = m.group(1) if m else ""
+    if service in recorded.RUNS:
+        return recorded.metric(service, query, start, min(end, c.clock()), step)
     if service not in SERVICES:
         return []
     if "duration_milliseconds_bucket" in query:
@@ -130,6 +133,8 @@ class _Trace:
 def jaeger_traces(c: Cluster, service: str, start: float, end: float, limit: int) -> List[Dict[str, Any]]:
     """The most recent traces in the window that contain the service, newest first."""
     out: List[Dict[str, Any]] = []
+    if service in recorded.RUNS:
+        return recorded.traces(service, start, min(end, c.clock()), limit)
     if service not in SERVICES:
         return out
     routes = [r for r, callees in ROUTES.items() if service == "frontend" or any(service in _reachable(x) for x in callees)]
@@ -241,6 +246,8 @@ def loki_query(c: Cluster, query: str, start: float, end: float, limit: int) -> 
     services = [m.group(1)] if m else (list(SERVICES) if f'namespace="{NAMESPACE}"' in query else [])
     keep = re.search(r'\|~\s*"((?:[^"\\]|\\.)*)"', query)
     pattern = re.compile(keep.group(1)) if keep else None
+    if m and m.group(1) in recorded.RUNS:
+        return recorded.logs(m.group(1), start, min(end, c.clock()), pattern, limit)
 
     found = [
         (at, service, pod, line)

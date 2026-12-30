@@ -12,23 +12,33 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 from typing import Dict, Optional
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 MIN_TOKEN_LENGTH = 16
+_NOT_A_TOKEN = re.compile(r"\s|\$[({]|`")
 
 
 def load_reviewers(raw: Optional[str] = None) -> Dict[str, str]:
-    """Parse EXHIBIT_REVIEWERS into {token: name}. Tokens shorter than 16 chars are ignored."""
+    """Parse EXHIBIT_REVIEWERS into {token: name}. Unsafe tokens are ignored, so nobody can sign in with them.
+
+    Unsafe: shorter than 16 characters, shared by two entries, or a command such as $(openssl rand -hex 16)
+    that was pasted into .env, where nothing runs it. Its text is public, so it is no secret.
+    """
     raw = os.getenv("EXHIBIT_REVIEWERS", "") if raw is None else raw
     reviewers: Dict[str, str] = {}
+    shared = set()
     for item in raw.split(","):
         name, sep, token = item.strip().partition(":")
         name, token = name.strip(), token.strip()
-        if sep and name and len(token) >= MIN_TOKEN_LENGTH:
-            reviewers[token] = name
-    return reviewers
+        if not sep or not name or len(token) < MIN_TOKEN_LENGTH or _NOT_A_TOKEN.search(token):
+            continue
+        if token in reviewers:
+            shared.add(token)
+        reviewers[token] = name
+    return {token: name for token, name in reviewers.items() if token not in shared}
 
 
 def identify(authorization: Optional[str], reviewers: Optional[Dict[str, str]] = None) -> Optional[str]:
@@ -45,8 +55,10 @@ def identify(authorization: Optional[str], reviewers: Optional[Dict[str, str]] =
     return None
 
 
-def require_reviewer(authorization: Optional[str] = Header(default=None)) -> str:
+def require_reviewer(request: Request, authorization: Optional[str] = Header(default=None)) -> str:
     """FastAPI dependency: the authenticated reviewer's name, or 401/503."""
+    if hasattr(request.state, "actor"):
+        return request.state.actor
     reviewers = load_reviewers()
     if not reviewers:
         raise HTTPException(
@@ -63,6 +75,6 @@ def require_reviewer(authorization: Optional[str] = Header(default=None)) -> str
     return name
 
 
-def optional_reviewer(authorization: Optional[str] = Header(default=None)) -> Optional[str]:
+def optional_reviewer(request: Request, authorization: Optional[str] = Header(default=None)) -> Optional[str]:
     """FastAPI dependency: the reviewer's name if a valid token was sent, else None."""
-    return identify(authorization)
+    return getattr(request.state, "actor", None) or identify(authorization)

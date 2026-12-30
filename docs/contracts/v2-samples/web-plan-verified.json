@@ -1,0 +1,65 @@
+{
+  "plan_id": "f4b6b781-2f08-4131-8061-a666c3dad229",
+  "incident_id": "400e0039-0474-4294-98e3-9d55bc41be59",
+  "environment": "staging",
+  "service": "catalog",
+  "check_service": "catalog",
+  "state": "verified",
+  "base_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "change": {
+    "type": "set_config",
+    "key": "DB_PORT",
+    "from_value": "5433",
+    "to_value": "5432"
+  },
+  "evidence_ids": [
+    "observation:monitor/r-1"
+  ],
+  "reason": "Use the port that is open",
+  "tests": [
+    {
+      "name": "catalogue",
+      "ok": true,
+      "detail": "Answered 200 in the isolated copy"
+    }
+  ],
+  "rollback": "Set it back.",
+  "policy_revision": "7222b8761e0324a9",
+  "plan_digest": "fd62f687b8b7e2659ac2c21f9825ab2889e66785b0459b7eb2e25b3526d52322",
+  "expires_at": "2026-12-28T21:00:30.781615+00:00",
+  "proposed_by": "alice",
+  "proposed_at": "2026-12-28T20:45:30.781615+00:00",
+  "approved_by": "carol",
+  "approved_at": "2026-12-28T20:45:30.833361+00:00",
+  "dispatched_by": "carol",
+  "dispatched_at": "2026-12-28T20:45:35.927993+00:00",
+  "applied_at": "2026-12-28T20:45:35.937702+00:00",
+  "detail": "",
+  "checks": [],
+  "allowed_actions": [],
+  "verification": {
+    "result": "verified",
+    "checked_at": "2026-12-28T20:45:45.996363+00:00",
+    "checks": [
+      {
+        "check": "running_change",
+        "ok": true,
+        "detail": "A source saw DB_PORT changed on catalog."
+      },
+      {
+        "check": "customer_request",
+        "ok": true,
+        "detail": "2 request checks of catalog in a row passed."
+      },
+      {
+        "check": "fresh",
+        "ok": true,
+        "detail": "These readings are fresh."
+      }
+    ],
+    "evidence_ids": [
+      "observation:monitor/r-3",
+      "observation:monitor/r-4"
+    ]
+  }
+}

@@ -1,34 +1,22 @@
 #!/usr/bin/env bash
+# Finds Python and hands over to run.py, which checks the settings and starts the backend and the website.
+# On Windows without Git Bash, run run.py directly. See docs/STARTUP.md.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-UVICORN="$ROOT_DIR/backend/.venv/bin/uvicorn"
 
-if [[ ! -x "$UVICORN" ]]; then
-  if command -v uvicorn >/dev/null 2>&1; then
-    UVICORN="uvicorn"
-  else
-    echo "Missing backend/.venv/bin/uvicorn. Run 'make setup' first." >&2
-    exit 1
+for python in "${VIRTUAL_ENV:-/none}"/{bin/python,Scripts/python.exe} \
+              "$ROOT_DIR"/{backend/.venv,.venv}/{bin/python,Scripts/python.exe}; do
+  if [[ -x "$python" ]]; then
+    exec "$python" "$ROOT_DIR/run.py" "$@"
   fi
-fi
+done
 
-cleanup() {
-  local code=$?
-  trap - INT TERM EXIT
-  [[ -n "${BACKEND_PID:-}" ]] && kill "$BACKEND_PID" 2>/dev/null || true
-  [[ -n "${FRONTEND_PID:-}" ]] && kill "$FRONTEND_PID" 2>/dev/null || true
-  wait 2>/dev/null || true
-  exit "$code"
-}
-trap cleanup INT TERM EXIT
+for name in python3 python; do
+  if command -v "$name" >/dev/null 2>&1 && "$name" -c "import uvicorn" >/dev/null 2>&1; then
+    exec "$name" "$ROOT_DIR/run.py" "$@"
+  fi
+done
 
-echo "Starting Exhibit backend on http://127.0.0.1:8000 ..."
-"$UVICORN" app.main:app --app-dir "$ROOT_DIR/backend" --reload --port 8000 &
-BACKEND_PID=$!
-
-echo "Starting Exhibit frontend on http://localhost:3000 ..."
-npm --prefix "$ROOT_DIR/frontend" run dev &
-FRONTEND_PID=$!
-
-wait "$BACKEND_PID" "$FRONTEND_PID"
+echo "No Python environment in .venv or backend/.venv. See docs/STARTUP.md." >&2
+exit 1

@@ -1,0 +1,82 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "incident_id": {
+      "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+      "title": "Incident Id",
+      "type": "string"
+    },
+    "job_id": {
+      "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "environment_id": {
+      "const": "exibit-lab",
+      "title": "Environment Id",
+      "type": "string"
+    },
+    "window_start": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Window Start",
+      "type": "string"
+    },
+    "window_end": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Window End",
+      "type": "string"
+    },
+    "alert_ids": {
+      "items": {
+        "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "title": "Alert Ids",
+      "type": "array"
+    },
+    "evidence_version": {
+      "minimum": 1,
+      "title": "Evidence Version",
+      "type": "integer"
+    },
+    "evidence_ids": {
+      "items": {
+        "pattern": "^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+        "type": "string"
+      },
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "model_id": {
+      "pattern": "^(?:gemini|gpt)-[A-Za-z0-9._-]+$",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "max_calls": {
+      "maximum": 3,
+      "minimum": 0,
+      "title": "Max Calls",
+      "type": "integer"
+    },
+    "deadline_at": {
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+      "title": "Deadline At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "incident_id",
+    "job_id",
+    "environment_id",
+    "window_start",
+    "window_end",
+    "alert_ids",
+    "evidence_version",
+    "evidence_ids",
+    "model_id",
+    "max_calls",
+    "deadline_at"
+  ],
+  "title": "InvestigationInput",
+  "type": "object"
+}

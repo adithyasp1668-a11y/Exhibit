@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: exibit-recovery, namespace: boutique}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: exibit-shipping-reader, namespace: boutique}
+rules:
+  - apiGroups: ["apps"]
+    resources: [deployments]
+    resourceNames: [shippingservice]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: exibit-shipping-reader, namespace: boutique}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: exibit-shipping-reader}
+subjects:
+  - {kind: ServiceAccount, name: exibit-recovery, namespace: boutique}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: exibit-recovery, namespace: boutique}
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: exibit-recovery}
+  template:
+    metadata:
+      labels: {app: exibit-recovery}
+    spec:
+      serviceAccountName: exibit-recovery
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: adapter
+          image: RECOVERY_IMAGE
+          imagePullPolicy: Never
+          env:
+            - {name: EXPECTED_SHIPPING_IMAGE, value: "SHIPPING_BUILD"}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 15m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import socket; socket.create_connection(('127.0.0.1',8765),2).close()"]
+            periodSeconds: 10
+            timeoutSeconds: 4
+          volumeMounts:
+            - {name: config, mountPath: /etc/recovery, readOnly: true}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: exibit-journal}
+        - name: config
+          secret:
+            secretName: exibit-recovery-access
+            defaultMode: 0440
+            items:
+              - {key: LAB_READ_TOKEN, path: LAB_READ_TOKEN}
+              - {key: LAB_EXEC_TOKEN, path: LAB_EXEC_TOKEN}
+              - {key: APPROVAL_VERIFY_KEY, path: APPROVAL_VERIFY_KEY}

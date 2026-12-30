@@ -1,0 +1,78 @@
+{
+  "incident_id": "880804be-f2ca-4e22-bdbd-35b0038cfd1b",
+  "environment": "staging",
+  "workflow": null,
+  "step": null,
+  "service": "catalog",
+  "problem": "request_failed",
+  "title": "catalog: requests fail",
+  "status": "open",
+  "opened_at": "2026-12-28T20:45:11.222905+00:00",
+  "updated_at": "2026-12-28T20:45:11.222905+00:00",
+  "closed_at": null,
+  "affected": 0,
+  "unresolved": 0,
+  "service_state": "failing",
+  "business_state": "open",
+  "investigation": {
+    "status": "waiting",
+    "detail": "No investigator is connected, so nobody has looked yet."
+  },
+  "transactions": [],
+  "evidence": [
+    {
+      "evidence_id": "observation:monitor/check-2",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T20:45:11.213206+00:00",
+      "received_at": "2026-12-28T20:45:11.218384+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "probe": null,
+      "summary": "GET /products answered 503",
+      "evidence_ref": null
+    },
+    {
+      "evidence_id": "observation:monitor/check-1",
+      "kind": "request",
+      "source": "monitor",
+      "service": "catalog",
+      "observed_at": "2026-12-28T20:45:11.130754+00:00",
+      "received_at": "2026-12-28T20:45:11.200751+00:00",
+      "stale": false,
+      "healthy": false,
+      "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config": {
+        "DB_PORT": "5433"
+      },
+      "probe": null,
+      "summary": "GET /products answered 503",
+      "evidence_ref": null
+    }
+  ],
+  "report": null,
+  "review": null,
+  "plans": [],
+  "close_checks": [
+    {
+      "check": "customers",
+      "ok": true,
+      "detail": "No transaction is linked to this incident, so whether customers were hit is not known."
+    },
+    {
+      "check": "service",
+      "ok": false,
+      "detail": "The newest request check of the service still fails."
+    },
+    {
+      "check": "changes",
+      "ok": true,
+      "detail": "No change is under way."
+    }
+  ]
+}

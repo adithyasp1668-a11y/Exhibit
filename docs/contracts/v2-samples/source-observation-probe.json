@@ -1,0 +1,16 @@
+{
+  "evidence_id": "r-2",
+  "service": "catalog",
+  "kind": "metric",
+  "fresh_for_s": 300,
+  "observed_at": "2026-12-28T20:45:10.606089+00:00",
+  "healthy": null,
+  "deployed_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "config": {},
+  "summary": "The database answered its readiness check",
+  "probe": {
+    "dependency": "database",
+    "check": "endpoints_ready",
+    "value": 1
+  }
+}

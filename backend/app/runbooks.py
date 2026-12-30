@@ -58,3 +58,11 @@ def match_runbook(alert_name: str, metric: str) -> Dict[str, object]:
         if any(kw in haystack for kw in rb["match_keywords"]):
             return rb
     return RUNBOOKS[0]
+
+
+ISSUE_TYPES = {"RB-LATENCY": "latency", "RB-OOM": "memory", "RB-CRASH": "crash", "RB-CONFIG": "errors"}
+
+
+def issue_type(alert_name: str, metric: str) -> str:
+    """latency, memory, crash or errors, as judged from the alert before anything is known about the cause."""
+    return ISSUE_TYPES[str(match_runbook(alert_name, metric)["id"])]

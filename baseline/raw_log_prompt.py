@@ -1,4 +1,4 @@
-"""The baseline Exhibit is compared with: one plain Gemini prompt with raw logs.
+"""The baseline Exhibit is compared with: one plain model prompt with raw logs.
 
 It gets the same alert, model, time window and token budget as Exhibit, but no
 tools, metrics, traces or events, and it cites nothing.

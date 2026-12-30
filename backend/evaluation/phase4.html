@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>EXHIBIT · Investigation explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f6;color:#182e42;font:14px/1.5 system-ui}header{background:#10283b;color:white;padding:18px 4%;display:flex;align-items:center;gap:24px}header b{letter-spacing:4px;font-size:19px;color:#76e1c6}header small{margin-left:auto;color:#b7ccd9}main{display:grid;grid-template-columns:275px minmax(0,1fr);gap:22px;max-width:1500px;margin:auto;padding:25px 3%}aside{min-width:0}section,.card,aside{background:white;border:1px solid #dae3e8;border-radius:14px;padding:20px}section{margin:16px 0;overflow:auto}aside{align-self:start;padding:14px;position:sticky;top:12px;max-height:95vh;overflow:auto}h1,h2,h3,p{margin:0 0 10px}h1{font-size:26px;letter-spacing:-.8px}h2{font-size:17px}small,.dim{color:#50667b;font-size:12px}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c9d6df;padding:8px 10px;border-radius:8px;cursor:pointer}input,select,aside button{width:100%;margin-bottom:7px}aside button{text-align:left;overflow-wrap:anywhere;padding:12px}button:hover,button.active{border-color:#057466;background:#e7f8f4}button:focus-visible{outline:3px solid #e79441}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.card{padding:12px 15px}.card b{display:block;font-size:19px}.pill{display:inline-block;color:#146858;background:#dcf6ed;padding:3px 8px;font-size:12px;border-radius:6px}.warn{color:#97400e;background:#fff0df}.diagram{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:13px 0}.diagram button{font-weight:600;padding:15px}.branch{display:grid;gap:12px}.branch div{display:flex;align-items:center;gap:10px}.branch span{min-width:120px;border-bottom:2px solid #a0b5c6;text-align:center;font-size:12px}.branch .bad{color:#ab4018;border-color:#c24623}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px 7px;border-bottom:1px solid #e2e9ed}th{font-size:12px;color:#50667b}td button{font-size:12px}.supports{color:#075e4f;background:#ddf6ed}.contradicts{color:#a13812;background:#ffe3d2}.neutral,.unknown{color:#516475;background:#f1f5f9}details{margin:10px 0}summary{cursor:pointer;font-weight:600}code{font-size:12px;overflow-wrap:anywhere}article{border-left:3px solid #91b3c2;margin:9px 0;padding:8px 13px;background:#f6f9fb;overflow-wrap:anywhere}article.critical{border-color:#ce742e}article:target{background:#ffefc8}.bar{background:#e6ecf0;height:6px;margin:6px 0 13px;border-radius:10px}.bar i{display:block;background:#117e71;height:100%;border-radius:10px}.bar i.over{background:#d67838}a{color:#076e63}#panel{min-width:0;overflow-wrap:anywhere}#tip{margin-top:10px} @media(max-width:850px){main{display:block}aside{position:static;max-height:290px;margin-bottom:20px}.metrics{grid-template-columns:1fr 1fr}header small{display:none}.branch div{flex-wrap:wrap}section{padding:14px}}
+</style>
+<header><b>EXHIBIT</b> Investigation explorer <small>MEMBER 3 &nbsp; / &nbsp; LOCAL SNAPSHOT</small></header>
+<main><aside><h2 id="count"></h2><input id="search" type="search" placeholder="Search service or run ID" aria-label="Search runs"><select id="filter" aria-label="Filter history"><option value="">All attempts</option><option>Replay</option><option>Original</option><option>Comparison</option><option>Errors</option><option>Abstained</option></select><div id="history"></div></aside><div id="panel"></div></main>
+<script>
+const cases=__CASES__;
+const $=id=>document.getElementById(id),esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lead=f=>f?.hypotheses.find(h=>h.hypothesis_id===f.lead_id);
+const label=c=>{let f=c.finding,h=lead(f);return !f?'Failed attempt':f.model_status!=='ok'?f.model_status:h?h.service+' / '+h.fault_type:'Abstained'};
+let current=0,service='';
+function historyList(){
+ let indices=cases.map((c,i)=>i).filter(i=>{const c=cases[i],v=$('filter').value;return (!v||v===c.kind||v==='Errors'&&c.finding?.model_status!=='ok'||v==='Abstained'&&label(c)===v)&&[c.run,c.incident,c.arm,label(c),...c.graph.nodes.map(n=>n.id)].join(' ').toLowerCase().includes($('search').value.toLowerCase())});
+ $('count').textContent=indices.length+' attempts';
+ $('history').innerHTML=indices.map(i=>{let c=cases[i];return '<button class="'+(i===current?'active':'')+'" onclick="show('+i+')"><small>'+esc(c.kind)+' · '+esc(c.arm)+'</small><br><b>'+esc(label(c))+'</b><br><small>'+esc(c.saved.slice(0,19).replace('T',' '))+' UTC</small></button>'}).join('')||'No matching records';
+}
+function show(i){current=i;service='';historyList();draw();window.scrollTo(0,0)}
+function focusService(id){service=service===id?'':id;draw();$('timeline').scrollIntoView()}
+function draw(){
+ const c=cases[current],f=c.finding,g=c.graph,u=f?.usage||{},h=lead(f),rows=c.rows,crit=f?.critical_ids||[],ids=new Map(rows.map((r,j)=>[r.evidence_id,'E'+(j+1)])),ref=id=>'<a href="#e'+esc(id)+'">'+esc(ids.get(id))+'</a>';
+ const node=n=>'<button class="'+(n===service?'active':'')+'" onclick="focusService(\''+n+'\')">'+esc(n)+(h?.service===n?' · lead':'')+'</button>';
+ const roots=g.nodes.filter(n=>!g.edges.some(e=>e.target===n.id));
+ let diagram=roots.map(n=>'<div class="diagram">'+node(n.id)+'<div class="branch">'+g.edges.filter(e=>e.source===n.id).map(e=>'<div><span class="'+(e.data.failed_calls?'bad':'')+'">'+esc(e.data.operations.join(' · '))+' →</span>'+node(e.target)+'</div>').join('')+'</div></div>').join('');
+ const stats=[['Model calls',u.calls],['Elapsed',u.elapsed_ms==null?'—':u.elapsed_ms+' ms'],['Input tokens',u.input_tokens],['Output tokens',u.output_tokens]];
+ let a='<small>'+esc(c.kind.toUpperCase())+' · '+esc(c.arm.toUpperCase())+' · EVIDENCE V'+c.version+'</small><h1>'+esc(label(c))+'</h1><p>'+esc(f?.summary||'No usable finding saved.')+'</p><p class="dim">'+esc(f?.model_id)+' · '+esc(c.run)+'</p>';
+ let others=cases.map((x,j)=>j!==current&&x.incident===c.incident?'<button onclick="show('+j+')">'+esc(x.kind+' · '+x.arm+' · '+label(x))+'</button>':'').join(' ');
+ if(others)a+='<p>Related attempts &nbsp; '+others+'</p>';
+ a+='<div class="metrics">'+stats.map(([k,v])=>'<div class="card"><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>';
+ a+='<section><h2>Service calls</h2><div class="dim">Select a service to filter its events. Arrows follow calls. Orange marks a failed call.</div>'+diagram;
+ if(!g.edges.length)a+='<p>Parent links unavailable in this snapshot.</p>';
+ for(const p of g.failed_paths)a+='<p class="pill warn">Failed path &nbsp; '+esc(p.services.join(' → '))+'</p>';
+ a+='<p class="dim">Failed paths follow linked errors toward the caller. Causality requires evidence.</p>';
+ for(const r of rows.filter(r=>r.unit==='ms'&&r.status==='ok')){let t=c.limits[r.service];a+='<b>'+esc(r.service)+'</b> &nbsp; '+r.value+' ms &nbsp; '+(t?' / '+t+' ms limit':'')+' &nbsp; '+ref(r.evidence_id)+'<div class="bar"><i class="'+(r.value>t?'over':'')+'" style="width:'+Math.max(1,100*r.value/Math.max(1,r.value,Number(t)||0))+'%"></i></div>'}
+ a+='</section><section><h2>Fault DNA · evidence matrix</h2>';
+ if(f?.hypotheses.length){
+ for(const x of f.hypotheses)a+='<p><b>'+esc(x.hypothesis_id+' · '+x.service+' / '+x.fault_type)+'</b> '+(x===h?'<span class="pill">Lead</span>':'')+'<br>'+esc(x.rationale)+' '+x.supporting_ids.map(ref).join(' ')+'</p>';
+ if(f.matrix.length)a+='<table><tr><th>Observation</th>'+f.hypotheses.map(x=>'<th>'+esc(x.hypothesis_id)+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><td>'+ref(r.evidence_id)+' '+esc(r.service+' · '+r.query)+' '+(crit.includes(r.evidence_id)?'<span class="pill warn">Critical</span>':'')+'</td>'+f.hypotheses.map(x=>{let m=f.matrix.find(m=>m.evidence_id===r.evidence_id&&m.hypothesis_id===x.hypothesis_id);return '<td class="'+(m?.verdict||'unknown')+'">'+esc(m?.verdict)+'</td>'}).join('')+'</tr>').join('')+'</table>';
+ else a+='<p>No independent matrix was recorded for this attempt.</p>';
+ }else a+='<p>No hypotheses recorded.</p>';
+ a+='<h3 style="margin-top:16px">Evidence removal</h3>';
+ if(f?.sensitivity.length)a+='<select aria-label="Remove evidence" id="omit" onchange="sensitivity()"><option value="">Original evidence</option>'+f.sensitivity.map((z,i)=>'<option value="'+i+'">Remove '+esc(z.omitted_source||ids.get(z.omitted_evidence_id))+'</option>').join('')+'</select><p id="tip"></p><small>Saved recalculation with fixed hypotheses. No new model call.</small>';
+ else a+='<p>No sensitivity results recorded.</p>';
+ if(f?.missing_checks.length)a+='<p>Missing checks · '+esc(f.missing_checks.join(', '))+'</p>';
+ a+='</section><section id="timeline"><h2>Evidence timeline · UTC</h2><p class="dim">Request start or observation time. E numbers are local display labels.</p>';
+ if(service)a+='<button onclick="focusService(\''+service+'\')">Clear '+esc(service)+' filter</button>';
+ a+=rows.map(r=>'<article '+(service&&service!==r.service?'hidden':'')+' class="'+(crit.includes(r.evidence_id)?'critical':'')+'" id="e'+esc(r.evidence_id)+'"><b>'+ids.get(r.evidence_id)+' · '+esc(r.service)+'</b> &nbsp; '+esc(r.observed_at)+'<br>'+esc(r.operation?r.operation+' HTTP '+r.http:'')+' '+esc(r.query)+' = '+esc(r.value)+' '+esc(r.unit)+'<br><small>'+esc(r.source+' · '+r.status)+' · '+esc(r.evidence_id)+'</small></article>').join('');
+ $('panel').innerHTML=a+'</section>';sensitivity()
+}
+function sensitivity(){if(!$('omit'))return;let v=$('omit').value,s=cases[current].finding.sensitivity[v];$('tip').textContent=s?s.outcome+' · '+(s.lead_id||'No lead'):label(cases[current])}
+$('panel').addEventListener('click',e=>{if(e.target.matches('a')&&service){service='';document.querySelectorAll('article').forEach(a=>a.hidden=false)}})
+$('search').oninput=historyList;$('filter').onchange=historyList;show(0)
+</script></html>

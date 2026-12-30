@@ -15,6 +15,10 @@ import httpx
 
 from .remediation import RemediationCommand
 
+class OutcomeUnknown(RuntimeError):
+    """The command was sent, but no answer came back. It may have taken effect."""
+
+
 # (argv, timeout_seconds) -> (exit_code, output)
 Executor = Callable[[List[str], int], Tuple[int, str]]
 
@@ -25,7 +29,7 @@ def subprocess_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     except FileNotFoundError:
         raise RuntimeError("kubectl was not found on PATH")
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"kubectl did not finish within {timeout}s")
+        raise OutcomeUnknown(f"kubectl did not finish within {timeout}s")
     return proc.returncode, (proc.stdout or proc.stderr or "").strip()
 
 
@@ -37,10 +41,13 @@ def simulator_url() -> Optional[str]:
 def simulator_executor(argv: List[str], timeout: int) -> Tuple[int, str]:
     """Run the command on the simulated cluster. In this mode the real kubectl is never started."""
     try:
-        resp = httpx.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv}, timeout=timeout)
+        with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
+            resp = client.post(f"{simulator_url()}/sim/kubectl", json={"argv": argv})
         resp.raise_for_status()
-    except httpx.HTTPError as exc:
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.HTTPStatusError) as exc:
         raise RuntimeError(f"The cluster simulator did not answer: {exc}")
+    except httpx.HTTPError as exc:
+        raise OutcomeUnknown(f"The cluster simulator stopped answering: {exc}")
     body = resp.json()
     return int(body["exit_code"]), str(body["output"])
 
@@ -52,6 +59,8 @@ class ActionRunner:
         self.kubeconfig = kubeconfig if kubeconfig is not None else os.getenv("REMEDIATION_KUBECONFIG") or None
 
     def _run(self, cmd: RemediationCommand, dry_run: bool, timeout: int) -> str:
+        if os.getenv("EXIBIT_LAB") == "1" and self.executor is subprocess_executor and not self.kubeconfig:
+            raise RuntimeError("No scoped remediation identity configured. Use the lab approval workflow.")
         argv = cmd.argv(dry_run=dry_run, kubeconfig=self.kubeconfig)
         code, output = self.executor(argv, timeout)
         shown = " ".join(cmd.argv(dry_run=dry_run))  # never echo the kubeconfig path

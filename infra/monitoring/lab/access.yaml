@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lab-state
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lab-state
+  namespace: boutique
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lab-state
+  namespace: boutique
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: lab-state}
+subjects:
+  - {kind: ServiceAccount, name: lab-state, namespace: observability}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lab-prometheus
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: exibit-node-metrics
+rules:
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    resourceNames: [exibit-lab-control-plane]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: exibit-node-metrics
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: exibit-node-metrics}
+subjects:
+  - {kind: ServiceAccount, name: lab-prometheus, namespace: observability}

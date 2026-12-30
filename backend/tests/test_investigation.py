@@ -18,7 +18,7 @@ from app.cases import CaseService, build_proposed_action
 from app.gemini_client import GeminiClient, GeminiUnavailable
 from app.orchestrator import InvestigationOrchestrator, _publish, subscribe, unsubscribe, window_for
 from app.remediation import parse_command
-from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut
+from app.schemas import AdversarialCheck, AlertIn, AlertmanagerAlert, GeminiActionOut, ReviewIn
 from app.store import CaseStore
 from app.tools.changes import get_recent_changes
 from app.tools.jaeger import _trace_edges, get_service_graph, get_traces
@@ -73,7 +73,8 @@ class ScriptedGemini:
 
 
 @pytest.fixture(autouse=True)
-def _no_cooldown():
+def _no_cooldown(monkeypatch):
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "agent")
     gc._cooling_down.clear()
     yield
     gc._cooling_down.clear()
@@ -224,13 +225,17 @@ def test_repeated_call_is_not_run_twice(lab):
     assert inc.metrics.tool_calls == 2
 
 
-def test_unavailable_source_caps_confidence_and_is_listed(lab):
+@pytest.mark.parametrize("command,expected", [(None, "Roll back"), ("kubectl delete namespace default", None)])
+def test_unavailable_source_caps_confidence_and_is_listed(lab, command, expected):
     lab.sim.cluster.down_sources = ["jaeger"]
-    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"]))
+    inc, _ = lab.run("S10", says(call("get_service_graph"), call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"], command=command))
     assert inc.inconclusive and inc.proposed_action is None
+    assert inc.initial_suggestion == expected
+    assert lab.store.get_incident(inc.id).initial_suggestion == expected
     assert inc.causes[0].confidence == 0.65
     assert any("jaeger" in u for u in inc.unknowns)
     assert inc.tool_log[0].status == "unavailable"
+    assert lab.cases.start_investigation(inc.id).initial_suggestion is None
 
 
 def blames(service: str, cause_type: str, exhibits: List[str]) -> Any:
@@ -276,9 +281,8 @@ def test_invalid_output_is_repaired_once_then_fails_with_the_raw_text_kept(lab):
 
     inc, _ = lab.run("S10", *tools, says(text("not json")), says(text("still not json")))
     assert inc.status == "failed" and "invalid output twice" in inc.error
-    with lab.store._connect() as conn:
-        rows = conn.execute("SELECT payload FROM audit_log WHERE event_type = 'invalid_model_output'").fetchall()
-    assert "still not json" in rows[0]["payload"]
+    kept = [row["payload"] for row in lab.store.list_audit(inc.id) if row["event"] == "invalid_model_output"]
+    assert "still not json" in str(kept[0])
 
 
 OVERLOADED = RuntimeError("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'High demand.'}}")
@@ -373,11 +377,63 @@ def test_alertmanager_webhook(lab):
     assert lab.cases.receive_alertmanager([AlertmanagerAlert(**firing)]) == []
 
 
+def test_compact_investigation_requires_review(lab, monkeypatch):
+    from app.cases import Conflict
+
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "compact")
+    inc, fake = lab.run("S10", diagnosis(["CHG-1"], command="kubectl rollout undo deployment/checkoutservice"))
+    assert len(fake.requests) == 1
+    assert inc.status == "diagnosed"
+    action = inc.proposed_action.id
+    with pytest.raises(Conflict, match="accept the diagnosis"):
+        lab.cases.dry_run(inc.id, action, "alice")
+    lab.cases.record_review(inc.id, ReviewIn(decision="accept", reason="Matches CHG-1"), "alice")
+    assert lab.cases.dry_run(inc.id, action, "alice").status == "dry_run_ready"
+
+
+def test_compact_failure_does_not_retry(lab, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_AI_MODE", "compact")
+    inc, fake = lab.run("S10", OVERLOADED)
+    assert len(fake.requests) == 1
+    assert inc.status == "failed" and inc.tool_log
+
+
+def test_openai_diagnosis(monkeypatch):
+    import httpx
+    from app.schemas import GeminiDiagnosisOut
+
+    monkeypatch.setenv("EXHIBIT_AI_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    for name in ("OPENAI_MODEL", "OPENAI_PRICE_INPUT_PER_1M", "OPENAI_PRICE_OUTPUT_PER_1M"):
+        monkeypatch.delenv(name, raising=False)
+    def post(url, **kwargs):
+        assert kwargs["headers"]["Authorization"] == "Bearer test"
+        assert kwargs["json"]["store"] is False
+        assert kwargs["json"]["response_format"] == {"type": "json_object"}
+        assert kwargs["json"]["model"] == "gpt-6-luna"
+        assert kwargs["json"]["reasoning_effort"] == "none" and "temperature" not in kwargs["json"]
+        return httpx.Response(200, json={
+            "model": "gpt-6-luna",
+            "choices": [{"finish_reason": "stop", "message": {"content": diagnosis(["CHG-1"]).text}}],
+            "usage": {"prompt_tokens": 100, "total_tokens": 120},
+        })
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = GeminiClient(provider="openai")
+    result = client.generate("Diagnose", types.GenerateContentConfig(
+        response_mime_type="application/json", response_schema=GeminiDiagnosisOut, temperature=0.1))
+    assert GeminiDiagnosisOut.model_validate_json(result.text).causes
+    assert client.calls == 1 and client.total_tokens == 120
+    assert client.cost_usd == pytest.approx((100 * 0.10 + 20 * 0.50) / 1_000_000)
+
+
 def test_approved_rollback_fixes_the_simulated_fault_and_a_dry_run_does_not(lab):
     inc, _ = lab.run("S10", says(call("get_recent_changes")), says(text("ok")), diagnosis(["CHG-1"], command="kubectl rollout undo deployment/checkoutservice"))
     act = inc.proposed_action.id
     out = lab.cases.dry_run(inc.id, act, "alice").dry_run_output
     assert "rolled back (server dry run)" in out and lab.sim.state()["injected"]["active"]
+    lab.cases.record_review(inc.id, ReviewIn(decision="accept", reason="Matches CHG-1"), "alice")
     done = lab.cases.approve(inc.id, act, "bob")
     assert "rolled back" in done.execution_output and not lab.sim.state()["injected"]["active"]
     assert "simulated" in lab.cases.get(inc.id).action_log[-1].note
@@ -406,6 +462,7 @@ def test_rerun_does_not_replay_old_steps(lab):
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXHIBIT_REVIEWERS", "alice:alice-token-0123456789")
     def start() -> TestClient:
         monkeypatch.setenv("EXHIBIT_DB_PATH", str(tmp_path / "api.db"))
         import app.main as main_mod
@@ -418,18 +475,21 @@ def api(tmp_path, monkeypatch):
 
 def test_simulator_controls_are_not_mounted(api, simulator, monkeypatch):
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     assert http.get("/api/config").json()["data_source"] == "simulated"
     assert http.get("/api/sim/state").status_code == 404
 
     # An explicit empty value prevents load_dotenv from restoring a local simulator URL.
     monkeypatch.setenv("EXHIBIT_SIMULATOR_URL", "")
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     assert http.get("/api/config").json()["data_source"] == "cluster"
     assert http.post("/api/sim/inject", json={"scenario_id": "S10"}).status_code == 404
 
 
 def test_stream_of_a_failed_investigation_says_why(api):
     http = api()
+    http.headers.update({"Authorization": "Bearer alice-token-0123456789"})
     import app.main as main_mod
 
     inc_id = http.post("/api/alerts", json={"alert_name": "A", "service": "frontend"}).json()["id"]
@@ -530,6 +590,7 @@ def test_lab_flow(api, simulator, monkeypatch):
     token = secrets.token_hex(20)
     monkeypatch.setenv("EXHIBIT_REVIEWERS", "operator:" + token)
     http = api()
+    monkeypatch.setenv("EXHIBIT_ROLES", "operator:lab_operator")
     assert http.post("/api/lab/start/blind").status_code == 401
     http.headers["Authorization"] = "Bearer " + token
     options = http.get("/api/lab").json()["options"]

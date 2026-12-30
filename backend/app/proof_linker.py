@@ -21,7 +21,7 @@ def _verified(cited: List[str], known: Set[str]) -> List[str]:
 def evidence_gap(text: str, ids: List[str], steps: List[ToolLogEntry]) -> Optional[str]:
     """Reject checkable mismatches. Passing these checks does not prove causality."""
     records = {ex: t.summary for t in steps if t.kind == "tool" and t.status == "ok" for ex in t.exhibits}
-    refs = re.findall(r"\b(?:MET|TRACE|LOG|CHG|EVT)-\d+\b", text, re.I)
+    refs = re.findall(r"\b(?:MET|TRACE|LOG|CHG|EVT|CODE)-\d+\b", text, re.I)
     if not ids or any(i not in records for i in ids) or any(i not in ids for i in refs):
         return "Missing or mismatched citation"
     if re.search(r"\b(never|not|no|without|unrelated|ruled out)\b|n['’]t\b", text, re.I):
@@ -89,7 +89,7 @@ def proof_gap(causes: List[Cause], threshold: float) -> Optional[str]:
     return None
 
 
-def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str]) -> List[TimelineEntry]:
+def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str], source: str = "gemini") -> List[TimelineEntry]:
     """Keep timeline events that have a real time and at least one verified exhibit."""
     out: List[TimelineEntry] = []
     for item in items:
@@ -101,7 +101,7 @@ def link_timeline(items: List[GeminiTimelineOut], known_exhibits: Set[str]) -> L
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
         if exhibits and item.text.strip():
-            out.append(TimelineEntry(time=when.isoformat(), text=item.text.strip(), exhibits=exhibits, source="gemini"))
+            out.append(TimelineEntry(time=when.isoformat(), text=item.text.strip(), exhibits=exhibits, source=source))
     return out
 
 

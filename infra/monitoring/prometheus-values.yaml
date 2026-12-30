@@ -1,4 +1,5 @@
 # helm install kps prometheus-community/kube-prometheus-stack -n monitoring -f infra/monitoring/prometheus-values.yaml
+# Create the secret exhibit-alerts first, as infra/README.md shows.
 grafana:
   enabled: false
 defaultRules:
@@ -13,6 +14,8 @@ prometheus:
         static_configs:
           - targets: ["otel-collector.monitoring:8889"]
 alertmanager:
+  alertmanagerSpec:
+    secrets: [exhibit-alerts]
   config:
     route:
       receiver: "null"
@@ -30,3 +33,8 @@ alertmanager:
           # The backend runs on the host. On Linux, use the kind network's gateway IP and bind uvicorn to it.
           - url: http://host.docker.internal:8000/api/alerts/alertmanager
             send_resolved: false
+            # The backend refuses alerts without its ALERTMANAGER_TOKEN.
+            http_config:
+              authorization:
+                type: Bearer
+                credentials_file: /etc/alertmanager/secrets/exhibit-alerts/token

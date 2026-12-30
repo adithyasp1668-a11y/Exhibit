@@ -2,6 +2,7 @@
 import math
 import re
 from datetime import datetime, timezone
+from typing import NamedTuple
 
 import httpx
 
@@ -9,11 +10,14 @@ from .schemas import RecoveryCheck, is_valid_service_name
 from .tools.prometheus import METRICS
 
 
-def observe(base, incident, executed_at, now):
-    end = int(now.timestamp())
-    start = end - 10
-    if start <= executed_at.timestamp():
-        raise ValueError("Wait 12 seconds after execution for three fresh samples.")
+class AlertLimit(NamedTuple):
+    metric: str  # one of METRICS
+    unit: str
+    value: float
+
+
+def alert_limit(incident):
+    """The limit that an error rate or p95 latency alert must stay below. Raises ValueError for other alerts."""
     match = re.fullmatch(r">\s*(\d+(?:\.\d+)?)\s*(ms|%)(?:\s+for\s+\d+[smh])?", incident.threshold.strip())
     spec = {"error_rate_pct": ("error_rate", "%"), "error_rate": ("error_rate", "%"),
             "http_request_duration_p95_ms": ("p95_latency", "ms"), "p95_latency": ("p95_latency", "ms")}.get(incident.metric)
@@ -22,6 +26,43 @@ def observe(base, incident, executed_at, now):
     limit = float(match[1])
     if not math.isfinite(limit) or limit <= 0 or (spec[1] == "%" and limit > 100):
         raise ValueError("Invalid alert limit.")
+    return AlertLimit(*spec, limit)
+
+
+def measurable(incident):
+    """The limit that a recovery check compares with, or None if Exhibit cannot check this incident by itself."""
+    if incident.data_source != "simulated":
+        return None
+    try:
+        return alert_limit(incident)
+    except ValueError:
+        return None
+
+
+def simulator_alert(incident):
+    """The simulator's own fingerprint for the alert behind an incident. None if a person reported it."""
+    return (incident.alert_fingerprint or "").partition("@")[0] or None
+
+
+def still_current(base, incident):
+    """Whether the simulator still runs this incident's exercise. Raises ValueError if it does not answer."""
+    alert = simulator_alert(incident)
+    if not alert:
+        return True  # not tied to an exercise, so there is nothing to compare
+    try:
+        response = httpx.get(base + "/sim/current", params={"alert": alert}, timeout=3)
+        response.raise_for_status()
+        return bool(response.json()["current"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise ValueError("The simulator did not say which exercise it runs.") from None
+
+
+def observe(base, incident, executed_at, now):
+    end = int(now.timestamp())
+    start = end - 10
+    if start <= executed_at.timestamp():
+        raise ValueError("Wait 12 seconds after execution for three fresh samples.")
+    metric, unit, limit = alert_limit(incident)
 
     def read(metric):
         response = httpx.get(base + "/api/v1/query_range", params={
@@ -42,11 +83,11 @@ def observe(base, incident, executed_at, now):
 
     try:
         traffic = read("request_rate")
-        values = read(spec[0])
-        if min(traffic) <= 0 or (spec[1] == "%" and max(values) > 100):
+        values = read(metric)
+        if min(traffic) <= 0 or (unit == "%" and max(values) > 100):
             raise ValueError
     except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError, OverflowError):
         raise ValueError("Recovery unverified. Fresh metrics and positive traffic are required.") from None
-    return RecoveryCheck(service=incident.service, metric=spec[0], unit=spec[1], limit=limit,
+    return RecoveryCheck(service=incident.service, metric=metric, unit=unit, limit=limit,
                          checked_at=datetime.fromtimestamp(end, timezone.utc).isoformat(),
                          values=values, request_rates=traffic, below_limit=max(values) < limit)
